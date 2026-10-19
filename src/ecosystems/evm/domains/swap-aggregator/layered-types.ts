@@ -7,6 +7,8 @@ export interface CandidateGroup {
   id: string; revision: string; observedAt: number; expiresAt: number;
   legs: readonly QuoteLeg[]; group: LayeredGroup;
 }
+/** Cache lifetime stays on the backend; the client only consumes quote inputs. */
+export type CandidateQuoteGroup = Pick<CandidateGroup, 'id' | 'revision' | 'legs' | 'group'>;
 export interface CandidateStreamRequest {
   version: 1; requestId: string; chainId: number; tokenIn: Address; tokenOut: Address;
   amount: string; exactOutput: boolean; maxHops: number; context: SearchRequest['context'];
@@ -16,13 +18,12 @@ export interface CandidateStreamRequest {
 }
 interface Envelope { version: 1; requestId: string; sequence: number }
 export type CandidateStreamEvent = Envelope & (
-  { type: 'candidates'; groups: CandidateGroup[]; pools: Pool[]; poolStates?: { snapshot: PoolSnapshot; observedAt: number }[] }
-  | { type: 'source'; source: string; status: 'ready' | 'empty' | 'error' | 'timeout' | 'cooldown'; error?: string }
+  { type: 'candidates'; groups: CandidateQuoteGroup[]; pools: Pool[]; poolStates?: { snapshot: PoolSnapshot; observedAt: number }[] }
   | { type: 'end'; complete: boolean }
 );
 export interface LayeredCandidates {
   kind: 'layered'; tokenIn: Address; tokenOut: Address; wrappedNative: Address; maxHops: bigint;
-  first: Boundary; last: Boundary; pools: readonly Pool[]; groups: readonly CandidateGroup[]; sourcesComplete: boolean;
+  first: Boundary; last: Boundary; pools: readonly Pool[]; groups: readonly CandidateQuoteGroup[]; sourcesComplete: boolean;
 }
 export interface CandidateServiceConfig { endpoint: string; quoter: Address; revision: string }
 export const legIdentity = (leg: QuoteLeg) => [leg.tokenIn,leg.tokenOut,leg.adapter,leg.protocol,leg.data,leg.context].join(':').toLowerCase();
@@ -32,7 +33,7 @@ export const parseCandidates = (text: string): unknown => JSON.parse(text, (_key
   return item;
 });
 /** Unique legs and exact allowed continuations, not a Cartesian list of full routes. */
-export function packCandidateGroups(groups: readonly CandidateGroup[]) {
+export function packCandidateGroups(groups: readonly CandidateQuoteGroup[]) {
   const legs: QuoteLeg[] = [], indices = new Map<string, bigint>();
   return { legs, groups: groups.map(({ legs: input, group }) => {
     const mapping = input.map((leg) => {

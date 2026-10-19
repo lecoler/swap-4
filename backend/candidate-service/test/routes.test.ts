@@ -16,6 +16,44 @@ function setup(pools:Pool[],snapshots:PoolSnapshot[]){
  const bindings=pools.map(()=>({adapter:a(10),forwardHookData:'0x' as const,reverseHookData:'0x' as const,forwardContext:'0x' as const,reverseContext:'0x' as const}));
  return {c,input,request:{candidates:c,bindings,amount:1000n,largestPoolIds:[],depthFiltered:true,context:input.context}};
 }
+
+test('EI/EO prefer complete liquid paths over zero-L V3, V4 hooks and Infinity options',()=>{
+ const zero={...snap(0n),state:2},target=a(2),via=a(8);
+ const options=[pool(1,1),pool(2,2,0x800000,a(0x80)),pool(3,4),pool(4,5)].map(p=>p.protocol<4?p:{...p,
+  infinityKey:{currency0:a(1),currency1:target,hooks:a(0),poolManager:a(9),fee:500,parameters:`0x${'00'.repeat(31)}02` as `0x${string}`}});
+ const entry={...pool(5,1),key:{...pool(5,1).key,currency1:via}},exit={...pool(6,1),key:{...pool(6,1).key,currency0:via}};
+ const x=setup([...options,entry,exit],[zero,zero,zero,zero,snap(),snap()]);
+ for(const eo of [false,true]){x.input.exactOutput=eo;
+  const groups=buildGroups(x.request,x.c,x.input,{},1,100);
+  assert.equal(groups.length,1);assert.deepEqual(groups[0].group.currencies,[a(1),via,target]);
+  assert.equal(groups[0].legs.length,2);
+ }
+});
+
+test('zero-L is a fallback only when no complete legal liquid sequence survives',()=>{
+ const zero={...snap(0n),state:2};
+ const deadEnd={...pool(3,1),key:{...pool(3,1).key,currency1:a(7)}};
+ const x=setup([pool(1,2,0x800000,a(0x80)),deadEnd],[zero,snap()]);
+ for(const eo of [false,true]){x.input.exactOutput=eo;
+  const waiting=buildGroups(x.request,x.c,x.input,{},1,100,{},false);
+  assert.equal(waiting.length,0);
+  const fallback=buildGroups(x.request,x.c,x.input,{},1,100);
+  assert.equal(fallback.length,1);assert.equal(fallback[0].legs.length,1);
+  assert.deepEqual(fallback[0].group.currencies,[a(1),a(2)]);
+ }
+});
+
+test('same-pair zero-L alternatives never enter formulas when a liquid route exists; fixed pools still constrain fallback',()=>{
+ const x=setup([pool(1,1),pool(2,2,0x800000,a(0x80))],[snap(),{...snap(0n),state:2}]);
+ for(const eo of [false,true]){x.input.exactOutput=eo;
+  const liquid=buildGroups(x.request,x.c,x.input,{},1,100);
+  assert.equal(liquid[0].legs.length,1);assert.equal(liquid[0].legs[0].protocol,1);
+  x.c.last={...EMPTY_BOUNDARY,enabled:true,tokenIn:a(1),tokenOut:a(2),pool:x.c.pools[1]};
+  const fixed=buildGroups(x.request,x.c,x.input,{},1,100);
+  assert.equal(fixed[0].legs.length,1);assert.equal(fixed[0].legs[0].protocol,2);
+  x.c.last=EMPTY_BOUNDARY;
+ }
+});
 test('V4 fees compete together, ties select one stable winner and custom hooks stay for real quotes',()=>{
  const x=setup([pool(1),pool(2),pool(3),pool(4,2,500,a(77)),pool(5,2,3000)],[snap(10000n),snap(),snap(),snap(),{...snap(),lpFee:3000}]);
  for(const eo of [false,true]){x.input.exactOutput=eo;const g=buildGroups(x.request,x.c,x.input,{},1,100)[0];assert.equal(g.legs.length,2);assert.equal(g.group.roots.length,2);

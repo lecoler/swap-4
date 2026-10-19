@@ -31,7 +31,6 @@ async function main(){
   if(!health.ok||(await health.json() as {status:string}).status!=='ready')throw Error();
   for(const exactOutput of [false,true]){
     const start=Date.now();let first:number|undefined,count=0,end=false,complete=false,buffer='';
-    const sources:{source:string;status:string;error?:string}[]=[];
     const input={version:1,requestId:randomUUID(),chainId:56,
       tokenIn:'0x55d398326f99059ff775485246999027b3197955',tokenOut:'0x87033d521f1a5db206860f2688ca161719f85187',
       amount:'1000000000000000000',exactOutput,maxHops:4,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],children:[],
@@ -45,12 +44,11 @@ async function main(){
     for(;;){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});
       let at:number;while((at=buffer.indexOf('\n'))>=0){const event=parseCandidates(buffer.slice(0,at)) as any;buffer=buffer.slice(at+1);
         if(event.type==='candidates'){first??=Date.now()-start;count+=event.groups.length;}
-        if(event.type==='source')sources.push({source:event.source,status:event.status,
-          error:typeof event.error==='string'&&/^[A-Z0-9_]+$/.test(event.error)?event.error:undefined});
+        if(event.type!=='candidates'&&event.type!=='end')throw Error();
         if(event.type==='end'){end=true;complete=event.complete;}
       }
     }
-    console.log(JSON.stringify({check:'candidate-stream',direction:exactOutput?'EO':'EI',firstCandidateMs:first??null,totalMs:Date.now()-start,groups:count,end,complete,sources}));
+    console.log(JSON.stringify({check:'candidate-stream',direction:exactOutput?'EO':'EI',firstCandidateMs:first??null,totalMs:Date.now()-start,groups:count,end,complete}));
     if(!end||!count)throw Error();
   }
 }

@@ -1,9 +1,10 @@
 import { stableHash,type AggregatorClient } from '../../../../domains/swap-aggregator/client';
 import { EMPTY_BOUNDARY } from '../../../../domains/swap-aggregator/candidate-request';
-import { parseCandidates,stringifyCandidates,type CandidateGroup,type CandidateServiceConfig,type CandidateStreamEvent,type CandidateStreamRequest,type LayeredCandidates } from '../../../../domains/swap-aggregator/layered-types';
+import { parseCandidates,stringifyCandidates,type CandidateQuoteGroup,type CandidateServiceConfig,type CandidateStreamEvent,type CandidateStreamRequest,type LayeredCandidates } from '../../../../domains/swap-aggregator/layered-types';
 import type { AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
 import type { CandidateStage,DiscoveryRequest,Pool,KnownPoolRoutes } from '../../../../domains/swap-aggregator/types';
 import { poolIdentity } from '../../../../domains/swap-aggregator/pool-address';
+import { uniqueCandidateGroups } from '../../../../domains/swap-aggregator/candidate-group-identity';
 import { pricePoolScope, rememberCandidatePricePools } from '../../../../domains/swap-aggregator/price-pools';
 
 export async function* readCandidateStream(response:Response,requestId:string,signal:AbortSignal):AsyncGenerator<CandidateStreamEvent>{
@@ -17,7 +18,7 @@ export async function* readCandidateStream(response:Response,requestId:string,si
     while((split=buffer.indexOf('\n'))>=0){
       const line=buffer.slice(0,split);buffer=buffer.slice(split+1);if(!line.trim())continue;
       const event=parseCandidates(line) as CandidateStreamEvent;
-      if(ended||event.version!==1||event.requestId!==requestId||event.sequence!==sequence+1||!['candidates','source','end'].includes(event.type))throw Error('CANDIDATE_STREAM_SEQUENCE');
+      if(ended||event.version!==1||event.requestId!==requestId||event.sequence!==sequence+1||!['candidates','end'].includes(event.type))throw Error('CANDIDATE_STREAM_SEQUENCE');
       sequence=event.sequence;ended=event.type==='end';yield event;
     }
     if(chunk.done){if(buffer.trim()||!ended)throw Error('CANDIDATE_STREAM_TRUNCATED');break;}
@@ -39,7 +40,7 @@ export async function* backendCandidates(request:DiscoveryRequest,client:Aggrega
     chainId:client.deployment.chainId,tokenIn:request.tokenIn,tokenOut:request.tokenOut,amount:options.amount.toString(),exactOutput:options.exactOutput,
     maxHops:Number(request.maxHops),context:options.context,account:options.account,first,last,knownPools:known,
     tokenDecimals:options.tokenDecimals??{},children};
-  const pending=new Map<string,CandidateGroup>(),seen=new Map<string,string>(),pools=new Map<string,Pool>();
+  const pending=new Map<string,CandidateQuoteGroup>(),seen=new Map<string,string>(),pools=new Map<string,Pool>(),delivered=new Set<string>();
   options.onCoverage?.(false);
   let wake:(()=>void)|undefined,done=false,fastDone=!fast,fastValue:KnownPoolRoutes|undefined,error:unknown,complete=false;
   const notify=()=>{wake?.();wake=undefined;};
@@ -61,7 +62,10 @@ export async function* backendCandidates(request:DiscoveryRequest,client:Aggrega
     if(controller.signal.aborted||!options.current())throw new DOMException('Quote superseded','AbortError');
     if(fastValue){const value=fastValue;fastValue=undefined;yield value;continue;}
     if(pending.size){
-      const groups=[...pending.values()];pending.clear();
+      // Mark only yielded groups: a queued revision can be replaced before it
+      // is quoted, and must not suppress that route if another source sends it.
+      const groups=uniqueCandidateGroups([...pending.values()],delivered);pending.clear();
+      if(!groups.length)continue;
       const stage:LayeredCandidates={kind:'layered',tokenIn:request.tokenIn,tokenOut:request.tokenOut,wrappedNative:request.wrappedNative,
         maxHops:request.maxHops,first,last,pools:[...pools.values()],groups,sourcesComplete:complete};yield stage;continue;
     }

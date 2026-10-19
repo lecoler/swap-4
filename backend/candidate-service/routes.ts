@@ -32,8 +32,8 @@ export function childAllows(edge:RouteEdge,c:Candidates,input:CandidateStreamReq
     !child.parents.some(t=>t.toLowerCase()===(l.tokenIn.toLowerCase()===child.token.toLowerCase()?l.tokenOut:l.tokenIn).toLowerCase())));
 }
 
-export function buildGroups(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,
-  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={}):CandidateGroup[]{
+/** Structural scope shared by pre-depth reads and final candidate construction. */
+export function connectedSequences(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest){
   const edges=createRouteEdges(request),byPair=new Map<string,RouteEdge[]>(),adj=new Map<string,Set<Address>>();
   for(const edge of edges){const l=edge.leg;
     if(!childAllows(edge,c,input))continue;
@@ -58,7 +58,19 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
       tokens.push(to);if(allowedSequence(tokens,c,false))visit(to,count);tokens.pop();
     }
   };visit(c.tokenIn,0);
-  const used=[...new Map(sequences.flatMap(s=>s.columns.flat()).map(e=>[legIdentity(e.leg),e])).values()];
+  return sequences;
+}
+
+export function buildGroups(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,
+  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={},allowZeroLiquidityFallback=true):CandidateGroup[]{
+  const sequences=connectedSequences(request,c,input);
+  // Prefer complete legal sequences without zero-active-liquidity pools. A
+  // disconnected positive edge is not a route; wraps and internal fixed edges
+  // have no ordinary-pool snapshot and are not classified as zero liquidity.
+  const liquid=sequences.map(s=>({...s,columns:s.columns.map(col=>col.filter(e=>
+    e.poolIndex===undefined||c.snapshots?.[e.poolIndex]?.depth!==0n))})).filter(s=>s.columns.every(col=>col.length));
+  const selected=liquid.length?liquid:allowZeroLiquidityFallback?sequences:[];
+  const used=[...new Map(selected.flatMap(s=>s.columns.flat()).map(e=>[legIdentity(e.leg),e])).values()];
   const amounts=referenceAmounts(c,used,BigInt(input.amount),input.exactOutput);
   const shortlist=new Map<string,RouteEdge[]>();
   const select=(options:RouteEdge[])=>{
@@ -67,7 +79,7 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
     if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules);shortlist.set(key,selected);}
     return selected;
   };
-  const result=sequences.map(s=>packGroup(s.columns.map(select),s.currencies,input.exactOutput,observedAt,expiresAt));
+  const result=selected.map(s=>packGroup(s.columns.map(select),s.currencies,input.exactOutput,observedAt,expiresAt));
   // A short feasible route supplies EO's upper bound earlier. This changes order only.
   const swaps=(g:CandidateGroup)=>g.group.currencies.slice(1).filter((t,i)=>normal(t,c)!==normal(g.group.currencies[i],c)).length;
   return result.sort((a,b)=>swaps(a)-swaps(b));

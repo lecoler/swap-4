@@ -12,8 +12,9 @@ import { upstreamGroups } from './upstream-routes';
 import { connectionScope } from './connection-scope';
 import { type PoolStore,type PoolRecord,recordId,mergeRecord,MemoryPoolStore,CANDIDATE_CACHE_REVISION } from './storage';
 import { PoolState } from './pool-state';
+import { uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { SharedWork } from './work';
-const ZERO='0x0000000000000000000000000000000000000000';
+const GROUP_FILTER_REVISION='nonzero-liquidity-first-1';
 type Message=CandidateStreamEvent extends infer E?E extends CandidateStreamEvent?Omit<E,'version'|'requestId'|'sequence'>:never:never;
 
 export class CandidateService {
@@ -31,8 +32,14 @@ export class CandidateService {
     this.background?.(input);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
     let sequence=0,complete=true,hints:SourcePool[]=[],tail=Promise.resolve();
-    const known=new Map<string,PoolRecord>(),sent=new Map<string,string>();
-    const emit=(message:Message)=>{if(!signal.aborted)send({...message,version:1,requestId:input.requestId,sequence:++sequence} as CandidateStreamEvent);};
+    const known=new Map<string,PoolRecord>(),sent=new Map<string,string>(),delivered=new Set<string>();
+    const emit=(message:Message)=>{if(!signal.aborted){
+      const payload=message.type==='candidates'?{...message,groups:uniqueCandidateGroups(message.groups,delivered).map(({id,revision,legs,group})=>({id,revision,legs,group}))}:message;
+      // Depth updates still feed prices even when the route was already sent by
+      // an upstream source. They do not trigger another path quote.
+      if(payload.type==='candidates'&&!payload.groups.length&&!payload.poolStates)return;
+      send({...payload,version:1,requestId:input.requestId,sequence:++sequence});
+    }};
     const endpoints=[input.first.enabled?input.first.tokenOut:input.tokenIn,input.last.enabled?input.last.tokenIn:input.tokenOut];
     const integrate=async(result:SourceResult,records:PoolRecord[]=[])=>{
       const upstream=upstreamGroups(input,result.routes,this.state);
@@ -46,15 +53,18 @@ export class CandidateService {
       const discovered=this.state.identify(result.pools,input.knownPools).map(pool=>({pool,observedAt:0}));
       await this.memory.put(input.chainId,discovered);this.persist(discovered);
       for(const r of records)known.set(recordId(r.pool),mergeRecord(known.get(recordId(r.pool)),r));this.state.seed(records);
-      const identities=[...input.knownPools,...[...known.values()].map(r=>r.pool)];
+      const identities=this.state.identify(hints,[...input.knownPools,...[...known.values()].map(r=>r.pool)]);
       const scoped=connectionScope(input,hints,identities,this.chain);
       let prepared:PoolRecord[];
       try{prepared=await this.state.read(scoped.hints,scoped.known);}
-      catch{complete=false;emit({type:'source',source:'rpc',status:'error',error:'POOL_STATE_UNAVAILABLE'});
+      catch{complete=false;this.report('POOL_STATE_UNAVAILABLE');
         prepared=[];}
       for(const r of prepared)known.set(recordId(r.pool),mergeRecord(known.get(recordId(r.pool)),r));
       await this.memory.put(input.chainId,prepared);
       this.persist(prepared);
+      await publishGroups(false);
+    };
+    const publishGroups=async(allowZeroLiquidityFallback:boolean)=>{
       const rows=[...known.values()].map(r=>Date.now()-r.observedAt>=timing.depthMs?{...r,snapshot:undefined}:r);const active=rows.filter(r=>eligible(r,input));
       const c:Candidates={tokenIn:input.tokenIn,tokenOut:input.tokenOut,wrappedNative:this.chain.profile.wrappedNative,maxHops:BigInt(input.maxHops),
         first:input.first,last:input.last,pools:active.map(r=>r.pool),snapshots:active.map(r=>r.snapshot!),depths:active.map(r=>r.snapshot?.depth??0n),depthStates:active.map(r=>r.snapshot?.state??3),
@@ -64,10 +74,10 @@ export class CandidateService {
       const at=Math.min(Date.now(),...active.map(r=>r.observedAt));
       // Cache a filtered graph only for this exact amount, context, deployment and state.
       // Missing/expired ordinary state does not trigger a second lookup.
-      const ttl=at+timing.depthMs-Date.now(),key=stableHash([CANDIDATE_CACHE_REVISION,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]);
+      const ttl=at+timing.depthMs-Date.now(),key=stableHash([CANDIDATE_CACHE_REVISION,GROUP_FILTER_REVISION,allowZeroLiquidityFallback,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]);
       let groups:CandidateGroup[]|undefined;
       if(ttl>0){groups=await this.memory.candidates(key);if(!groups)try{groups=await this.store.candidates(key);}catch{this.report('CANDIDATE_CACHE_READ_FAILED');}}
-      if(!groups){groups=buildGroups(request,c,input,this.chain.profile.v2FeePips,at,at+timing.depthMs,this.chain.hookFormulaRules);
+      if(!groups){groups=buildGroups(request,c,input,this.chain.profile.v2FeePips,at,at+timing.depthMs,this.chain.hookFormulaRules,allowZeroLiquidityFallback);
         const remaining=at+timing.depthMs-Date.now();
         if(remaining>0){await this.memory.saveCandidates(key,groups,remaining);void this.store.saveCandidates(key,groups,remaining).catch(()=>this.report('CANDIDATE_CACHE_WRITE_FAILED'));}}
       const changed=groups.filter(g=>sent.get(g.id)!==g.revision);for(const g of changed)sent.set(g.id,g.revision);
@@ -91,10 +101,10 @@ export class CandidateService {
         for(const g of changed)sent.set(g.id,g.revision);
         if(changed.length)emit({type:'candidates',groups:changed,pools:immediate.pools});
         while(this.savedSources.size>256)this.savedSources.delete(this.savedSources.keys().next().value!);
-        await schedule(()=>integrate(result));emit({type:'source',source:source.id,
-          status:result.rateLimit?'cooldown':result.pools.length||result.routes.length?'ready':'empty',
-          ...(result.rateLimit?{error:'UPSTREAM_HTTP_429'}:{})});
-      }catch(e){complete=false;const code=e instanceof Error?e.message:'SOURCE_FAILED';emit({type:'source',source:source.id,status:code==='SOURCE_COOLDOWN'?'cooldown':/TIMEOUT|abort/i.test(code)?'timeout':'error',error:code});}
+        await schedule(()=>integrate(result));
+        if(result.rateLimit)this.report(`SOURCE_RATE_LIMITED:${source.id}`);
+      }catch(e){complete=false;const code=e instanceof Error?e.message:'';
+        this.report(`${code==='SOURCE_COOLDOWN'?'SOURCE_COOLDOWN':/TIMEOUT|abort/i.test(code)?'SOURCE_TIMEOUT':'SOURCE_FAILED'}:${source.id}`);}
     });
     jobs.push((async()=>{try{
       const tokens=[...endpoints,...this.chain.source.common],memory=await this.memory.adjacent(input.chainId,tokens);
@@ -102,9 +112,12 @@ export class CandidateService {
       const persisted=await this.store.adjacent(input.chainId,tokens),ages=new Map(memory.map(r=>[recordId(r.pool),r.observedAt]));
       const added=persisted.filter(r=>r.observedAt>(ages.get(recordId(r.pool))??-1));
       if(added.length||!memory.length)await schedule(()=>integrate({pools:[],routes:[]},added));
-      emit({type:'source',source:'cache',status:memory.length||persisted.length?'ready':'empty'});
-    }catch{complete=false;emit({type:'source',source:'cache',status:'error',error:'CACHE_READ_FAILED'});}})());
-    await Promise.all(jobs);await tail;emit({type:'end',complete});
+    }catch{complete=false;this.report('CACHE_READ_FAILED');}})());
+    await Promise.all(jobs);await tail;
+    // Do not quote temporary zero-L fallbacks while a later source can still
+    // provide a liquid route. Reuse this round's state without another RPC.
+    if(!sent.size)await publishGroups(true);
+    emit({type:'end',complete});
   }
   private persist(rows:PoolRecord[]){
     for(const incoming of rows){const row=mergeRecord(undefined,incoming),id=recordId(row.pool),at=Math.max(this.persisted.get(id)??-1,this.inFlightWrites.get(id)?.observedAt??-1);
@@ -149,7 +162,8 @@ export function eligible(r:PoolRecord,input:CandidateStreamRequest){
   if(!s||s.state===3)return false;
   if([input.first,input.last].some(b=>b.enabled&&!b.internalMarket&&poolIdentity(b.pool)===poolIdentity(p)))return true;
   if(s?.state===0)return false; // Successfully read, but absent/uninitialized; distinct from unknown or L=0.
-  if(p.protocol===4||p.protocol===5||p.protocol===2&&p.key.hooks!==ZERO)return true;
   if(p.protocol===0)return s.reserve0>0n&&s.reserve1>0n;
-  return s.depth>0n;
+  // Initialized concentrated/bin pools remain available only for the
+  // route-level fallback. Their zero-L options are filtered in buildGroups.
+  return true;
 }
