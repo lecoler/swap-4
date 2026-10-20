@@ -1,0 +1,32 @@
+{
+  "chainId": 56,
+  "sourceHash": "0xa70781e16d46d84967bfc88c93350d1f68141377cb5ed34e061ce1c4d1b73916",
+  "previewHash": "0xbeeca7b153987b940a6ef18644b18f2659593b1f70842d442f5271ecdae1bb61",
+  "status": "complete",
+  "deployment": {
+    "chainId": 56,
+    "slug": "bsc",
+    "name": "FastPathQuoter",
+    "address": "0x2e75F48aF751aE8A12F50c0ACFc1E4f9cC3f7897",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 87,
+    "valueWei": "0",
+    "estimatedGas": "5248555",
+    "gasLimit": "6298266",
+    "gasPriceCapWei": "100000000",
+    "extraFeeCapWei": "0",
+    "estimatedCostWei": "262427750000000",
+    "maximumCostWei": "629826600000000",
+    "balanceWei": "12767829437117075",
+    "funded": true,
+    "creationHash": "0x52a930e70f30ffbb1eba643165c4ef58f264db70e066df92a4e4190e1e9a55fd",
+    "runtimeHash": "0x30765eaa5bb2293064215d6b0008e09bc0a30e9dbadb3358ee6dfc96456fb9e9",
+    "status": "confirmed",
+    "transactionHash": "0x2510c21656b662d5304d2b0ec05ca6b66a35116940a32176d5cd10ce00cee1f6",
+    "gasPriceWei": "60000000",
+    "blockNumber": "128711279",
+    "gasUsed": "5206070",
+    "effectiveGasPrice": "60000000"
+  },
+  "verifiedAt": "2026-10-20T08:06:39.333Z"
+}

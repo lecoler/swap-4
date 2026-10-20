@@ -1,0 +1,32 @@
+{
+  "chainId": 42161,
+  "sourceHash": "0xa70781e16d46d84967bfc88c93350d1f68141377cb5ed34e061ce1c4d1b73916",
+  "previewHash": "0xbeeca7b153987b940a6ef18644b18f2659593b1f70842d442f5271ecdae1bb61",
+  "status": "complete",
+  "deployment": {
+    "chainId": 42161,
+    "slug": "arbitrum",
+    "name": "FastPathQuoter",
+    "address": "0xfe26faB32A1d0bE58C9fCa59020fF582fC23a711",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 26,
+    "valueWei": "0",
+    "estimatedGas": "5259088",
+    "gasLimit": "6310906",
+    "gasPriceCapWei": "40092000",
+    "extraFeeCapWei": "0",
+    "estimatedCostWei": "105423678048000",
+    "maximumCostWei": "253016843352000",
+    "balanceWei": "2341874246440400",
+    "funded": true,
+    "creationHash": "0x52a930e70f30ffbb1eba643165c4ef58f264db70e066df92a4e4190e1e9a55fd",
+    "runtimeHash": "0x30765eaa5bb2293064215d6b0008e09bc0a30e9dbadb3358ee6dfc96456fb9e9",
+    "status": "confirmed",
+    "transactionHash": "0xe1bab287eb285dc2e7b577fe9cdf51cf4fca2b973526843fab84a73215c156ea",
+    "gasPriceWei": "24000000",
+    "blockNumber": "516538665",
+    "gasUsed": "5213051",
+    "effectiveGasPrice": "24000000"
+  },
+  "verifiedAt": "2026-10-20T08:07:24.450Z"
+}

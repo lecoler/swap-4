@@ -1,0 +1,26 @@
+{
+  "1": {
+    "address": "0xdbe99826FC0b46594Bc6BeBbe1f3A5E0E764CcF2",
+    "revision": "ethereum-fast-a70781e16d46"
+  },
+  "56": {
+    "address": "0x2e75F48aF751aE8A12F50c0ACFc1E4f9cC3f7897",
+    "revision": "bsc-fast-a70781e16d46"
+  },
+  "196": {
+    "address": "0xc360a5F6b8dd21325Bf026d1E70e38B89273Ef20",
+    "revision": "xlayer-fast-a70781e16d46"
+  },
+  "4663": {
+    "address": "0x1d43DFf3F809FD93C1b4061dd3A23EF42c508dE8",
+    "revision": "robinhood-fast-a70781e16d46"
+  },
+  "8453": {
+    "address": "0xfEf3B9ACA586b783E0E0aD547f52d0a4D7071739",
+    "revision": "base-fast-a70781e16d46"
+  },
+  "42161": {
+    "address": "0xfe26faB32A1d0bE58C9fCa59020fF582fC23a711",
+    "revision": "arbitrum-fast-a70781e16d46"
+  }
+}
