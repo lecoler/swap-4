@@ -206,12 +206,25 @@ describe('resolveSwapAction', () => {
     ['approvalPending', 'approvalPending'],
     ['batchSubmitting', 'batchSubmitting'],
     ['swapSubmitting', 'swapSubmitting'],
-    ['failed', 'failed'],
   ] as const)('renders submit phase %s without consulting quote state', (submitAttemptPhase, kind) => {
     expect(resolveSwapAction(readyInput({
       quote: { status: 'error' },
       submitAttemptPhase,
     })).kind).toBe(kind);
+  });
+
+  it.each(['loading', 'unavailable', 'error'] as const)('does not enable a failed submit attempt while the replacement quote is %s', (status) => {
+    for (const approval of [{ kind: 'satisfied' }, { kind: 'required', plan: approvalPlan(), refreshing: false }] as const) {
+      expect(resolveSwapCtaModel({
+        action: readyInput({ quote: { status }, submitAttemptPhase: 'failed' }),
+        approval, allowanceFlowEnabled: true, gasSavingEnabled: false, submitIntent: 'swap',
+      })).toMatchObject({ layout: 'single', action: { kind: 'blocked', disabled: true } });
+    }
+  });
+
+  it('allows a manual retry once a replacement quote is ready', () => {
+    expect(resolveSwapAction(readyInput({ submitAttemptPhase: 'failed' })))
+      .toMatchObject({ kind: 'failed', disabled: false });
   });
 });
 

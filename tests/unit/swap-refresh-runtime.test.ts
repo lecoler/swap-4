@@ -1,4 +1,5 @@
 import { mockQuoteActions } from '../fixtures/swap-quote-actions';
+import { act, renderHook } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
@@ -10,6 +11,8 @@ import {
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 import { FailedLegNoRouteError } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
+import { useSwapQuoteState } from '../../src/ecosystems/evm/features/swap/page/use-swap-quote-state';
+import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -48,29 +51,53 @@ function buildInput(overrides: Partial<QuoteRefreshInput> = {}): QuoteRefreshInp
 }
 
 describe('RouteFi swap quote refresh gate', () => {
-  it('clears the old executable preview when failed-pool recovery finishes without a usable alternative', async () => {
+  it.each(['exactIn', 'exactOut'] as const)('clears the old %s quote when failed-pool recovery finishes without a usable alternative', async (quoteSide) => {
     const tokenIn = { chainId: 56, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'BNB' };
     const tokenOut = { ...tokenIn, address: '0x55d398326f99059ff775485246999027b3197955' as const, symbol: 'USDT' };
     const requestKey = 'failed-leg-recovery';
+    const view = renderHook(useSwapQuoteState);
+    const oldQuote: QuoteResult = { sourceId: 'external:swap-aggregator', requestKey,
+      routeLabel: 'Failed route', routeTokens: [tokenIn.address, tokenOut.address], raw: {},
+      preview: { previewQuoteId: 'failed-route', quoteSide: quoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT' } };
+    act(() => {
+      view.result.current.actions.request(requestKey);
+      view.result.current.actions.confirm(oldQuote);
+      view.result.current.actions.prepareExecution({ finalQuoteId: 'failed-execution', needApprove: false,
+        swapTx: { to: tokenOut.address, data: '0x' } });
+    });
+    expect(view.result.current.quoteResult).toBe(oldQuote);
+    expect(view.result.current.executablePreviewKey).toBe(requestKey);
     requestQuoteFromRegistryMock.mockRejectedValueOnce(new FailedLegNoRouteError());
     const input = {
       activeSwapMode: standardSwapModeForChain(56), chainId: 56, tokenIn, tokenOut, currentQuoteKey: requestKey,
       previewKey: requestKey, isPreviewFresh: false, hasActiveAmount: true, estimatedQuoteActive: false, quotePollingSubmitting: false,
-      status: 'previewLoading', pollingQuoteContext: { chainId: 56, inputToken: tokenIn, outputToken: tokenOut, quoteSide: 'exactIn' },
-      quoteActions: mockQuoteActions(), submitAttemptRef: { current: { phase: 'idle' } },
+      status: 'previewLoading', pollingQuoteContext: { chainId: 56, inputToken: tokenIn, outputToken: tokenOut, quoteSide },
+      quoteActions: view.result.current.actions, submitAttemptRef: { current: { phase: 'idle' } },
       latestSwapStatusRef: { current: 'previewLoading' }, latestSwapAsyncContextRef: { current: {
         quoteKey: requestKey, tokenInAddress: tokenIn.address, tokenOutAddress: tokenOut.address, account: '',
       } },
       setQuoteBlockingMessage: vi.fn(), clearTransientQuoteError: vi.fn(), setStatus: vi.fn(),
       setReceiveAmount: vi.fn(), setPayAmount: vi.fn(),
     } as unknown as SwapRefreshEffectInput;
-    await runSwapRefreshRuntime(input, { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true });
-    expect(input.quoteActions.clear).toHaveBeenCalledWith('unavailable');
-    expect(input.quoteActions.confirm).not.toHaveBeenCalled();
-    expect(input.setStatus).toHaveBeenCalledWith('quoteUnavailable');
-    expect(input.setQuoteBlockingMessage).toHaveBeenCalledWith(
-      '排除问题池后暂无可用交易路径，请稍后重试或调整兑换数量。');
-    expect(input.setReceiveAmount).toHaveBeenCalledWith('');
+    try {
+      await act(async () => runSwapRefreshRuntime(input,
+        { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true }));
+      expect(view.result.current).toMatchObject({
+        previewKey: '', executablePreviewKey: '', estimatedQuoteActive: false,
+      });
+      expect(view.result.current.preview).toBeUndefined();
+      expect(view.result.current.quoteResult).toBeUndefined();
+      expect(view.result.current.finalQuote).toBeUndefined();
+      expect(view.result.current.quoteRate).toBeUndefined();
+      expect(input.setStatus).toHaveBeenCalledWith('quoteUnavailable');
+      expect(input.clearTransientQuoteError).toHaveBeenCalledOnce();
+      expect(input.setQuoteBlockingMessage).toHaveBeenCalledWith(
+        '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。');
+      expect(quoteSide === 'exactIn' ? input.setReceiveAmount : input.setPayAmount).toHaveBeenCalledWith('');
+      expect(quoteSide === 'exactIn' ? input.setPayAmount : input.setReceiveAmount).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
+    }
   });
   it('sends Robinhood page refresh through the registered aggregator instead of the direct RouteFi shortcut', async () => {
     const tokenIn = { chainId: 4663, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'ETH' };
@@ -92,6 +119,8 @@ describe('RouteFi swap quote refresh gate', () => {
     await runSwapRefreshRuntime(input, { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true });
     expect(requestQuoteFromRegistryMock).toHaveBeenCalledWith(expect.anything(), input.pollingQuoteContext, expect.anything());
     expect(input.quoteActions.confirm).toHaveBeenCalledWith(result);
+    expect(input.clearTransientQuoteError).toHaveBeenCalledOnce();
+    expect(input.setQuoteBlockingMessage).toHaveBeenCalledWith('');
   });
   it('ignores late background progress and final results after transaction construction starts', async () => {
     const tokenIn = { chainId: 4663, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'ETH' };

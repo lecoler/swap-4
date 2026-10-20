@@ -112,6 +112,7 @@ export interface UseSwapSubmitInput {
   ) => void;
   setEditedSide: Dispatch<StateUpdater<EditedSide>>;
   setError: Dispatch<StateUpdater<string>>;
+  setTransientQuoteError: Dispatch<StateUpdater<string>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
@@ -133,7 +134,7 @@ export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode)
   ]);
 }
 
-export type SwapSubmitOutcome = void | 'quote-retry' | 'user-rejected';
+export type SwapSubmitOutcome = void | 'quote-retry' | 'requote-requested' | 'user-rejected';
 
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubmitOutcome> {
   const currentGasOverrides = (): GasSpeedOverrides => (
@@ -598,13 +599,16 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     }
     const message = nativeAllowanceMismatch ? t('The final quote is invalid. Request a fresh quote.') : failure.message;
     // Preserve the refresh state so a completed recovery can clear an unusable preview.
-    input.setStatus(owner && input.tokenIn && (nativeAllowanceMismatch || failure.recovery === 'quote') ? 'previewLoading' : 'error');
-    input.setError(message);
+    const requoteRequested = Boolean(owner && input.tokenIn && (nativeAllowanceMismatch || failure.recovery === 'quote'));
+    input.setStatus(requoteRequested ? 'previewLoading' : 'error');
+    if (requoteRequested) input.setTransientQuoteError(message);
+    else input.setError(message);
     notifyTx({
       chainId: input.chainId,
       title: t('On-chain Request Failed'),
       description: message,
       status: 'failed',
     });
+    if (requoteRequested) return 'requote-requested';
   }
 }

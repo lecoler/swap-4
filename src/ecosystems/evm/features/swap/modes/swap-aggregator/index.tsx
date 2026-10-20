@@ -32,11 +32,11 @@ export function describeError(error: unknown) {
   const generic = executionFailure(error);
   if (isUserRejectedError(error)) return generic;
   if (error instanceof FailedLegRecoveryError) return { ...generic, preflightFailed: false, recovery: 'quote' as const,
-    message: t('The {{path}} route cannot be traded and has been temporarily excluded. A new quote has been requested. Please wait for and review the new quote before submitting again.', { path: error.path }) };
+    message: t('The {{path}} route cannot be traded and has been temporarily excluded. Looking for another available route. Please wait for and review the new quote before submitting again.', { path: error.path }) };
   let cause: unknown = error;
   for (let i = 0; i < 8 && cause && typeof cause === 'object'; i++) {
     if (cause instanceof FailedLegNoRouteError) return { ...generic, recovery: 'none' as const,
-      message: t('No available route remains after excluding the failed pool. Please try again later or change the amount.') };
+      message: t('The untradeable route has been temporarily excluded, but no other available route was found. Please try again later or change the amount.') };
     if (cause instanceof Error && cause.message === 'AGGREGATOR_FAILED_LEG_QUOTE_INCOMPLETE') return { ...generic, recovery: 'none' as const,
       message: t('Quote preview is unavailable. Please try again.') };
     if (cause instanceof PoolDirectoryError) return { ...generic, message: t('Quote preview is unavailable. Please try again.'),

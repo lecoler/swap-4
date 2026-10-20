@@ -1,8 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const jaJPEvm: LocaleMessages = {
-  "The {{path}} route cannot be traded and has been temporarily excluded. A new quote has been requested. Please wait for and review the new quote before submitting again.": "{{path}}の取引経路は実行できないため、一時的に除外して再見積もりを要求しました。新しい見積もりを待ち、内容を確認してから再度取引してください。",
-  "No available route remains after excluding the failed pool. Please try again later or change the amount.": "問題のあるプールを除外した結果、利用可能な取引経路がありません。しばらくしてから再試行するか、交換数量を変更してください。",
+  "The {{path}} route cannot be traded and has been temporarily excluded. Looking for another available route. Please wait for and review the new quote before submitting again.": "{{path}}の取引経路は実行できないため、一時的に除外しました。他の利用可能な経路を検索しています。新しい見積もりを待ち、内容を確認してから再度取引してください。",
+  "The untradeable route has been temporarily excluded, but no other available route was found. Please try again later or change the amount.": "取引できない経路を一時的に除外しましたが、他の利用可能な経路が見つかりませんでした。しばらくしてから再試行するか、交換数量を変更してください。",
   "K": "千",
   "M": "100万",
   "B": "10億",

@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS, getChain } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
+import { FailedLegNoRouteError } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
 import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
 import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
@@ -166,6 +167,47 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('submit failed'));
     expect(screen.queryByRole('button', { name: 'submit failed' })).toBeNull();
+  });
+
+  it.each([true, false])('settles reported quote recovery without resubmitting (alternative=%s)', async (available) => {
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+
+    let finish!: () => void;
+    vi.mocked(requestQuoteFromRegistry).mockImplementationOnce((_registry, context, options) =>
+      new Promise((resolve, reject) => {
+        finish = () => available
+          ? resolve(mockQuoteResult(context, options.requestKey))
+          : reject(new FailedLegNoRouteError());
+      }));
+    vi.mocked(buildRouteFiOnchainFinalQuote).mockRejectedValueOnce(new Error('AGGREGATOR_QUOTE_EXPIRED'));
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await advanceTimersAndFlush(1);
+    await waitFor(() => expect(finish).toBeTypeOf('function'));
+    const notice = screen.getByRole('alert').textContent;
+    expect(notice).toBeTruthy();
+    expect(submitSwapTx).not.toHaveBeenCalled();
+
+    await act(async () => { finish(); });
+    await flushEffects();
+    if (available) {
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect((screen.getByRole('button', { name: '交易' }) as HTMLButtonElement).disabled).toBe(false);
+    } else {
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(
+        '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。'));
+      expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+      const button = screen.getByRole('button', { name: '暂无报价' }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      await flushEffects();
+    }
+    expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
   it('restores the swap button after the user cancels the wallet transaction', async () => {

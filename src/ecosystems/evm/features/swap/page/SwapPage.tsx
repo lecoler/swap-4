@@ -262,6 +262,10 @@ export function SwapPage(props: SwapPageProps) {
     transientQuoteErrorActiveRef.current = false;
     setError(next);
   }, []);
+  const setTransientQuoteError = useCallback((next: StateUpdater<string>) => {
+    transientQuoteErrorActiveRef.current = true;
+    setError(next);
+  }, []);
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [balancesByToken, setBalancesByToken] = useState<Record<string, string | undefined>>({});
   const payBalanceKey = wallet && tokenIn
@@ -832,10 +836,7 @@ export function SwapPage(props: SwapPageProps) {
       transientQuoteErrorActiveRef.current = false;
       setError('');
     },
-    setTransientQuoteError: (next) => {
-      transientQuoteErrorActiveRef.current = true;
-      setError(next);
-    },
+    setTransientQuoteError,
     setPayAmount,
     setPayBalance,
     setPriceRefreshKey,
@@ -1234,6 +1235,7 @@ export function SwapPage(props: SwapPageProps) {
     triggerPostTxRefresh,
     setEditedSide,
     setError: setActionError,
+    setTransientQuoteError,
     setPayAmount,
     setReceiveAmount,
     setStatus,

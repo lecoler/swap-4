@@ -78,6 +78,35 @@ describe('RouteFi swap submit controller recovery', () => {
     expect(complete).toHaveBeenCalledWith(7);
   });
 
+  it.each([false, true])('ends the submit intent after reported quote recovery (during retry=%s)', async (duringRetry) => {
+    const input = {
+      activeSwapMode: 'external:swap-aggregator', chainId: 56,
+      quoteResult: { sourceId: 'external:swap-aggregator',
+        presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' } },
+      status: 'previewReady', wallet: { account: '0x1111111111111111111111111111111111111111' },
+    } as unknown as UseSwapSubmitInput;
+    input.setStatus = vi.fn((next) => {
+      input.status = typeof next === 'function' ? next(input.status) : next;
+    });
+    if (duringRetry) runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('previewLoading');
+      return 'quote-retry';
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('previewLoading');
+      return 'requote-requested';
+    });
+    const complete = vi.fn();
+    const transition = vi.fn();
+    await runSwapSubmitController(() => input, { sessionId: 11, deadline: Date.now() + 15_000, complete, transition });
+
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(duringRetry ? 2 : 1);
+    expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledTimes(duringRetry ? 2 : 1);
+    expect(complete).toHaveBeenCalledExactlyOnceWith(11);
+    expect(transition).not.toHaveBeenCalledWith(11, 'failed');
+    expect(input.status).toBe('previewLoading');
+  });
+
   it('does not block a Unified V7 submit on an in-flight tax measurement', async () => {
     const input = {
       activeSwapMode: 'routefi',

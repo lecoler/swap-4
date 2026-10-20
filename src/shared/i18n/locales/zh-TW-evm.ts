@@ -1,8 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const zhTWEvm: LocaleMessages = {
-  "The {{path}} route cannot be traded and has been temporarily excluded. A new quote has been requested. Please wait for and review the new quote before submitting again.": "{{path}}交易路徑無法交易，已暫時排除並發起重新報價。請等待並確認新報價後再發起交易。",
-  "No available route remains after excluding the failed pool. Please try again later or change the amount.": "排除問題池後暫無可用交易路徑，請稍後重試或調整兌換數量。",
+  "The {{path}} route cannot be traded and has been temporarily excluded. Looking for another available route. Please wait for and review the new quote before submitting again.": "{{path}}交易路徑無法交易，已暫時排除，正在尋找其他可用路徑。請等待並確認新報價後再發起交易。",
+  "The untradeable route has been temporarily excluded, but no other available route was found. Please try again later or change the amount.": "已暫時排除無法交易的路徑，暫未找到其他可用路徑。請稍後重試或調整兌換數量。",
   "K": "千",
   "M": "百萬",
   "B": "十億",

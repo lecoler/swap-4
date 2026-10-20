@@ -89,7 +89,8 @@ export async function runSwapSubmitController(
     session.complete(session.sessionId);
     return;
   }
-  if (outcome === 'user-rejected') {
+  // A reported failure ends this submit intent. A replacement route needs a new click.
+  if (outcome === 'user-rejected' || outcome === 'requote-requested') {
     session.complete(session.sessionId);
     return;
   }
@@ -115,7 +116,7 @@ export async function runSwapSubmitController(
           isSubmitContextCurrent,
           onchainQuoteRecoveryAttempt: 1,
         });
-        if (retryOutcome === 'user-rejected') {
+        if (retryOutcome === 'user-rejected' || retryOutcome === 'requote-requested') {
           session.complete(session.sessionId);
           return;
         }

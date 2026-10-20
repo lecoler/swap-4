@@ -241,6 +241,7 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
 
     setEditedSide: vi.fn(),
     setError: vi.fn(),
+    setTransientQuoteError: vi.fn(),
 
     setPayAmount: vi.fn(),
 
@@ -324,10 +325,13 @@ describe('swap submit runtime RouteFi fast path', () => {
     const input = buildInput({ quoteResult: routeFiQuote(executableQuoteKey, preview), preview });
     buildFinalQuoteForSourceMock.mockRejectedValueOnce(Error('AGGREGATOR_QUOTE_EXPIRED'));
 
-    await runSwapSubmit(input);
+    const outcome = await runSwapSubmit(input);
 
     expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
     expect(input.setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(input.setTransientQuoteError).toHaveBeenCalledWith(expect.any(String));
+    expect(input.setError).toHaveBeenCalledExactlyOnceWith('');
+    expect(outcome).toBe('requote-requested');
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 

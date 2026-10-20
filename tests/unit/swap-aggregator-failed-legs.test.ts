@@ -103,7 +103,7 @@ it('only records failures from a user submit precheck and requests quote recover
   expect(error).toBeInstanceOf(FailedLegRecoveryError);
   setLocaleMessagesForTests('zh-CN', zhCNEvm);setLocale('zh-CN');
   expect(describeError(error)).toMatchObject({ recovery: 'quote', preflightFailed: false,
-    message: 'A→B交易路径无法交易，已临时排除并发起重新报价。请等待并确认新报价后再发起交易。' });
+    message: 'A→B交易路径无法交易，已临时排除，正在寻找其他可用路径。请等待并确认新报价后再发起交易。' });
   expect(execute).toHaveBeenCalledOnce();
   expect(hasBlockedPlan(quote.plan, failedLegScope(raw()))).toBe(true);
   clearFailedLegsForTests();
@@ -202,7 +202,7 @@ it.each([true, false])('does not quote an empty graph and distinguishes complete
   setLocaleMessagesForTests('zh-CN', zhCNEvm);setLocale('zh-CN');
   expect(error instanceof FailedLegNoRouteError).toBe(complete);
   expect(describeError(error)).toMatchObject({ recovery: 'none', message: complete
-    ? '排除问题池后暂无可用交易路径，请稍后重试或调整兑换数量。' : '预览报价暂不可用，请重试。' });
+    ? '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。' : '预览报价暂不可用，请重试。' });
   expect(search).not.toHaveBeenCalled();
 });
 

@@ -180,7 +180,7 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   if (input.protectionBlocked) {
     return blocked('outputProtection', input.text.tradingUnavailable);
   }
-  if (activeAttempt) return activeAttempt;
+  if (activeAttempt && input.submitAttemptPhase !== 'failed') return activeAttempt;
 
   switch (input.quote.status) {
     case 'loading':
@@ -199,6 +199,8 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
     default:
       break;
   }
+
+  if (activeAttempt) return activeAttempt;
 
   if (input.allowanceReady === false) {
     // Keep the cached quote's trade label while its route is repriced for the new
