@@ -24,7 +24,7 @@ EVM 引擎归属核对日期：2026-10-15。
 - 静态列表/榜单/公告只从内存、IndexedDB 与网络读取；已完成的 localStorage 数据搬迁已移除。退休 key 由既有白名单清理，损坏的 IndexedDB 缓存失效后回源。
 - 榜单说明与公告正文按有效字段识别：当前语言 → 英文 → 普通文本 → 空值；`schemaVersion` 不再选择文本解析分支。资源 `version/hash` 校验与 IndexedDB 自身格式校验继续保留。
 - localStorage 例行维护在首屏渲染后空闲执行；写入配额不足时仍立即按既有策略回收，保护用户设置、自定义代币、历史和待确认交易。
-- BSC 普通币、内盘及子母币已切换新聚合 Swap；`bsc-fast-routes/` 独立模块仅提供只读 QuoteFacade 路线提示，数量与执行使用新合约。旧执行器保留历史授权、待确认交易及回归工具。
+- BSC 普通币、内盘及子母币已切换新聚合 Swap；六链快报已接入 FastPathQuoter，直接返回路径和数量。`bsc-fast-routes/` 仅留作已有对照工具；旧执行器保留历史授权、待确认交易及回归工具。
 - 六链产品入口仅组装后端候选流，PGP 本地 V2；来源 Worker 组装只在 `ca/swap/shared/worker-comparison-source.ts` 对照工具中存在。新聚合前端 ABI 按共用方法清单生成，保留错误解析、去除无用管理与回调方法。
 
 具体位置见 [复用索引](architecture/frontend-map.md)，不要在此重复记录每次修复。
@@ -37,8 +37,10 @@ EVM 引擎归属核对日期：2026-10-15。
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
 | Robinhood | Swap 使用新聚合来源。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
 | Arbitrum 迁移 | [接入说明](trading/swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4 及辅助功能已接入，当前分支使用后端候选流和逐腿报价；子图只在后端补池 |
-| BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；旧 QuoteFacade 提供快报路线提示，当前分支完整报价已启用后端 v2 候选流和已部署的 LayeredPathQuoter；静态前端尚未发布 |
+| BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；快报已切到 FastPathQuoter，完整报价使用后端 v2 候选流和 LayeredPathQuoter；静态前端尚未发布 |
+| 独立快报 | [FastPathQuoter](trading/swap-aggregator/fast-path-quoter.md) 六链已部署核验，当前分支已接入一次 RPC 路径及数量；保留完整报价后续比较，PGP、主入口和公共 UI 不变；静态前端尚未发布 |
 | 后端 v2 扩链 | [候选服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，当前分支已启用六链候选流；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池；静态前端尚未发布 |
+| 后端 v2 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署核验；IP/来源规则仅限候选接口，已按实测 CDN 回源节点恢复真实客户端 IP；前端客户端改动尚未发布，信任名单边界见服务器说明 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |
 | PGP 迁移 | [PGP 新模式](trading/swap-aggregator/pgp.md)：九个合约已部署核验；仅 PGPSwap V2，候选合约一次读取池身份与储备，不请求 Worker 池来源 API |
 

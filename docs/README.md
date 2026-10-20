@@ -9,7 +9,7 @@
 | 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[发行平台](trading/swap-aggregator/launchpads.md)、[独立测税](trading/swap-aggregator/tax-simulator.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：Robinhood、[Ethereum](trading/swap-aggregator/ethereum.md)、[Base](trading/swap-aggregator/base.md)、[BSC](trading/swap-aggregator/bsc.md)、[Arbitrum](trading/swap-aggregator/arbitrum.md)、[X Layer](trading/swap-aggregator/xlayer.md) 及 [PGP](trading/swap-aggregator/pgp.md) 均已迁移；本轮旧模式清理尚未发布 |
 | Arbitrum 新模式 | [链级接入与部署](trading/swap-aggregator/arbitrum.md)：11 个合约已部署核验，已迁移新模式；V4 子图超时边界见链级文档 |
 | PGP 新模式 | [链级接入与部署](trading/swap-aggregator/pgp.md)：九个合约已部署核验、当前分支已启用；仅本链 V2、无 Worker 池来源 API |
-| Unified | [trading/unified](trading/unified/README.md)：BSC 旧 QuoteFacade 快速路线提示、历史交易兼容与回归工具 |
+| Unified | [trading/unified](trading/unified/README.md)：BSC 旧 QuoteFacade 对照工具、历史交易兼容与回归工具 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：保留历史交易、价格锚与其他兼容消费者，新报价已迁移 |
 | Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
@@ -20,6 +20,8 @@
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
 | 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph/DEX/Gecko 反代、Transit 池信息、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket dexs 路线](../backend/quote3.md)；Graph 多 Key 维护与上传工具也在此说明，Worker/K 线公共请求接入见池来源文档 |
 | 后端 v2 | [候选服务与前端报价开发文档](trading/swap-aggregator/backend-candidate-service-plan.md)：候选服务、每币对跨协议单赢家预筛、stream 客户端和逐腿 PathQuoter；后端及六链查询合约已部署核验，当前分支已启用除 PGP 外的六链，静态前端尚未发布 |
+| 独立快速报价 | [FastPathQuoter 部署与接入](trading/swap-aggregator/fast-path-quoter.md)：六链已部署核验，当前分支已接入一次调用返回路径和 EI/EO 数量，支持内盘固定腿及子母币；PGP 不变，静态前端尚未发布 |
+| 后端 v2 首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v2-ip-限流与请求来源限制)明确每 IP 10 次/秒、允许域名/本地开发及取消全局 32 并发；后端及 Nginx 已部署核验，前端客户端改动尚未发布 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则

@@ -7,7 +7,7 @@
 - 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
 - 完整阶段由后端采集、读深度、公式预筛和组装候选，经流接口交前端 LayeredPathQuoter 逐腿报价及整路复核。公共 UI 只消费模式契约，固定路线仍按原周期刷新，见[后端 v2 方案](backend-candidate-service-plan.md)。
-- BSC 快速路径保留旧 QuoteFacade 主路线提示；数量、费用及交易全部使用新合约。完整阶段不再订阅前端 Worker 来源。
+- BSC 快报使用已部署的 [FastPathQuoter](fast-path-quoter.md)，一次调用返回路径、数量及费用，支持内盘和后台子母币；完整阶段继续后端候选流比较，不订阅前端 Worker 来源。
 - 子图改由后端后台补池，不加入本轮报价等待。实时来源失败或达到期限不阻塞其他已返回结果；来源覆盖未完成与已收到候选的比较完成分别记录。
 - 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
@@ -67,6 +67,15 @@
 - 工具：`node --test ca/swap/bsc/test/genius.test.mjs`；`node ca/swap/bsc/scripts/validate-genius.mjs --deployed` 使用真实部署代码对六个样本做只读买卖 EI/EO 和市价验证，省略 `--deployed` 才覆盖两个扩展的本地产物。前端链测试设置 `BSC_TEST_GENIUS=1`、`--mode deployed` 并选择 `Genius selection` 用例，核验识别、品牌、详情及 BNB 募集币桥接；资金仅由 `eth_call` 模拟。
 - 增量部署：编译后运行 `node --env-file=ca/.env ca/swap/bsc/scripts/preview-genius.mjs`；确认预览后运行 `deploy-genius.mjs --execute --preview-hash <hash>`，可用 `--verify` 回读。仅使用 `PRIVATE_KEY`，无需改主入口或使用 `CA_PRIVATE_KEY`；状态与回执写入 `deployments/bsc-genius-v1.json`。
 
+### Flap 毕业池识别
+
+- Flap 官方毕业池可能为 Pancake V2 或 V3。Reader 按配置的 Factory、币对和官方返回池地址识别；V3 还核验 `fee()` 与 Factory `getPool`。毕业池进入普通候选流程，不固定为曲线腿，也不显示历史募集进度。
+- BSC 来源配置为 `(uint8 getterVersion,address v2Factory,address wrappedNative,address v3Factory)`；V3 Factory 为现有 Pancake V3 配置。其他链仍可使用原三个字段的 V2 配置，不能自动接受任意 Factory。
+- 已部署并核验支持 V2/V3 毕业池的 FlapReader `0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d`，事实源为[替换部署清单](../../../ca/swap/bsc/deployments/bsc-flap-reader-v2.json)。本地前端已更新 Reader 地址与市场修订，静态站点尚未发布此次配置。主入口、授权地址和其他辅助合约不变。旧 Reader 将 V3 毕业池按 V2 核验，会在后端候选请求前触发“预览报价暂不可用”，不能通过放宽分类失败检查规避。
+- 验证入口：`node --test --test-name-pattern="Flap" ca/swap/robinhood/test/market-helpers.test.mjs`；前端链测试的 `sample quote and price audit` 可通过 `BSC_TEST_FLAP_READER_ARTIFACT` 加载本地产物，仅在 `eth_call` 中覆盖 Reader 代码，不部署。
+- 部署预览：`node --env-file=ca/.env ca/swap/bsc/scripts/preview-flap-reader.mjs`，仅使用 `PRIVATE_KEY` 核对公开部署地址、nonce、当前代码与费用，生成单 Reader 预览；不签名、不广播。批准后部署的运行时代码必须与本地验证产物一致，核验通过才更新市场 Reader 地址及修订。
+- 本次替换由 `deploy-flap-reader.mjs --execute --preview-hash <已批准摘要>` 执行，使用共用的签名前 nonce/费用检查与广播前日志；`node ca/swap/bsc/scripts/deploy-flap-reader.mjs --verify` 回读原交易及代码，不加载密钥、不重发交易。工具只更新已核验 Reader 的前端地址与市场修订，不重新生成或覆盖整套主入口/适配器配置。
+
 ### 现有主入口
 
 用户确认 BSC 可补充官方扣款记账，保持 CA 钱包 nonce 0 的主入口地址 `0x650942A36cB611a50a8d518af301bb5220fFFAbc`。其他链已部署的主入口与冻结源码不变。BSC 版本需独立记录实现哈希，不冒充相同字节码。
@@ -93,4 +102,4 @@
 - `chain-support.ts` 启用 BSC；`deployments/bsc.ts` 从已核验清单生成地址、八个普通协议来源映射、曲线适配器和 Reader。授权检测名称沿用 `MuskSwap交易路由合约 V4`；FourMeme 官方扣款的授权例外见上文。
 - 已部署合约通过 12 类协议/内盘适配器的实时 EI/EO 只读模拟；前端模式联调覆盖识别、详情、市价、固定路线重报、动态税/路径税、子母币及 ERC20 募集币桥接。模拟验证不代表任意代币或任意金额均可交易。
 - 部署后复测：`node ca/swap/bsc/scripts/validate-adapters.mjs --deployed`、`node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed`；使用真实合约代码与存储，仅在 `eth_call` 中给样本账户模拟资金。
-- 旧 Unified QuoteFacade 仅作为 BSC 快速路线来源；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。
+- 旧 Unified QuoteFacade 仅用于回归对照，产品快报由 FastPathQuoter 接替；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。

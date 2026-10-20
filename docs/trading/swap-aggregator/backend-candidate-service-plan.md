@@ -2,6 +2,10 @@
 
 状态：候选服务、Uniswap 来源、独立子图后台补池、MySQL/Redis 已部署；BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 的 LayeredPathQuoter 均已部署核验，当前分支已启用六链候选流，静态前端尚未发布。PGP 保持本地 V2。公式预筛按每币对统一参考金额，跨协议、跨 fee 选择一个公式赢家；常用币连接段只允许主币/包装主币中转。小集合验证达到一次深度加一次报价 RPC，但较宽候选仍需要游标续报，不能保证任意规模一次完成。后端在 `backend/candidate-service`；新查询合约为 `ca/swap/robinhood/LayeredPathQuoter.sol`。
 
+## 首报、并发与入口的发布边界
+
+[首报、共享调度与入口规则](backend-candidate-service-optimization.md)的后端和 Nginx 已部署核验，包括 `knownPools` 首批候选、共享发现与独立刷新、流式背压及两个计算线程。入口规则见 [v2 IP 限流与请求来源限制](backend-candidate-service-optimization.md#v2-ip-限流与请求来源限制)，只作用于候选接口；CDN 信任名单边界见服务器说明。前端客户端改动尚未随静态站点发布，不把后端上线当作前端上线。
+
 ## 职责与流程
 
 后端采集池信息、复用或批量读取深度、结构连接和单腿公式预筛；前端调用新 PathQuoter 逐腿真实报价并整路复核。后端不寻优、不返回可执行数量、不发送用户交易。PGP 不接入此服务。
@@ -20,13 +24,13 @@ flowchart TD
   H --> I[LayeredPathQuoter 逐腿复用]
   I --> J[获选路线整路复核并比较]
   J --> K[更新数量/路径与固定路线刷新]
-  A --> L[BSC 独立旧 QuoteFacade 快报]
+  A --> L[六链独立 FastPathQuoter 快报]
   L --> K
 ```
 
 - 来源结果合入公共池图后再生成候选，跨来源连接也参与。
 - 后端返回唯一腿及允许后续节点构成的方向树；相同后续共享，不传全量完整路径列表。公式选择的是单腿候选池，不依据整路递归估值删选币序或制造不同后续集合。
-- BSC 使用独立的 `bsc-fast-routes/` 只读模块，只采用旧合约路线提示，数量/费用/交易使用新体系。快报和 stream 独立推进。
+- 六链使用独立的 [FastPathQuoter](fast-path-quoter.md)，一次 RPC 返回路径、数量和费用。快报和 stream 独立推进；主入口与交易执行仍使用新体系。
 - FixedRouteQuoter 周期刷新获选路线；市场识别、授权、动态税、提交和公共 UI 契约不变。
 
 ## 请求与增量契约
@@ -42,7 +46,7 @@ flowchart TD
 | candidates | 变化的候选组和池身份；组仅带 ID、修订、唯一腿及方向树；可附带已读池状态及观测时间，供前端市价复用 |
 | end | 本轮来源及准备是否完整，不代表前端已完成报价 |
 
-事件带版本、请求 ID 和递增序号；旧流不得覆盖新链、币对或金额。一条请求维持一条流，读流与链上报价并行；报价串行，期间同组更新合并为最新版。修订未变不新增报价。结束后排空尾批，不等待最慢来源才开始报价。来源名称、逐源状态和错误不返回前端，仅在后端记录分类诊断；单源失败保留其他候选，以 `end.complete` 表示整体是否完整。候选组缓存时间留在后端，不进入响应。池身份里的 `source` 是协议工厂/管理器地址，用于报价校验，不是第三方来源名称。
+事件带版本、请求 ID 和递增序号；旧流不得覆盖新链、币对或金额。一条请求维持一条流，读流与链上报价并行；报价串行，期间按路线内容去重并保留尚未报价的独有候选，不只保留同组最后一个版本。结束后排空尾批，不等待最慢来源才开始报价。来源名称、逐源状态和错误不返回前端，仅在后端记录分类诊断；单源失败保留其他候选，以 `end.complete` 表示整体是否完整。候选组缓存时间留在后端，不进入响应。池身份里的 `source` 是协议工厂/管理器地址，用于报价校验，不是第三方来源名称。
 
 前端链级 `candidateService: { endpoint, quoter, revision }` 配置存在时才启用；quoter 必须是该链实际部署并核验的新 LayeredPathQuoter。配置参与路线缓存身份。六链配置已由部署核验生成，不用旧 PathQuoter 地址冒充。
 
@@ -92,7 +96,7 @@ flowchart TD
 ### 扩链实现与发布边界
 
 1. 独立 `uniswap.ts`、服务端按链能力表、Transit 原生币边界、GoPlus 同批身份读取已本地实现。来源解析拒绝错误链、Factory、Manager 和 PoolId，不采用上游授权、签名或交易载荷。
-2. 前端 `deployments/candidate-services.ts` 统一按链读取；其他链已核验配置写入 `candidate-services.json`，当前为空。没有本链配置时保留现有 Worker；BSC 保留已部署配置与 QuoteFacade 快报，PGP 仅本地 V2，公共 UI 不变。
+2. 前端 `deployments/candidate-services.ts` 统一按链读取；六链已核验并启用，产品不回退来源 Worker。独立 FastPathQuoter 提供快报，PGP 仅本地 V2，公共 UI 不变。
 3. 五条扩展链需要各部署一个 LayeredPathQuoter，主入口、适配器、授权地址不改。后端同步来源代码及可选 `CANDIDATE_UNISWAP_API_KEY`，未配置该变量不请求 Uniswap；无数据库 schema 变更。
 4. 预览入口为 `node --env-file=ca/.env ca/swap/shared/deploy-layered-quoter.mjs --chain <chainId>`。确认后才加 `--execute --preview-hash <已确认哈希>`；核验回执与运行时代码后生成前端配置。仅预览不广播或切配置。BSC 旧脚本入口保留包装调用，升级仍显式指定版本。
 
@@ -104,11 +108,13 @@ flowchart TD
 
 ### 来源缓存与调度
 
-- 来源按实际查询参数缓存及合并在途请求；元数据不因改金额重查，金额相关来源按实际参数隔离。
-- 各上游及每链 RPC 分别串行调度、共享冷却；429 遵循 Retry-After，缺失时 5 秒，其他失败 3 秒，不密集重试。RPC 包装错误也识别内部 HTTP 429。
+本节描述已部署的后端调度。具体缓存键、首报、线程、队列边界统一见[共享调度](backend-candidate-service-optimization.md#缓存与任务的共享边界)。
+
+- 单代币列表按实际参数/分页共享；公共币对池与路线提示跨金额共享，当前金额仍重新筛选，实际参数刷新独立执行。
+- 各来源/RPC 使用有限并发及排队前在途合并，首批缺深度任务保留名额；429 遵循 Retry-After，缺失时 5 秒，其他失败 3 秒，不密集重试。RPC 包装错误也识别内部 HTTP 429。
 - 分页已取得部分池后遇到 429，保留这些池并标记来源未完成；在放行下一个同源任务前登记冷却，已排队和后续请求均跳过受限源。已有池缓存及其他来源照常使用，不立即重试失败页；冷却到期后仅由正常请求触发恢复。
 - 单用户退出停止交付，不取消其他用户共享工作；已启动结果继续更新缓存。
-- 内存命中先准备，不等待数据库。深度按真实观测年龄失效，回填、重发、落库不续期；重复观测不重复写库，新状态合并写入，落库不阻塞交付。
+- 内存及 Redis 已命中部分先准备，不等待无关 SQL 或深度请求；深度按真实观测年龄失效，回填、重发、落库不续期。重复观测不重复写库，新状态合并写入，落库不阻塞交付。
 - 第三方规模缺失不当作零，不增加 USD/TVL 阈值。同源、同时点、有效期内的完整 V2 储备或 V3 价格/活跃 L/fee/tick 可直接复用；单个 TVL 或 liquidity 字段不构成完整状态，其余已知池合并批量读取。
 - Robinhood Pools 公开接口当前实测返回过 502；该源失败独立记录在后端，不能中断其他源，也不能由旧样本永久认定可用。
 
@@ -237,9 +243,10 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 | 入口 | 用途 |
 | --- | --- |
 | [后端运行说明](../../../backend/candidate-service/README.md) | 环境变量名、schema、运行和验证边界 |
-| 后端 sources.ts / work.ts | 来源、共享任务、期限和冷却 |
+| 后端 sources.ts / discovery.ts / work.ts | 来源、公共发现缓存、共享任务、期限和冷却 |
 | pool-state.ts / connection-scope.ts / formula.ts / routes.ts | 身份/深度、连接、单腿公式和方向树 |
-| storage.ts / service.ts / app.ts | 缓存、增量编排和流契约 |
+| storage.ts / service.ts / app.ts / candidate-stream.ts | 缓存、增量编排、流契约和背压 |
+| compute-pool.ts / compute-worker.ts | 常驻线程、计算合并和取消 |
 | 前端模式 backend-candidates.ts | 读流、合批、快报并行与取消 |
 | 领域 layered-client.ts | 本链适配器绑定、报价、游标及完成状态 |
 | [验证约定](validation.md#后端-v2-pathquoter-本地验证) | EVM 回归、真实链同块对照及报告 |
