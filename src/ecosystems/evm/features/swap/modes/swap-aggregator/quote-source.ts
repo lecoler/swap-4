@@ -7,7 +7,8 @@ import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/con
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, marketDiscoveryTokens, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
 import { isManagerPool, managerPoolId } from '../../../../domains/swap-aggregator/pool-address';
-import { prepareMarketSelection, selectedMarkets } from './selection';
+import { prepareMarketSelection } from './selection';
+import { getMarketClient } from '../../../../domains/swap-aggregator/market-client';
 import { withSelectionQuote } from './selection-quote';
 import { instantLaunchBrand } from './instant-launch';
 import { prepareRouterMarkets } from './router-markets';
@@ -140,8 +141,19 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       }
       if (configured?.candidateService) {
         const { backendCandidates } = await import('./backend-candidates');
-        const fast = configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false
+        let fast = configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false
           ? configured.fastRoutes(request, client, options) : undefined;
+        if (options.prepareFull === false && fast) {
+          // A selection prequote closes this iterator after its first usable result.
+          // Only a failed/unusable fast quote reaches backend preparation below.
+          const stage = await fast.catch(() => undefined);
+          checkAborted(options.signal);
+          if (!options.current()) throw new DOMException('Quote superseded', 'AbortError');
+          if (stage) yield stage;
+          options.beforeSearch?.();
+          checkAborted(options.signal);
+          fast = undefined;
+        }
         const knownPools = configured.fastRoutes === contractFastQuote
           ? prepareChildRouting(options.tokens, getAggregatorProfile(client.deployment.chainId))
             .then((child) => [...options.discoveryPools ?? [], ...child?.discoveryPools ?? []])
@@ -156,5 +168,5 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
     context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.inputToken.v2Routing,
     context.outputToken.address.toLowerCase(), context.outputToken.decimals, context.outputToken.v2Routing,
     context.account?.toLowerCase(), (context.recipient ?? context.account)?.toLowerCase(), context.quoteSide, context.feeMode, context.feeConfigVersion,
-    selectedMarkets(context.chainId, context.inputToken.address, context.outputToken.address)?.revision]));
+    getMarketClient(context.chainId)?.routingRevision(context.inputToken.address, context.outputToken.address)]));
 }

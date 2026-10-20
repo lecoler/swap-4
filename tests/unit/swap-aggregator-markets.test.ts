@@ -167,6 +167,28 @@ describe('market lifecycle and uniform helper ABI', () => {
     expect((await first).map((v) => v.token.toLowerCase())).toEqual([a(30), a(31), a(30)]);expect(await second).toHaveLength(1);
     await client.classify([a(30)]);expect(call).toHaveBeenCalledTimes(1);
   });
+  it('keeps a pending quote identity across classification expiry while still refreshing new reads', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    const before = [curve(), classification(a(31))];
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: POOL_CLASSIFIER_ABI, functionName: 'classifyTokens', result: before }) });
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    expect(client.routingRevision(a(30), a(31))).toBeUndefined();
+    const classified = await client.classify([a(30), a(31)]);
+    const revision = client.routingRevision(a(30), a(31));
+    expect(revision).toBe(marketSelection(client, classified[0], classified[1]).revision);
+    clock.mockReturnValue(116_000);
+    expect(client.peek(a(30))).toBeUndefined();
+    expect(client.routingRevision(a(30), a(31))).toBe(revision);
+    await client.classify([a(30), a(31)]);
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(client.routingRevision(a(30), a(31))).toBe(revision);
+    const graduated = { ...before[0], launchStage: 3, executionProtocol: 1 };
+    call.mockResolvedValue({ data: encodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', result: [info(graduated)] }) });
+    await client.inspect([before[0]]);
+    expect(client.routingRevision(a(30), a(31))).not.toBe(revision);
+    client.invalidate(a(30));
+    expect(client.routingRevision(a(30), a(31))).toBeUndefined();
+  });
   it('blocks failed, conflicting and transition identities without treating them as ordinary', () => {
     const client = new MarketClient(config, { call: vi.fn(), request: vi.fn() } as never);
     for (const c of [classification(a(30), { readStatus: 2 }), classification(a(30), { readStatus: 3 }), curve(a(30))]) {

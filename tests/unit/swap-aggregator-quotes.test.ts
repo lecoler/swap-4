@@ -101,6 +101,18 @@ describe('aggregator selection prequote', () => {
     expect(Date.parse(found.preview!.expiresAt!)).toBe(raw.createdAt + getQuoteCacheTtlMs(c.chainId));
     for (const [value] of progress.mock.calls) expect(value.requestKey).toBe('new');
   });
+  it.each(['exactIn', 'exactOut'] as const)('shares the same atomic %s amount across input formatting changes', async (quoteSide) => {
+    const f = fixture(), source = withSelectionQuote(f.source, scope);
+    let finish!: (q: SearchResult) => void;
+    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
+    const c = { ...context, quoteSide, payAmount: '1', receiveAmount: '2' };
+    const controller = new AbortController(), first = source.quote(c, { requestKey: 'first', signal: controller.signal });
+    const cancelled = expect(first).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());controller.abort();await cancelled;
+    const second = source.quote({ ...c, payAmount: '1.0', receiveAmount: '2.00' }, { requestKey: 'formatted' });
+    finish(result);expect((await second).requestKey).toBe('formatted');
+    expect(f.client.discover).toHaveBeenCalledOnce();expect(f.client.search).toHaveBeenCalledOnce();
+  });
   it.each([{ payAmount: '3' }, { account: address(88) }, { recipient: address(87) }, { outputToken: { ...context.outputToken, address: address(89) } }])('does not share a pending quote across pricing identities: %j', async (change) => {
     const f = fixture(), source = withSelectionQuote(f.source, scope);
     let finish!: (q: SearchResult) => void;

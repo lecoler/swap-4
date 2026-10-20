@@ -50,6 +50,8 @@ export interface AggregatorCandidateOptions {
   current: () => boolean; signal?: AbortSignal; amount: bigint; exactOutput: boolean; context: QuoteContext; account?: Address;
   tokens: readonly QuoteRequestContext['inputToken'][];
   tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
+  /** Let an actual-amount request take over before starting a prequote fallback. */
+  beforeSearch?: () => void;
   needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
   onCoverage?: (complete:boolean) => void;
   /** A completed fast RPC can publish while the full candidate RPC is in flight. */
@@ -155,7 +157,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       let best: RouteQuote | undefined;
       let bestQuotedAt = 0;
       let diagnostics = cached?.diagnostics;
-      let sourceCoverage:boolean|undefined,layeredComplete=true;
+      let sourceCoverage:boolean | undefined, layeredComplete = true;
       const persist = (searchedAt = cached?.searchedAt ?? Date.now(), selectedAmount = cached?.selectedAmount) => {
         if (!best || !diagnostics) return;
         const market = getMarketConfig(context.chainId);
@@ -259,7 +261,7 @@ export class AggregatorQuoteSource implements QuoteSource {
           const found = 'kind' in selected && selected.kind === 'fast-quote'
             ? { ...selected.result, quotedAt: selected.quotedAt }
             : await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
-          if('kind' in selected&&selected.kind==='layered'&&!found.evaluationComplete)layeredComplete=false;
+          if ('kind' in selected && selected.kind === 'layered' && !found.evaluationComplete)layeredComplete = false;
           await publish(found);
           if ('kind' in selected && selected.kind === 'fast-quote') publishedFast.add(selected);
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
@@ -273,9 +275,10 @@ export class AggregatorQuoteSource implements QuoteSource {
           const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, amount, exactOutput: eo, context: prepare.context, account: prepare.account,
             tokens: [context.inputToken, context.outputToken],
             fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
-            sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait,
+            sourceLease: options.sourceLease, prepareFull: !options.firstOnly, beforeSearch: options.beforeSearch,
+            needsRecovery: () => !best, onSourceWait: options.onSourceWait,
             onFastQuote: async (stage) => { await search(stage); },
-            onCoverage:(complete)=>{sourceCoverage=complete;} });
+            onCoverage: (complete) => { sourceCoverage = complete; } });
           const iterator = stages[Symbol.asyncIterator]();
           try {
             for (;;) {
@@ -291,7 +294,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               if (next.done) break;
               const candidates = next.value;active();finishDiscovery();
               const fingerprint = stableHash([candidates.pools, 'currencyPaths' in candidates ? candidates.currencyPaths : undefined, candidates.first, candidates.last,
-                'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map(g=>[g.id,g.revision]) : undefined,
+                'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map((g) => [g.id, g.revision]) : undefined,
                 'kind' in candidates && candidates.kind === 'fast-quote' ? candidates.result.quote.plan : undefined,
                 'kind' in candidates ? candidates.kind : [candidates.depths, candidates.depthStates, candidates.snapshots]]);
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
@@ -304,9 +307,9 @@ export class AggregatorQuoteSource implements QuoteSource {
               }
             }
           } finally { await iterator.return?.(); }
-          if(sourceCoverage!==undefined&&best&&diagnostics){
-            diagnostics={...diagnostics,evaluationComplete:sourceCoverage&&layeredComplete&&!stageFailure};
-            refreshed=makeResult(best,diagnostics,bestQuotedAt);
+          if (sourceCoverage !== undefined && best && diagnostics) {
+            diagnostics = { ...diagnostics, evaluationComplete: sourceCoverage && layeredComplete && !stageFailure };
+            refreshed = makeResult(best, diagnostics, bestQuotedAt);
           }
           if (!best && stageFailure) throw stageFailure;
         } else {

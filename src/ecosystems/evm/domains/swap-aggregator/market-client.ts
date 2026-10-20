@@ -39,6 +39,13 @@ export class MarketClient {
     const value = this.cache.get(token.toLowerCase());
     return value && Date.now() >= value.at && Date.now() - value.at < TTL ? value.value : undefined;
   }
+  /** Identity only: expiry requests a refresh, it is not a change of market.
+   * classify/peek still enforce TTL before preparing any new quote. */
+  routingRevision(a:Address, b:Address):string | undefined {
+    const read = (token:Address) => !this.config.sources.length ? ordinaryClassification(token) : this.cache.get(token.toLowerCase())?.value;
+    const input = read(a), output = read(b);
+    return input && output ? marketSelection(this, input, output).revision : undefined;
+  }
   invalidate(token:Address):void {
     this.cache.delete(token.toLowerCase());
     for (const [key, value] of this.details) if (value.value.classification.token.toLowerCase() === token.toLowerCase()) this.details.delete(key);

@@ -30,8 +30,7 @@ function waitForWarmup(pending: Promise<void>, signal?: AbortSignal): Promise<vo
 export function withSelectionQuote(source: AggregatorQuoteSource, scope: (context: QuoteRequestContext) => string): QuoteSource {
   const quote = source.quote.bind(source);
   // exactOutTaxBps belongs to legacy RouteFi compatibility; aggregator losses are prepared per route.
-  const pendingQuote = sharePendingAggregatorQuote(quote, (context) => `${scope(context)}:${
-    context.quoteSide === 'exactOut' ? context.receiveAmount : context.payAmount}`);
+  const pendingQuote = sharePendingAggregatorQuote(quote, (context) => `${scope(context)}:${activeAmount(context)}`);
   const rates = new Map<string, { rate: QuoteRate; amount: string }>();
   let warmup: Warmup | undefined;
   const read = (key: string) => {
