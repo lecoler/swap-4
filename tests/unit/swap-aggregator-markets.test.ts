@@ -10,6 +10,7 @@ import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregato
 import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, mapMarketDetails, marketPairTokens, marketDiscoveryTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { createBscMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/config/bsc-markets';
+import { BSC_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/domains/swap-aggregator/config/bsc';
 import { getPoolAsset } from '../../src/ecosystems/evm/assets/pool-asset-manifest';
 import { rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
@@ -26,6 +27,23 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  it('maps a verified Flap V3 graduation into ordinary discovery with its configured Pancake fee', () => {
+    const bsc:MarketDeployment = { ...deployment, chainId: 56, contracts: { ...deployment.contracts,
+      FourMemeReader: a(60), OpenFourReader: a(61), CheeseReader: a(62) } };
+    const cfg = createBscMarketConfig(bsc), source = cfg.sources.find((s) => s.reader === bsc.contracts.FlapReader)!;
+    const factory = '0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865', quoteToken = BSC_AGGREGATOR_PROFILE.wrappedNative;
+    expect(decodeAbiParameters(parseAbiParameters('(uint8,address,address,address)'), source.config)[0]
+      .map((v) => String(v).toLowerCase())).toEqual(['8', '0xca143ce32fe78f1f7019d7d551a6402fc5350c73', quoteToken.toLowerCase(), factory]);
+    const token = '0xbab528425edb1e0e36d3719bc3307d9c8cce8888';
+    const c = classification(token, { readStatus: 1, validFields: 7n, platformId: keccak256(toHex('flap')),
+      launchStage: 3, executionProtocol: 2, quoteToken, canBuy: true, canSell: true,
+      pool: { ...curve().pool, protocol: 2, factory, pool: '0x0459f493ae6ce91953012097ce24f7c851a697c9' } });
+    const p = marketPool(c, { v3Sources: BSC_AGGREGATOR_PROFILE.sources.v3Sources, initCodeHashes: BSC_AGGREGATOR_PROFILE.initCodeHashes })!;
+    expect(p).toMatchObject({ protocol: 1, source: factory, pool: c.pool.pool, key: { fee: 2500 } });
+    expect(marketBoundary(c, false, bsc)).toBeUndefined();
+    expect(marketDiscoveryTokens([c])).toEqual([quoteToken.toLowerCase()]);
+    expect(mapMarketDetails([info(c)], [{ chainId: 56, address: token, decimals: 18, symbol: 'F' }], 'f', new Map()).details).toEqual([]);
+  });
   it('enables both Genius factories only with a complete deployment and encodes fixed curve boundaries', () => {
     const bsc:MarketDeployment = { ...deployment, chainId: 56, contracts: { ...deployment.contracts,
       FourMemeReader: a(60), OpenFourReader: a(61), CheeseReader: a(62), GeniusReader: a(63), GeniusCurveAdapter: a(64) } };

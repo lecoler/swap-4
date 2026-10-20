@@ -13,7 +13,7 @@ export function createBscMarketConfig(deployment: MarketDeployment): MarketConfi
     { reader: c.OpenFourReader, version: 1, registry: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
       config: encodeAbiParameters(parseAbiParameters('(address,address)'), [['0x97da82f56fef1a0b974587a48135fa9da2a4e905', BSC_WBNB_ADDRESS]]) },
     { reader: c.FlapReader, version: 1, registry: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
-      config: encodeAbiParameters(parseAbiParameters('(uint8,address,address)'), [[8, '0xca143ce32fe78f1f7019d7d551a6402fc5350c73', BSC_WBNB_ADDRESS]]) },
+      config: encodeAbiParameters(parseAbiParameters('(uint8,address,address,address)'), [[8, '0xca143ce32fe78f1f7019d7d551a6402fc5350c73', BSC_WBNB_ADDRESS, '0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865']]) },
     { reader: c.CheeseReader, version: 1, registry: '0xd9cce715619fa9082d21375b6b37a3a0d99138f4', config: '0x' },
   ];
   if (c.GeniusReader && c.GeniusCurveAdapter) sources.push(...[

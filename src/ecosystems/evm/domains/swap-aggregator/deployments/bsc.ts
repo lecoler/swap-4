@@ -1,4 +1,4 @@
-// Generated from verified BSC core and bsc-pancake-v2-v2.json deployment records.
+// Generated from verified BSC core, bsc-pancake-v2-v2.json and bsc-flap-reader-v2.json deployment records.
 import type { AggregatorDeployment } from '../types';
 import type { MarketDeployment } from '../market-types';
 import type { TaxSimulatorDeployment } from '../tax-simulator-config';
@@ -43,7 +43,7 @@ export const BSC_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
 export const BSC_MARKET_DEPLOYMENT: MarketDeployment = {
   "chainId": 56,
   "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
-  "revision": "bsc-c9ea830daf7e-20fFFAbc-markets",
+  "revision": "bsc-c9ea830daf7e-20fFFAbc-markets:bsc-flap-reader-12d76a1be6f2",
   "contracts": {
     "MarketLens": "0xd725AE02c05d59CBa77c90EA4804140150190a68",
     "PoolClassifier": "0x82B16374Ccf2a7603adfE876531d26CD1e553Ca3",
@@ -55,7 +55,7 @@ export const BSC_MARKET_DEPLOYMENT: MarketDeployment = {
     "FourMemeReader": "0x29ba719CA6A793Bc3E7A8fDc26052F32580C2ac2",
     "OpenFourReader": "0xe757C6e7e1dd83e9E6cc2Da741a0c26C69f4373d",
     "CheeseReader": "0xAcDD5Bf167946e7d5854285b59c22933Aa0566B9",
-    "FlapReader": "0x4C8356a50210800Ea9bE6Aa72EB5Aeb057711027",
+    "FlapReader": "0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d",
   },
   "poolParameters": true,
 };

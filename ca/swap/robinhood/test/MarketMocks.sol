@@ -90,3 +90,10 @@ contract MarketMockPortal {
         return 0; // malformed short return
     }
 }
+contract MarketMockGraduatedFlap {
+    address public pool;
+    function setPool(address p) external { pool = p; }
+    function getTokenV8Safe(address) external view returns (uint256[18] memory result) {
+        result[0] = 4; result[4] = 2; result[14] = uint256(uint160(pool)); result[15] = 1e18;
+    }
+}

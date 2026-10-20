@@ -1,0 +1,75 @@
+{
+  "chainId": 56,
+  "status": "complete",
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "revision": "bsc-flap-reader-12d76a1be6f2",
+  "preview": {
+    "chainId": 56,
+    "measuredAt": "2026-10-20T05:02:09.692Z",
+    "status": "ready-for-review",
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "executorRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+    "currentReader": "0x4C8356a50210800Ea9bE6Aa72EB5Aeb057711027",
+    "currentReaderRuntimeHash": "0x7c1d5a097cdca92c953942d96faec58309c10b5090ef4d2f2b7591e388131baa",
+    "marketRevision": "bsc-c9ea830daf7e-20fFFAbc-markets",
+    "sourceHash": "12d76a1be6f2c206ee464c3cde725189e199318161c5321f8f2cf517c4386d49",
+    "compiler": {
+      "version": "0.8.34",
+      "evmVersion": "cancun",
+      "optimizerRuns": 200,
+      "viaIR": true
+    },
+    "runtimeBytes": 6563,
+    "rows": [
+      {
+        "name": "FlapReader",
+        "address": "0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d",
+        "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "nonce": 86,
+        "constructorArgs": [],
+        "valueWei": "0",
+        "creationHash": "0x89c12d8d18b372a8b28287e95a76d4e2d5440d8433131e7151737ad649744770",
+        "runtimeHash": "0x3fb0ef57c06f2e72a025faf1e29d86a5b1aafbcefe9d585eb5a3c107bb77cae7",
+        "estimatedGas": "1484655",
+        "gasLimit": "1781586"
+      }
+    ],
+    "gasPriceWei": "50000000",
+    "gasPriceCapWei": "100000000",
+    "estimatedWei": "74232750000000",
+    "maximumWei": "178158600000000",
+    "funded": true,
+    "revision": "bsc-flap-reader-12d76a1be6f2",
+    "previewHash": "0xa018f94e5316f942b69f35f1c7beeadc839ba0569514bc82d1b87174bf2052bb"
+  },
+  "contracts": {
+    "FlapReader": "0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d"
+  },
+  "deployments": {
+    "FlapReader": {
+      "name": "FlapReader",
+      "address": "0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 86,
+      "constructorArgs": [],
+      "valueWei": "0",
+      "creationHash": "0x89c12d8d18b372a8b28287e95a76d4e2d5440d8433131e7151737ad649744770",
+      "runtimeHash": "0x3fb0ef57c06f2e72a025faf1e29d86a5b1aafbcefe9d585eb5a3c107bb77cae7",
+      "estimatedGas": "1484655",
+      "gasLimit": "1781586",
+      "status": "confirmed",
+      "transactionHash": "0x9ccd8ff6bf95b92ecd4c1bc97c028058b86bcf615eab4f6ff1f4f29c56fb33ca",
+      "gasPriceWei": "60000000",
+      "blockNumber": "128687099",
+      "gasUsed": "1471807",
+      "effectiveGasPrice": "60000000"
+    }
+  },
+  "validation": {
+    "token": "0xbab528425edb1e0e36d3719bc3307d9c8cce8888",
+    "pool": "0x0459f493Ae6cE91953012097Ce24f7C851A697C9",
+    "protocol": 2,
+    "fee": 2500
+  },
+  "verifiedAt": "2026-10-20T05:05:08.107Z"
+}

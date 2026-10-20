@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import path from 'node:path';
 import { encodeAbiParameters, parseAbiParameters, keccak256 } from 'viem';
-import { compile } from '../scripts/compile.mjs';
+import { compile, ROOT } from '../scripts/compile.mjs';
 import { localVM, ZERO, USER, OTHER } from './vm.mjs';
 
-const build = compile({ tests: true });
+const build = compile({ tests: true, root: path.resolve(ROOT, '..') });
 const source = reader => ({ reader, version: 1, registry: OTHER, config: '0x' });
 const req = token => ({ token, hints: [] });
 const sourceTypes = parseAbiParameters('(address reader,uint16 version,address registry,bytes config)[]');
@@ -52,6 +53,38 @@ test('Flap only treats exact TokenNotFound(token) as not matched',async()=>{
     const [c]=await e.call(e.classifier,'classifyTokens',[[req(USER)],[s]]);
     assert.equal(c.readStatus,mode===0n?0:2);
   }
+});
+
+test('Flap graduates into configured V2 or V3 pools and rejects foreign factories, currencies and unregistered pools', async () => {
+  const e = await setup(), flap = await e.deploy('FlapReader'), portal = await e.deploy('MarketMockGraduatedFlap');
+  const v2 = await e.deploy('MarketMockFactory'), v3 = await e.deploy('MarketMockV3Factory');
+  const v2Pool = await e.call(v2, 'create', [USER, OTHER]), v3Pool = await e.call(v3, 'create', [USER, OTHER]);
+  const legacyConfig = encodeAbiParameters(parseAbiParameters('(uint8,address,address)'), [[8, v2.address, OTHER]]);
+  const config = encodeAbiParameters(parseAbiParameters('(uint8,address,address,address)'), [[8, v2.address, OTHER, v3.address]]);
+  const s = { ...source(flap.address), registry: portal.address, config };
+  for (const bytes of [legacyConfig, config]) {
+    await e.call(portal, 'setPool', [v2Pool]);
+    const c = await e.call(flap, 'probe', [USER, { ...s, config: bytes }]);
+    assert.equal(c.executionProtocol, 1); assert.equal(c.pool.pool, v2Pool);
+    assert.equal(c.quoteToken, OTHER); assert.equal(c.launchStage, 3); assert.equal(c.canBuy, true);
+  }
+  await e.call(portal, 'setPool', [v3Pool]);
+  const [c] = await e.call(e.classifier, 'classifyTokens', [[req(USER)], [s]]);
+  assert.equal(c.readStatus, 1); assert.equal(c.executionProtocol, 2); assert.equal(c.pool.protocol, 2);
+  assert.equal(c.pool.factory, v3.address); assert.equal(c.pool.key.fee, 10000); assert.equal(c.pool.pool, v3Pool);
+  assert.equal(c.marketRef.protocol, 2); assert.equal(c.quoteToken, OTHER); assert.equal(c.launchStage, 3);
+  const [details] = await e.call(e.lens, 'refreshMarkets', [[c.marketRef], ZERO]);
+  assert.equal(details.classification.executionProtocol, 2); assert.equal(details.progressBps, 10000);
+  await assert.rejects(e.call(flap, 'probe', [USER, { ...s, config: legacyConfig }]));
+  // A pool from another factory cannot opt into the configured V3 source.
+  const foreign = await e.deploy('MarketMockV3Factory'), foreignPool = await e.call(foreign, 'create', [USER, OTHER]);
+  await e.call(portal, 'setPool', [foreignPool]); await assert.rejects(e.call(flap, 'probe', [USER, s]));
+  // Correct factory with the wrong quote currency is not this token's graduation market.
+  const wrongPair = await e.call(v3, 'create', [USER, flap.address]);
+  await e.call(portal, 'setPool', [wrongPair]); await assert.rejects(e.call(flap, 'probe', [USER, s]));
+  // The factory must still register this exact pool at its fee tier.
+  await e.call(v3, 'create', [USER, OTHER]);
+  await e.call(portal, 'setPool', [v3Pool]); await assert.rejects(e.call(flap, 'probe', [USER, s]));
 });
 test('ordinary V2 price reuses valid NotMatched snapshot, corrects decimals and does not require a USD oracle',async()=>{
   const e=await setup();const a=await e.deploy('MarketMockToken',[18]),b=await e.deploy('MarketMockToken',[6]);

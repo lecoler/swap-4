@@ -104,6 +104,12 @@ beforeAll(async () => {
     }
   }
   if (process.env.BSC_TEST_CANDIDATE_SERVICE === '1') expect(backendService).toBeDefined();
+  if (process.env.BSC_TEST_FLAP_READER_ARTIFACT) {
+    const artifact = JSON.parse(await fs.readFile(process.env.BSC_TEST_FLAP_READER_ARTIFACT, 'utf8'));
+    expect(artifact.name).toBe('FlapReader');
+    overrides = { ...(overrides as object), [state.market!.contracts.FlapReader!]: { code: artifact.runtime } };
+    report.push({ name: 'FlapReader runtime override', sourceHash: artifact.sourceHash, runtimeHash: keccak256(artifact.runtime) });
+  }
   if (process.env.BSC_TEST_V2_ARTIFACT) {
     const artifact = JSON.parse(await fs.readFile(process.env.BSC_TEST_V2_ARTIFACT, 'utf8'));
     expect(artifact.name).toBe('PancakeV2Adapter');
@@ -192,13 +198,18 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
   // Exercise the configured public proxy from Node with the development origin it permits.
   // This option is diagnostic only; it does not change product transport or RPC traffic.
   const originalFetch = globalThis.fetch;
-  const sourceHttp: { path: string; started: number; headersMs: number; status?: number; error?: string }[] = [];
+  const sourceHttp: { path: string; started: number; headersMs: number; status?: number; error?: string;
+    candidateRequest?: Pick<import('../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types').CandidateStreamRequest, 'chainId' | 'tokenIn' | 'tokenOut' | 'first' | 'last' | 'knownPools'> }[] = [];
   const serviceEvents: unknown[][] = [];
   const measuredFetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (process.env.BSC_TEST_SOURCE_TIMELINE !== '1' || url.href === new URL(RPC).href) return originalFetch(input, init);
     const entry = { path: url.origin + url.pathname, started: Date.now(), headersMs: 0 } as typeof sourceHttp[number];
     sourceHttp.push(entry);
+    if (backendService && url.href === backendService.endpoint) {
+      const { chainId, tokenIn, tokenOut, first, last, knownPools } = parseCandidates(String(init?.body)) as import('../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types').CandidateStreamRequest;
+      entry.candidateRequest = { chainId, tokenIn, tokenOut, first, last, knownPools };
+    }
     try {
       const requestInit = backendService && url.href === backendService.endpoint ? { ...init, headers: {
         ...Object.fromEntries(new Headers(init?.headers)), Origin: 'http://localhost:3000', 'User-Agent': 'MuskSwap-ReadOnly-Audit',

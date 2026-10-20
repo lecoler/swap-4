@@ -34,11 +34,24 @@ contract FlapReader is ReaderBase {
             c.launchStage = M.Stage.Raising; c.executionProtocol = M.Protocol.Curve;
             c.canBuy = true; c.canSell = c.rawStatus == 1; c.validFields |= M.MARKET;
         } else if (c.rawStatus == 4) {
-            c.launchStage = M.Stage.Graduated; c.executionProtocol = M.Protocol.V2;
-            c.pool.protocol = M.Protocol.V2; c.pool.pool = R.addr(v, 14); c.pool.factory = cfg.v2Factory;
+            c.launchStage = M.Stage.Graduated;
+            c.pool.pool = R.addr(v, 14); c.pool.factory = R.addressOf(c.pool.pool, "factory()");
             // Pool currencies use wrapped native, while curve currencies use native.
             if (c.quoteToken == address(0)) c.quoteToken = cfg.wrappedNative;
-            pair(c.pool.pool, token, c.quoteToken, cfg.v2Factory);
+            if (c.pool.factory == cfg.v2Factory) {
+                c.pool.protocol = M.Protocol.V2;
+            } else {
+                // Existing V2-only chains keep the three-word config; V3 graduation adds its factory.
+                address v3Factory = s.config.length == 128 ? R.addr(s.config, 3) : address(0);
+                if (v3Factory == address(0) || c.pool.factory != v3Factory) revert R.InvalidMarket();
+                uint256 fee = R.number(c.pool.pool, "fee()");
+                if (fee >= 1e6 || R.addr(R.read(v3Factory,
+                    abi.encodeWithSignature("getPool(address,address,uint24)", token, c.quoteToken, uint24(fee)), 32), 0) != c.pool.pool) revert R.InvalidMarket();
+                c.pool.protocol = M.Protocol.V3;
+                c.pool.key.fee = uint24(fee);
+            }
+            pair(c.pool.pool, token, c.quoteToken, c.pool.factory);
+            c.executionProtocol = c.pool.protocol;
             c.canBuy = true; c.canSell = true; c.supportsRecipient = true; c.validFields |= M.MARKET;
         } else c.launchStage = c.rawStatus == 3 || c.rawStatus == 5 ? M.Stage.Transition : M.Stage.Unknown;
         return finish(c, c.pool.pool == address(0) ? s.registry : c.pool.pool);
