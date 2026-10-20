@@ -53,9 +53,10 @@ async function privateWrite(file,text){
 
 export async function main(args=process.argv.slice(2)){
   const mode=args[0]??'--preview';
-  if(args.length>1||!['--preview','--apply','--resume','--verify','--check-admin'].includes(mode))throw Error('INVALID_CREDENTIAL_MAINTENANCE_MODE');
+  if(args.length>1||!['--preview','--apply','--resume','--verify','--check-admin','--grant-admin-app','--check-admin-app'].includes(mode))throw Error('INVALID_CREDENTIAL_MAINTENANCE_MODE');
   if(mode==='--check-admin')return checkAdmin();
-  console.log('MySQL/Redis 应用密码轮换；muskswap_admin 为本机 TLS 全权限管理账号；不发布应用代码。');
+  if(mode==='--grant-admin-app'||mode==='--check-admin-app')return adminApp(mode==='--grant-admin-app');
+  console.log('MySQL/Redis 应用密码轮换；muskswap_admin 为本机及指定应用内网 TLS 全权限管理账号；不发布应用代码。');
   if(mode==='--preview')return;
   let data;
   if(mode==='--resume'||mode==='--verify'){
@@ -146,11 +147,40 @@ async function checkAdmin(){
   }
 }
 
+async function adminApp(apply){
+  if(await exists(pendingPath))throw Error('PENDING_ROTATION_EXISTS_USE_RESUME');
+  const values=parseEnv(await readFile(envPath,'utf8'));
+  if(values.CANDIDATE_MYSQL_ADMIN_USER!==adminUser||!values.CANDIDATE_MYSQL_ADMIN_PASSWORD)throw Error('LOCAL_ADMIN_CONFIG_MISSING');
+  const input=JSON.stringify({adminPassword:values.CANDIDATE_MYSQL_ADMIN_PASSWORD});
+  const stage='/root/muskswap-credential-'+randomUUID(),uploaded=[];
+  try{
+    if(apply){
+      await ssh('data',`install -d -m 700 '${stage}'`);uploaded.push('data');
+      await scp(['manage-credentials.py','provision-data.py'].map(f=>path.join(directory,f)),`${hosts.data}:${stage}/`);
+      const output=await ssh('data',`python3 '${stage}/manage-credentials.py' grant-admin-app 2>&1 || true`,{input});
+      if(output.trim()!=='GRANT_ADMIN_APP_OK')throw Error(/^[A-Z_]{5,80}$/.test(output.trim())?output.trim():'ADMIN_APP_GRANT_FAILED');
+      console.log('MYSQL_ADMIN_APP_HOST_GRANTED_WITH_ORIGINAL_PASSWORD_AND_TLS');
+    }
+    await ssh('app',`install -d -m 700 '${stage}'`);uploaded.push('app');
+    await scp([path.join(directory,'check-admin-app.mjs')],`${hosts.app}:${stage}/`);
+    const output=await ssh('app',`/opt/muskswap-runtime/node/bin/node '${stage}/check-admin-app.mjs' 2>&1 || true`,{input});
+    const lines=output.trim().split('\n');
+    for(const line of lines){
+      if(!/^ADMIN_APP_[A-Z_]{2,80}_OK$/.test(line))throw Error(/^[A-Z_]{5,100}$/.test(line)?line:'ADMIN_APP_CHECK_FAILED');
+      console.log(line);
+    }
+    if(!lines.includes('ADMIN_APP_VERIFICATION_OK'))throw Error('ADMIN_APP_CHECK_FAILED');
+  }finally{
+    for(const host of uploaded)
+      await ssh(host,`rm -f '${stage}/manage-credentials.py' '${stage}/provision-data.py' '${stage}/check-admin-app.mjs'; rm -rf '${stage}/__pycache__'; rmdir '${stage}'`);
+  }
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(await realpath(process.argv[1])).href){
   main().catch(error=>{
     const code=String(error.message);
     console.error(/^[A-Z_]{5,100}$/.test(code)?code:'CREDENTIAL_MAINTENANCE_FAILED');
-    if(!process.argv.includes('--check-admin'))
+    if(process.argv.some(arg=>['--apply','--resume','--verify'].includes(arg)))
       console.error('若已开始切换，请使用 --resume 继续；保留私密恢复文件，不输出配置或原始错误。');
     process.exitCode=1;
   });

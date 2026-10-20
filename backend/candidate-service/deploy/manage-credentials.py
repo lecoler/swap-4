@@ -15,6 +15,7 @@ base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 HOSTS = {'192.168.0.104', '127.0.0.1', 'localhost', '192.168.0.234'}
 ADMIN = 'muskswap_admin'
+ADMIN_HOSTS = {'127.0.0.1', 'localhost', '192.168.0.104'}
 RUNTIME = pathlib.Path('/etc/muskswap-candidate/runtime.json')
 ACL = pathlib.Path('/etc/muskswap-data/redis-users.acl')
 
@@ -59,7 +60,7 @@ def accounts():
     actual = set(base.checked("SELECT Host FROM mysql.user WHERE User='candidate';").splitlines())
     require(actual == HOSTS, 'MYSQL_CANDIDATE_HOSTS_CHANGED')
     admin_hosts = set(filter(None, base.checked("SELECT Host FROM mysql.user WHERE User='muskswap_admin';").splitlines()))
-    require(admin_hosts.issubset({'127.0.0.1', 'localhost'}), 'MYSQL_ADMIN_HOSTS_CHANGED')
+    require(admin_hosts.issubset(ADMIN_HOSTS), 'MYSQL_ADMIN_HOSTS_CHANGED')
 
 
 def preflight_data(data):
@@ -83,7 +84,7 @@ def apply_data(data):
         base.checked("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; ALTER USER "+account+
                      ' IDENTIFIED BY '+base.literal(data['mysqlPassword'])+' REQUIRE SSL;')
         base.checked('ALTER USER '+account+' DISCARD OLD PASSWORD;')
-    for host in ['127.0.0.1', 'localhost']:
+    for host in sorted(ADMIN_HOSTS):
         account = base.literal(ADMIN)+'@'+base.literal(host)
         base.checked("CREATE USER IF NOT EXISTS "+account+' IDENTIFIED BY '+base.literal(data['adminPassword'])+' REQUIRE SSL;')
         base.checked('ALTER USER '+account+' IDENTIFIED BY '+base.literal(data['adminPassword'])+' REQUIRE SSL;')
@@ -132,9 +133,10 @@ def verify_data(data):
     try:
         result = mysql_login(ADMIN, data['adminPassword'], statements)
         require(result.returncode == 0 and result.stdout.strip() == '2', 'MYSQL_ADMIN_CRUD_FAILED')
-        result = mysql_login(ADMIN, data['adminPassword'], 'SHOW GRANTS;')
-        require(result.returncode == 0 and 'WITH GRANT OPTION' in result.stdout and 'CREATE USER' in result.stdout
-                and 'SUPER' in result.stdout and 'SYSTEM_USER' in result.stdout, 'MYSQL_ADMIN_PRIVILEGES_FAILED')
+        for host in sorted(ADMIN_HOSTS):
+            grants = base.checked('SHOW GRANTS FOR '+base.literal(ADMIN)+'@'+base.literal(host)+';')
+            require('WITH GRANT OPTION' in grants and 'CREATE USER' in grants
+                    and 'SUPER' in grants and 'SYSTEM_USER' in grants, 'MYSQL_ADMIN_PRIVILEGES_FAILED')
     finally:
         require(bool(re.fullmatch('credential_check_[0-9a-f]{32}', db)), 'TEST_DATABASE_NAME_INVALID')
         base.checked('DROP DATABASE IF EXISTS `'+db+'`;')
@@ -153,10 +155,39 @@ def verify_data(data):
     require('NOPERM' in denied.stdout+denied.stderr, 'REDIS_KEY_SCOPE_CHANGED')
 
 
-def check_admin(data):
+def admin_input(data):
     require(set(data) == {'adminPassword'}, 'ADMIN_CHECK_FIELDS_INVALID')
-    require(isinstance(data['adminPassword'], str) and 20 <= len(data['adminPassword']) <= 256,
+    require(isinstance(data['adminPassword'], str) and 20 <= len(data['adminPassword']) <= 256
+            and all(ord(c) >= 32 for c in data['adminPassword']),
             'LOCAL_ADMIN_PASSWORD_INVALID')
+
+
+def grant_admin_app(data):
+    admin_input(data)
+    require(base.checked('SELECT @@general_log,@@slow_query_log,@@log_bin;') == '0\t0\t0',
+            'MYSQL_QUERY_LOGGING_ENABLED')
+    accounts()
+    result = mysql_login(ADMIN, data['adminPassword'], 'SELECT CURRENT_USER();')
+    require(result.returncode == 0 and result.stdout.strip() == ADMIN+'@127.0.0.1',
+            'MYSQL_ADMIN_LOGIN_FAILED')
+    target = "'muskswap_admin'@'192.168.0.104'"
+    # Existing local accounts and their passwords are never altered by this operation.
+    base.checked("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'; CREATE USER IF NOT EXISTS "+target+
+                 ' IDENTIFIED BY '+base.literal(data['adminPassword'])+' REQUIRE SSL;')
+    base.checked('ALTER USER '+target+' REQUIRE SSL;')
+    base.checked('GRANT ALL PRIVILEGES ON *.* TO '+target+' WITH GRANT OPTION;')
+    state = base.checked("SELECT ssl_type,account_locked,password_expired FROM mysql.user "
+                         "WHERE User='muskswap_admin' AND Host='192.168.0.104';")
+    require(state == 'ANY\tN\tN', 'MYSQL_ADMIN_APP_STATE_FAILED')
+    source_grants = base.checked("SHOW GRANTS FOR 'muskswap_admin'@'127.0.0.1';")
+    target_grants = base.checked('SHOW GRANTS FOR '+target+';')
+    require(sorted(source_grants.splitlines()) == sorted(target_grants.replace(
+        '`muskswap_admin`@`192.168.0.104`', '`muskswap_admin`@`127.0.0.1`').splitlines()),
+        'MYSQL_ADMIN_APP_GRANTS_MISMATCH')
+
+
+def check_admin(data):
+    admin_input(data)
     for mode in ['VERIFY_CA', 'REQUIRED', 'DISABLED']:
         result = mysql_login(ADMIN, data['adminPassword'], 'SELECT CURRENT_USER();', ssl_mode=mode)
         error = re.search(r'ERROR (\d+)', result.stderr)
@@ -172,6 +203,10 @@ def main():
     raw = sys.stdin.buffer.read(4097)
     require(len(raw) <= 4096, 'CREDENTIAL_INPUT_TOO_LARGE')
     data = json.loads(raw)
+    if len(sys.argv) == 2 and sys.argv[1] == 'grant-admin-app':
+        grant_admin_app(data)
+        print('GRANT_ADMIN_APP_OK')
+        return
     if len(sys.argv) == 2 and sys.argv[1] == 'check-admin':
         check_admin(data)
         print('CHECK_ADMIN_OK')

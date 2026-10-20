@@ -3,7 +3,7 @@ set -euo pipefail
 stage=$(realpath -- "${1:?staging directory}")
 [[ $stage == /root/muskswap-candidate-* ]]
 release=/opt/muskswap-candidate/releases/${stage##*/}
-[[ -f $release/dist/server.mjs && -s /etc/muskswap-candidate/runtime.json && -s /etc/muskswap-candidate/mysql-ca.pem ]]
+[[ -f $release/dist/server.mjs && -f $release/dist/compute-worker.mjs && -s /etc/muskswap-candidate/runtime.json && -s /etc/muskswap-candidate/mysql-ca.pem ]]
 previous=$(readlink -f /opt/muskswap-candidate/current || true)
 ln -sfn "$release" /opt/muskswap-candidate/current
 systemctl restart muskswap-candidate
