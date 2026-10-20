@@ -1,8 +1,9 @@
 // Read-only chain validation; run with the candidate-service tsx loader.
-// --live --ordinary --reverse --chains <ids> --report .tmp/<file>.json --key-stdin
+// --live --ordinary --reverse --chains <ids> --report .tmp/<file>.json --key-stdin --compute-threads <0|2> --load <0..100>
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 import solc from "solc";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { encodeFunctionData, decodeFunctionResult, decodeFunctionData, toHex, keccak256 } from "viem";
 import { compileLayeredQuoter } from "../../scripts/generate-layered-quoter.mjs";
 import { candidateChain } from "../../backend/candidate-service/chains";
@@ -13,6 +14,7 @@ import { upstreamGroups } from "../../backend/candidate-service/upstream-routes"
 import { candidateSources } from "../../backend/candidate-service/sources";
 import { MemoryPoolStore } from "../../backend/candidate-service/storage";
 import { SharedWork } from "../../backend/candidate-service/work";
+import { ComputePool } from "../../backend/candidate-service/compute-pool";
 import { AggregatorClient, betterRouteQuote } from "../../src/ecosystems/evm/domains/swap-aggregator/client";
 import { backendCandidates } from "../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates";
 import { EMPTY_BOUNDARY } from "../../src/ecosystems/evm/domains/swap-aggregator/candidate-request";
@@ -56,6 +58,13 @@ const save = async () => {
 const corpusFile = arg('--corpus', '.tmp/backend-source-compatibility/uniswap-matrix.json');
 assert.ok(/^\.tmp\/[\w/-]+\.json$/.test(corpusFile), 'INVALID_CORPUS_PATH');
 const corpus = JSON.parse(await fs.readFile(corpusFile, "utf8")).rows;
+const threadCount=Number(arg('--compute-threads','0'));
+assert.ok(threadCount===0||threadCount===2,'INVALID_COMPUTE_THREADS');
+const loadCount=Number(arg('--load','0'));
+assert.ok(Number.isInteger(loadCount)&&loadCount>=0&&loadCount<=100,'INVALID_LOAD_COUNT');
+const computer=threadCount?new ComputePool(threadCount,new URL('../../backend/candidate-service/dist/compute-worker.mjs',import.meta.url)):undefined;
+report.computeThreads=threadCount;
+try{
 for (const chainId of chainIds) {
   const chain = candidateChain(chainId), urls = process.env[`CANDIDATE_RPC_${chainId}`] ?? ROUTER_CHAINS.find((c) => c.id === chainId).urls.join(","), rpc = candidateRpc(chainId, urls, new SharedWork());
   const layered = deployed ? CANDIDATE_SERVICES[chainId]?.quoter : localLayered;
@@ -87,7 +96,8 @@ for (const chainId of chainIds) {
       }
     } };
     const deployment = { ...chain.deployment, contracts: { ...chain.deployment.contracts, LayeredPathQuoter: layered } }, client = new AggregatorClient(deployment, transport);
-    const cases = live ? [corpus.find((r) => r.chainId === chainId && r.status === 200 && r.protocol === (process.argv.includes("--ordinary") ? "ALL" : "V3") && r.type === "EI")] : ["V2", "V3", "V4"].map((protocol) => corpus.find((r) => r.chainId === chainId && r.status === 200 && r.protocol === protocol && r.type === "EI" && r.validation?.currentRuleGroups > 0 && !(chainId === 56 && r.amount === "50000000000000000000"))).filter(Boolean);
+    const cases = live ? [corpus.find((r) => r.chainId === chainId && r.status === 200 && r.protocol === (process.argv.includes("--ordinary") ? "ALL" : "V3") && r.type === "EI")] : ["V2", "V3", "V4"].map((protocol) => corpus.find((r) => r.chainId === chainId && r.status === 200 && r.protocol === protocol && r.type === "EI" && r.validation?.currentRuleGroups > 0)).filter(Boolean);
+    assert.ok(cases.length&&cases.every(Boolean),'CORPUS_SAMPLE_MISSING');
     for (const sample of cases) {
       assert.ok(sample, 'CORPUS_SAMPLE_MISSING');
       const base = {
@@ -126,10 +136,10 @@ for (const chainId of chainIds) {
           const state = new PoolState(chain, transport), store = process.argv.includes('--reuse-identities') ? sharedStore : new MemoryPoolStore(), work = new SharedWork();
           row.identityCache = endpoint ? 'server-managed-not-cleared' : exactOutput && process.argv.includes('--reuse-identities') ? 'previous-EI' : 'empty';
           const diagnostics = [], sourceResults = [];
-          const sourceFactory = live ? (request) => candidateSources(request, chain).map((source) => ({ ...source, run: async (signal) => {
+          const sourceFactory = live ? (request) => candidateSources(request, chain).map((source) => ({ ...source, run: async (signal,sourceContext) => {
             const at = performance.now();
             try {
-              const result = await source.run(signal);
+              const result = await source.run(signal,sourceContext);
               sourceResults.push({ id: source.id, ms: Math.round(performance.now() - at), pools: result.pools.length, routes: result.routes.length, complete: result.complete !== false });
               return result;
             } catch (e) {
@@ -137,7 +147,7 @@ for (const chainId of chainIds) {
               throw e;
             }
           } })) : () => [{ id: "corpus", quota: "corpus", key: "corpus", timeoutMs: 5e3, run: async () => captured }];
-          const service = new CandidateService(chain, state, store, work, sourceFactory, (code) => diagnostics.push(code));
+          const service = new CandidateService(chain, state, store, work, sourceFactory, (code) => diagnostics.push(code),undefined,computer);
           Object.assign(row, { diagnostics, sourceResults });
           let streamCalls = 0, sourceEvents = 0, groups = 0, firstMs, sourcesComplete = false;
           const start = performance.now();
@@ -232,11 +242,35 @@ for (const chainId of chainIds) {
           });
           if (!endpoint) {
           const warmStart = performance.now(), before = calls.length;
-          let warmGroups = 0;
+          let warmGroups = 0,warmFirstMs;
           await service.stream({ ...input, requestId: "warm", amount: (BigInt(input.amount) + 1n).toString() }, (event) => {
-            if (event.type === "candidates") warmGroups += event.groups.length;
+            if (event.type === "candidates"){warmGroups += event.groups.length;if(event.groups.length)warmFirstMs??=Math.round(performance.now()-warmStart);}
           }, new AbortController().signal);
-          row.warm = { ms: Math.round(performance.now() - warmStart), depthCalls: calls.slice(before).filter((c) => c.category === "depth").length, groups: warmGroups };
+          row.warm = { firstCandidateMs:warmFirstMs,ms: Math.round(performance.now() - warmStart), depthCalls: calls.slice(before).filter((c) => c.category === "depth").length, groups: warmGroups };
+          if(loadCount){
+            const histogram=monitorEventLoopDelay({resolution:10});
+            histogram.enable();await new Promise(resolve=>setTimeout(resolve,20));histogram.reset();
+            const started=performance.now(),cpu=process.cpuUsage(),rss=process.memoryUsage().rss,depthStart=calls.length;
+            const first=[],total=[];let bytes=0,completed=0;const loadDiagnostics=[];
+            await Promise.all(Array.from({length:loadCount},async(_,i)=>{
+              const begin=performance.now();let ready=false,ended=false;
+              await service.stream({...input,requestId:`load-${i}`},event=>{
+                bytes+=Buffer.byteLength(stringifyCandidates(event));
+                if(event.type==='candidates'&&event.groups.length&&!ready){ready=true;first.push(performance.now()-begin);}
+                if(event.type==='end'){ended=true;if(event.complete)completed++;}
+              },new AbortController().signal);
+              total.push(performance.now()-begin);if(!ready||!ended)loadDiagnostics.push(i);
+            }));
+            const elapsed=performance.now()-started,used=process.cpuUsage(cpu),rssDelta=process.memoryUsage().rss-rss,sorted=first.sort((a,b)=>a-b);
+            // Allow the delayed event-loop timer to sample even when every
+            // cached request completed within one uninterrupted microtask run.
+            await new Promise(resolve=>setTimeout(resolve,10));histogram.disable();
+            row.load={requests:loadCount,firstCandidates:sorted.length,completed,ms:Math.round(elapsed),
+              firstP50Ms:Math.round(sorted[Math.floor(sorted.length*.5)]??0),firstP95Ms:Math.round(sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.95))]??0),
+              maxTotalMs:Math.round(Math.max(...total)),bytes,cpuMs:(used.user+used.system)/1000,rssDelta,
+              eventLoopMaxMs:histogram.count?histogram.max/1e6:null,depthCalls:calls.slice(depthStart).filter(c=>c.category==='depth').length};
+            assert.equal(loadDiagnostics.length,0,'LOAD_MISSING_CANDIDATES_OR_END');
+          }
           await service.flush();
           }
           console.log(JSON.stringify({ chainId, protocol: sample.protocol, mode: row.mode, status: row.status, firstMs, totalMs, groups, depth: row.depthCalls, quotes: row.pathCalls }));
@@ -255,5 +289,6 @@ for (const chainId of chainIds) {
   }
   await save();
 }
+}finally{await computer?.close();}
 if (report.chains.some((c) => c.error || c.rows.some((r) => r.status !== "pass"))) process.exitCode = 1;
 console.log(`Report: ${output}`);

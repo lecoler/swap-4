@@ -5,22 +5,31 @@ import { PoolState,candidateRpc } from './pool-state';
 import { MysqlRedisPoolStore } from './storage';
 import { SharedWork } from './work';
 import { configuredSubgraphs } from './subgraph-config';
+import { ComputePool } from './compute-pool';
 // Credentials are loaded by the process only, never logged or returned to callers.
 const mysql=process.env.CANDIDATE_MYSQL_URL,redis=process.env.CANDIDATE_REDIS_URL;
 if(!mysql||!redis)throw Error('CANDIDATE_DATABASE_CONFIGURATION_REQUIRED');
 const background=await configuredSubgraphs(code=>console.error(code));
 const store=await MysqlRedisPoolStore.connect(mysql,redis,code=>console.error(code),process.env.CANDIDATE_MYSQL_CA);
 const work=new SharedWork(),services=new Map<number,CandidateService>();
+const computer=new ComputePool(2,undefined,256,()=>{
+  console.error('COMPUTE_POOL_FAILED');
+  // Exhausted worker recovery is a service failure. Let systemd restart the
+  // process instead of continuing to advertise a healthy, unusable pool.
+  setTimeout(()=>process.exit(1),5000).unref();
+  void app.close().finally(()=>process.exit(1));
+});
 const app=candidateApp(chainId=>{
   let service=services.get(chainId);if(service)return service;
   const chain=candidateChain(chainId),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
   const state=new PoolState(chain,candidateRpc(chainId,url,work));
   service=new CandidateService(chain,state,store,work,undefined,code=>console.error(code),
-    input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)));
+    input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)),computer);
   services.set(chainId,service);return service;
 });
 app.addHook('onClose',async()=>{
   await background.close();
+  await computer.close();
   await Promise.all([...services.values()].map(async service=>{if(!await service.flush())console.error('POOL_WRITE_PENDING_AT_CLOSE');}));
   await store.close();
 });

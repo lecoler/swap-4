@@ -11,8 +11,12 @@ import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/sw
 import type { CandidateChain } from './chains';
 import { uniswapSource } from './uniswap';
 export interface SourceRoute { tokens: Address[]; factories: Address[]; pools: SourcePool[]; directions?: { tokenIn: Address;tokenOut: Address }[] }
-export interface SourceResult { pools: SourcePool[];routes: SourceRoute[];complete?: boolean;rateLimit?: { retryAfter?: string } }
-export interface Source { id: string;quota: string;key: string;timeoutMs: number;run(signal:AbortSignal):Promise<SourceResult> }
+export interface SourceResult { pools: SourcePool[];routes: SourceRoute[];complete?: boolean;rateLimit?: { retryAfter?: string };failure?:'SOURCE_COOLDOWN'|'SOURCE_TIMEOUT'|'SOURCE_FAILED' }
+export interface SourceContext {
+  page(url:string,run:(signal:AbortSignal)=>Promise<any>):Promise<{body:any;at:number}>;
+  progress(result:SourceResult):void;
+}
+export interface Source { id: string;quota: string;key: string;timeoutMs: number;paged?:boolean;run(signal:AbortSignal,context?:SourceContext):Promise<SourceResult> }
 /** Preserve complete normalized V3 state; a lone TVL/L observation is not sufficient. */
 export function pancakeStates(pools:SourcePool[], body:any, fetchedAt:number):SourcePool[] {
   for (const p of pools) {
@@ -66,7 +70,7 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
       });
     }
   }
-  if (p.pancake)add('pancake', 'pancake', JSON.stringify(r), 5000, async (signal) => {
+  if (p.pancake)add('pancake', 'pancake', JSON.stringify([input.chainId,tokenIn.toLowerCase(),tokenOut.toLowerCase(),'v2,v3,infinityCl,infinityBin','full']), 5000, async (signal) => {
     const request = { chainId: input.chainId, addressA: tokenIn, addressB: tokenOut };
     const raw = await readPancake(request, signal), body = extractPancakePools(raw.body, request);
     const at = Date.now();return { pools: pancakeStates(parsePancakePools(JSON.stringify(body), r, p, at), body, at), routes: [] };
@@ -75,27 +79,33 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
     const network = p.networks[id];if (!network) continue;
     const tokens = [...new Set([tokenIn, tokenOut].map((t) => t.toLowerCase() as Address))].filter((t) => !p.common.some((c) => c.toLowerCase() === t));
     if (!tokens.length) continue;
-    add(id, id, JSON.stringify([input.chainId, tokens]), id === 'rhpools' ? 5000 : 4000, async (signal) => {
+    for(const token of tokens){
+    add(id, id, JSON.stringify([input.chainId,network,token,{page:1,offset:0,limit:100}]), id === 'rhpools' ? 5000 : 4000, async (signal,context) => {
       const found:SourcePool[] = [];
       try {
- for (const token of tokens) {
         let offset:number | undefined = 0, page = 1;
         do {
-        const url = id === 'dexscreener' ? `https://api.dexscreener.com/token-pairs/v1/${network}/${token}` :
+        const url:string = id === 'dexscreener' ? `https://api.dexscreener.com/token-pairs/v1/${network}/${token}` :
           id === 'geckoterminal' ? `https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${token}/pools?page=${page}` :
           id === 'goplus' ? `https://api.gopluslabs.io/api/v1/token_security/${network}?contract_addresses=${token}` :
           `https://rhpools.lol/api/v1/pools?token=${token}&offset=${offset}&limit=100`;
-        const body = await json(url, signal);found.push(...parseSourcePools(id, body, token, p));
+        const loaded:{body:any;at:number}=context?await context.page(url,s=>json(url,s)):{body:await json(url,signal),at:Date.now()};
+        const body=loaded.body,pools=parseSourcePools(id,body,token,p,loaded.at);
+        found.push(...pools);
+        if(pools.length)context?.progress({pools,routes:[],complete:false});
         if (id === 'rhpools') { const next = body.next_offset;if (next === null)offset = undefined;else if (Number.isSafeInteger(next) && next > offset!)offset = next;else throw Error('INVALID_PAGINATION'); } else if (id === 'geckoterminal' && body.links?.next) { page++;if (page > 100) throw Error('PAGINATION_LIMIT'); } else offset = undefined;
         } while (offset !== undefined);
-      }
 } catch (error) {
         if (!found.length) throw error;
         const limited = error as { status?: number;retryAfter?: string | null };
+        const message=error instanceof Error?error.message:'';
         return { pools: mergePools([found]), routes: [], complete: false,
+          failure:message==='SOURCE_COOLDOWN'?'SOURCE_COOLDOWN':/TIMEOUT|abort/i.test(message)?'SOURCE_TIMEOUT':'SOURCE_FAILED',
           ...(limited.status === 429 ? { rateLimit: { retryAfter: limited.retryAfter ?? undefined } } : {}) };
       }
       return { pools: mergePools([found]), routes: [], complete: true };
     });
+    sources.at(-1)!.paged=true;
+    }
   } return sources;
 }

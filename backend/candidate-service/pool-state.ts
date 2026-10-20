@@ -5,7 +5,7 @@ import type { Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/type
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { type PoolRecord, recordId, mergeRecord } from './storage';
-import { SharedWork } from './work';
+import { SharedWork, WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
 import { candidateRpcUrls } from './rpc-config.mjs';
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -19,7 +19,7 @@ export class PoolState {
   private records = new Map<string, PoolRecord>();
   private identities = new Map<string, Pool>();
   private negatives = new Map<string, number>();
-  private pending = new Map<string, Promise<PoolRecord | undefined>>();
+  private pending = new Map<string, {promise:Promise<PoolRecord | undefined>;priority:WorkPriority}>();
   constructor(readonly chain:CandidateChain, rpc:AggregatorRpc) { this.client = new AggregatorClient(chain.deployment, rpc); }
   seed(rows:readonly PoolRecord[]) {
  for (const r of rows) {
@@ -36,11 +36,14 @@ export class PoolState {
     this.seed([...pools.values()].map((pool) => ({ pool, observedAt: 0 })));
     return [...pools.values()];
   }
-  async read(hints:SourcePool[], known:readonly Pool[]):Promise<PoolRecord[]> {
+  async read(hints:SourcePool[], known:readonly Pool[], options:{
+    urgent?:boolean;cachedOnly?:boolean;onReady?:(rows:PoolRecord[])=>void|Promise<void>;
+  }={}):Promise<PoolRecord[]> {
     for (const p of known) if (this.valid(p)) this.identities.set(hintId(asHint(p)), p);
     const all = [...known.map(asHint), ...hints];
     const ttl = candidateTiming(this.chain.profile.chainId).depthMs, unique = [...new Map(all.map((p) => [hintId(p), p])).values()];
-    const tasks:Promise<PoolRecord | undefined>[] = [], missing:SourcePool[] = [], resolvers:((r:PoolRecord | undefined) => void)[] = [], rejecters:((e:unknown) => void)[] = [];
+    const tasks:Promise<PoolRecord | undefined>[] = [], ready:PoolRecord[]=[], missing:SourcePool[] = [], resolvers:((r:PoolRecord | undefined) => void)[] = [], rejecters:((e:unknown) => void)[] = [];
+    const priority=new WorkPriority(options.urgent);
     for (const hint of unique) {
       const pool = this.identities.get(hintId(hint)) ?? this.resolve(hint);if (!pool && !addressIdentityHint(hint)) continue;
       if (pool) this.identities.set(hintId(hint), pool);
@@ -48,14 +51,25 @@ export class PoolState {
       // liquidity observation is not a pricing snapshot.
       const observed = pool && this.sourceRecord(hint, pool, ttl);if (observed) this.seed([observed]);
       const cached = pool && this.records.get(recordId(pool));
-      if (cached?.snapshot && Date.now() >= cached.observedAt && Date.now() - cached.observedAt < ttl) { tasks.push(Promise.resolve(cached));continue; }
-      const id = hintId(hint), prior = this.pending.get(id);if (prior) { tasks.push(prior);continue; }
+      if (cached?.snapshot && Date.now() >= cached.observedAt && Date.now() - cached.observedAt < ttl) { ready.push(cached);continue; }
+      if(options.cachedOnly)continue;
+      const id = hintId(hint), prior = this.pending.get(id);
+      if (prior) { if(options.urgent)prior.priority.promote();tasks.push(prior.promise);continue; }
       if (Date.now() - (this.negatives.get(id) ?? 0) < ttl) { tasks.push(Promise.resolve(undefined));continue; }
       missing.push(hint);const job = new Promise<PoolRecord | undefined>((resolve, reject) => { resolvers.push(resolve);rejecters.push(reject); }).finally(() => this.pending.delete(id));
-      this.pending.set(id, job);tasks.push(job);
+      this.pending.set(id, {promise:job,priority});tasks.push(job);
     }
-    if (missing.length) void this.readBatch(missing).then((rows) => rows.forEach((r, i) => resolvers[i](r)), (error) => rejecters.forEach((reject) => reject(error)));
-    return (await Promise.all(tasks)).filter((r):r is PoolRecord => !!r);
+    if (missing.length) void rpcPriority.run(priority,()=>this.readBatch(missing)).then((rows) => rows.forEach((r, i) => resolvers[i](r)), (error) => rejecters.forEach((reject) => reject(error)));
+    // Subscribe immediately, including rejection handlers, before yielding to
+    // the consumer. Ready snapshots never wait behind unrelated pending pools.
+    const pending=Promise.allSettled(tasks.map(async task=>{
+      const row=await task;if(row)await options.onReady?.([row]);return row;
+    }));
+    const cached=Promise.resolve(ready.length?options.onReady?.(ready):undefined);
+    const [rows]=await Promise.all([pending,cached]);
+    const failed=rows.find(r=>r.status==='rejected');
+    if(failed?.status==='rejected')throw failed.reason;
+    return [...ready,...rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[])];
   }
   private async readBatch(hints:SourcePool[]):Promise<(PoolRecord | undefined)[]> {
     const jobs:{ protocol: Pool['protocol'];source: Address;ids: Hex[] }[] = [], jobPools:Pool[][] = [], jobOwners:number[][] = [];
@@ -145,7 +159,7 @@ export function candidateRpc(chainId:number, url:string, work:SharedWork):Aggreg
   const transports:Transport[] = candidateRpcUrls(url).map((endpoint, index) => (options) => {
     const transport = http(endpoint, { retryCount: 0, timeout: 10000 })(options);
     return { ...transport, request: ((args, requestOptions) => work.quota(`rpc:${chainId}:${index}`, Date.now() + 15000,
-      (signal) => transport.request(args, { ...requestOptions, signal }))) as typeof transport.request };
+      (signal) => transport.request(args, { ...requestOptions, signal }),rpcPriority.getStore())) as typeof transport.request };
   });
   // No probing/ranking or repeated full cycles. Healthy calls use one endpoint;
   // failed/limited nodes cool down independently and fall through in config order.

@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
-import { Readable } from 'node:stream';
-import { parseCandidates,stringifyCandidates,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import { parseCandidates,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateService } from './service';
+import { CandidateStream } from './candidate-stream';
 const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
@@ -31,13 +31,13 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService){
   app.post('/v2/candidates',async(request,reply)=>{
     let input:CandidateStreamRequest,service:CandidateService;
     try{input=validateRequest(request.body);service=resolve(input.chainId);}catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
-    const controller=new AbortController(),stream=new Readable({read(){}});let bytes=0;
+    const controller=new AbortController(),stream=new CandidateStream(controller.signal);
+    stream.once('error',()=>controller.abort());
     const cancel=()=>{if(!reply.raw.writableEnded)controller.abort();};reply.raw.on('close',cancel);
     reply.header('content-type','application/x-ndjson; charset=utf-8').header('cache-control','no-store').header('x-accel-buffering','no');
-    void service.stream(input,event=>{
-      const line=stringifyCandidates(event)+'\n';bytes=stream.readableLength+Buffer.byteLength(line);
-      if(bytes>16*1024*1024){controller.abort();stream.destroy(Error('SLOW_STREAM_CONSUMER'));return;}stream.push(line);
-    },controller.signal).then(()=>stream.push(null),()=>stream.destroy(Error('CANDIDATE_PREPARATION_FAILED'))).finally(()=>reply.raw.removeListener('close',cancel));
+    void service.stream(input,event=>stream.send(event),controller.signal)
+      .then(()=>{if(!stream.destroyed)stream.push(null);},()=>stream.destroy(Error('CANDIDATE_PREPARATION_FAILED')))
+      .finally(()=>reply.raw.removeListener('close',cancel));
     return reply.send(stream);
   });return app;
 }

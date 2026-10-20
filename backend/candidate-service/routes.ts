@@ -33,9 +33,10 @@ export function childAllows(edge:RouteEdge,c:Candidates,input:CandidateStreamReq
 }
 
 /** Structural scope shared by pre-depth reads and final candidate construction. */
-export function connectedSequences(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest){
+export function connectedSequences(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,check:()=>void=()=>{}){
   const edges=createRouteEdges(request),byPair=new Map<string,RouteEdge[]>(),adj=new Map<string,Set<Address>>();
   for(const edge of edges){const l=edge.leg;
+    check();
     if(!childAllows(edge,c,input))continue;
     const key=`${l.tokenIn.toLowerCase()}:${l.tokenOut.toLowerCase()}`;
     const rows=byPair.get(key)??[];rows.push(edge);byPair.set(key,rows);
@@ -43,6 +44,7 @@ export function connectedSequences(request:RouteSearchRequest,c:Candidates,input
   }
   const sequences:{currencies:Address[];columns:RouteEdge[][]}[]=[],tokens:Address[]=[c.tokenIn];
   const visit=(here:Address,swaps:number)=>{
+    check();
     if(here.toLowerCase()===c.tokenOut.toLowerCase()){
       if(!allowedSequence(tokens,c,true))return;
       const columns=tokens.slice(0,-1).map((t,i)=>byPair.get(`${t.toLowerCase()}:${tokens[i+1].toLowerCase()}`)!);
@@ -62,8 +64,8 @@ export function connectedSequences(request:RouteSearchRequest,c:Candidates,input
 }
 
 export function buildGroups(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,
-  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={},allowZeroLiquidityFallback=true):CandidateGroup[]{
-  const sequences=connectedSequences(request,c,input);
+  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={},allowZeroLiquidityFallback=true,check:()=>void=()=>{}):CandidateGroup[]{
+  const sequences=connectedSequences(request,c,input,check);
   // Prefer complete legal sequences without zero-active-liquidity pools. A
   // disconnected positive edge is not a route; wraps and internal fixed edges
   // have no ordinary-pool snapshot and are not classified as zero liquidity.
@@ -74,6 +76,7 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
   const amounts=referenceAmounts(c,used,BigInt(input.amount),input.exactOutput);
   const shortlist=new Map<string,RouteEdge[]>();
   const select=(options:RouteEdge[])=>{
+    check();
     const key=options.map(e=>legIdentity(e.leg)).sort().join('|');
     let selected=shortlist.get(key);
     if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules);shortlist.set(key,selected);}

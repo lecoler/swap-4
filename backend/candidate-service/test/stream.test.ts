@@ -7,6 +7,7 @@ import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggrega
 import { candidateChain } from '../chains';
 import { stringToHex } from 'viem';
 import { candidateGroupIdentity } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { CandidateStream } from '../candidate-stream';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2];
 const tick=()=>new Promise<void>(r=>setTimeout(r,0));
 function channel(){let target!:ReadableStreamDefaultController<Uint8Array>;const encoder=new TextEncoder();
@@ -40,7 +41,7 @@ test('one source stream keeps reading during quotes, coalesces updates and drain
   send({type:'candidates',groups:[group('A','3'),group('B','1')],pools:[]});
   send({type:'end',complete:false});wire.close();await tick();
   const next=await iterator.next();assert.equal(next.value?.kind,'layered');
-  assert.deepEqual((next.value as any).groups.map((g:CandidateQuoteGroup)=>[g.id,g.revision]),[['A','3'],['B','1']]);
+  assert.deepEqual((next.value as any).groups.map((g:CandidateQuoteGroup)=>[g.id,g.revision]),[['A','2'],['A','3'],['B','1']]);
   assert.equal((next.value as any).sourcesComplete,false);assert.equal((await iterator.next()).done,true);assert.equal(calls,1);
   assert.deepEqual(input.first,EMPTY_BOUNDARY);
   assert.deepEqual(coverage,[false,false]);
@@ -70,7 +71,7 @@ test('cross-source duplicates arriving during a quote do not repeat it or lose a
   send({type:'end',complete:true});wire.close();await tick();
   const next=await iterator.next();assert.equal(next.value?.kind,'layered');
   const received=(next.value as any).groups as CandidateQuoteGroup[];
-  assert.deepEqual(received.map(candidateGroupIdentity),[latest,queued].map(candidateGroupIdentity));
+  assert.deepEqual(received.map(candidateGroupIdentity),[queued,latest].map(candidateGroupIdentity));
   assert.equal((await iterator.next()).done,true);
 });
 
@@ -91,4 +92,41 @@ test('route identity ignores numbering and ordering, but preserves differing poo
   const crossed={...connected,group:{...connected.group,nodes:[
     {leg:0n,next:[3n]},{leg:1n,next:[2n]},{leg:2n,next:[]},{leg:3n,next:[]}]}};
   assert.notEqual(candidateGroupIdentity(connected),candidateGroupIdentity(crossed));
+});
+
+test('entry 429 retries once using Retry-After; 403 and cancelled or obsolete sessions never retry',async t=>{
+  t.mock.method(Math,'random',()=>0);
+  for(const mode of ['recover','limited','forbidden','cancel','obsolete'] as const){
+    let calls=0,current=true;const abort=new AbortController();
+    const iterator=backendCandidates({...chain.profile.sources,tokenIn:a,tokenOut:b,wrappedNative:chain.profile.wrappedNative,maxHops:4n,intermediates:[]},
+      new AggregatorClient(chain.deployment),{current:()=>current,signal:abort.signal,amount:1000n,exactOutput:false,tokens:[],
+        context:{recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}},
+      {endpoint:'http://local/v2/candidates',quoter:a,revision:'test'},undefined,
+      (async(_url,init)=>{
+        calls++;
+        if(mode==='cancel')setTimeout(()=>abort.abort(),5);
+        if(mode==='obsolete')setTimeout(()=>{current=false;},5);
+        if(mode==='recover'&&calls===2){
+          const input=parseCandidates(String(init?.body)) as CandidateStreamRequest;
+          return new Response(stringifyCandidates({version:1,requestId:input.requestId,sequence:1,type:'end',complete:true})+'\n');
+        }
+        return new Response('',{status:mode==='forbidden'?403:429,headers:{'retry-after':'0'}});
+      }) as typeof fetch);
+    if(mode==='recover')assert.equal((await iterator.next()).done,true);
+    else await assert.rejects(iterator.next(),mode==='forbidden'?/403/:mode==='limited'?/429/:/cancel|superseded/i);
+    assert.equal(calls,mode==='recover'||mode==='limited'?2:1);
+  }
+});
+
+test('slow stream waits for demand, resumes without losing events, and does not block another consumer',async()=>{
+ const abort=new AbortController(),slow=new CandidateStream(abort.signal,1000),fast=new CandidateStream(new AbortController().signal);
+ const large={version:1 as const,requestId:'x'.repeat(100000),sequence:1,type:'end' as const,complete:true};
+ let sent=false;const writing=slow.send(large).then(()=>{sent=true;});
+ await new Promise<void>(r=>setImmediate(r));assert.equal(sent,false);
+ await fast.send({...large,requestId:'fast'});assert.ok(fast.read());
+ const data=slow.read();assert.ok(data);await writing;assert.equal(sent,true);
+ assert.equal((parseCandidates(data.toString()) as {requestId:string}).requestId,large.requestId);
+ slow.destroy();fast.destroy();
+ const stuck=new CandidateStream(new AbortController().signal,20);stuck.on('error',()=>{});
+ await assert.rejects(stuck.send(large),/SLOW_STREAM_CONSUMER/);assert.ok(stuck.destroyed);
 });

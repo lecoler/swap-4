@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateChain } from '../chains';
 import { CandidateService,eligible } from '../service';
-import { MemoryPoolStore } from '../storage';
+import { MemoryPoolStore,type ReadyRows } from '../storage';
 import { SharedWork } from '../work';
 import { connectionScope } from '../connection-scope';
 import { PoolState } from '../pool-state';
@@ -14,7 +14,10 @@ import { computeV2PoolAddress,computeV3PoolAddress,orderedTokens } from '../../.
 import { candidateSources,orderedTransitRoutes,type SourceRoute } from '../sources';
 import { upstreamGroups } from '../upstream-routes';
 import { candidateApp } from '../app';
+import {computeGroups,type CandidateComputer} from '../compute';
 import { packCandidateGroups,parseCandidates,stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import { decodeFunctionData,encodeFunctionResult } from 'viem';
+import { CANDIDATES_ABI } from '../../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 const chain=candidateChain(56),zero='0x0000000000000000000000000000000000000000',inputToken='0x55d398326f99059ff775485246999027b3197955',outputToken='0x1111111111111111111111111111111111111111';
 const source=chain.profile.sources.v2Sources[0].factory;
 function makePool(a:Pool['pool'],b:Pool['pool']):Pool{const [currency0,currency1]=orderedTokens(a,b);return {protocol:0,source,reader:zero,sourceIndex:0n,pool:computeV2PoolAddress(source,a,b,chain.profile.initCodeHashes[source]),key:{currency0,currency1,fee:3000,tickSpacing:0,hooks:zero}};}
@@ -25,6 +28,127 @@ const request:CandidateStreamRequest={version:1,requestId:'one',chainId:56,token
 const snapshot:PoolSnapshot={state:1,depth:1000000n,reserve0:1000000n,reserve1:1000000n,sqrtPriceX96:0n,tick:0,lpFee:3000,protocolFee:0};
 const identities=new PoolState(chain,{call:async()=>{throw Error('IDENTITY_MUST_NOT_READ_CHAIN');}} as never);
 const identify=identities.identify.bind(identities);
+function depthResult(data:`0x${string}`,calls:string[]){
+  const decoded=decodeFunctionData({abi:CANDIDATES_ABI,data});
+  assert.equal(decoded.functionName,'readPoolPage');
+  const [jobs,queries]=decoded.args as any;assert.equal(queries.length,0);
+  for(const job of jobs)for(const id of job.ids)calls.push(BigInt(id).toString(16).padStart(40,'0'));
+  return {data:encodeFunctionResult({abi:CANDIDATES_ABI,functionName:'readPoolPage',result:{
+    identities:[],nextIdentity:0n,snapshots:{values:jobs.flatMap((job:any)=>job.ids.map(()=>({state:1,depth:1000000n,data:1000000n+(1000000n<<112n)}))),
+      nextJob:BigInt(jobs.length),nextIndex:0n,done:true},
+  }})};
+}
+
+test('an expired pool in the first database page refreshes before the directory tail or third parties',async()=>{
+  for(const exactOutput of [false,true]){
+    let release!:()=>void,ready!:()=>void;
+    const tail=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+    class Store extends MemoryPoolStore{
+      async adjacent(_chain:number,_tokens:readonly string[],onReady?:ReadyRows){
+        const rows=[{pool:direct,snapshot,observedAt:1}];
+        await onReady?.(rows);await tail;return rows;
+      }
+    }
+    const calls:string[]=[],state=new PoolState(chain,{call:async({data}:any)=>depthResult(data,calls)} as never);
+    const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>[]);
+    const events:CandidateStreamEvent[]=[],running=service.stream({...request,exactOutput},e=>{
+      events.push(e);if(e.type==='candidates'&&e.groups.length)ready();
+    },new AbortController().signal);
+    try{
+      await Promise.race([first,new Promise((_,reject)=>setTimeout(()=>reject(Error('FIRST_PAGE_BLOCKED_BY_TAIL')),1000).unref())]);
+      assert.equal(calls.length,1);assert.ok(!events.some(e=>e.type==='end'));
+    }finally{release();await running;await service.flush();}
+    assert.equal(calls.length,1);
+  }
+});
+
+test('new identities preserve a ready calculation but a replaced depth invalidates its stale result',async()=>{
+  for(const changedDepth of [false,true]){
+    let started!:()=>void,finish!:()=>void,updated!:()=>void,release!:()=>void,ready!:()=>void;
+    const computing=new Promise<void>(r=>started=r),calculated=new Promise<void>(r=>finish=r);
+    const merged=new Promise<void>(r=>updated=r),tail=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+    const observedAt=Date.now()-100,initial={pool:direct,snapshot,observedAt};
+    const isolated=makePool('0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333');
+    const replacement=changedDepth?{pool:direct,snapshot:{...snapshot,reserve0:2000000n},observedAt:observedAt+1}:{pool:isolated,observedAt:0};
+    class Store extends MemoryPoolStore{
+      async adjacent(_chain:number,_tokens:readonly string[],onReady?:ReadyRows){
+        await onReady?.([initial]);await computing;await onReady?.([replacement]);
+        finish();updated();await tail;return [initial,replacement];
+      }
+    }
+    let calls=0;
+    const computer:CandidateComputer={async compute(_key,task){
+      if(++calls===1){started();await calculated;}else await tail;
+      return computeGroups(task);
+    }};
+    const state=new PoolState(chain,{call:async()=>{throw Error('READY_DEPTH_MUST_NOT_CALL_RPC');}} as never);
+    const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>[],undefined,undefined,computer);
+    const events:CandidateStreamEvent[]=[],running=service.stream(request,e=>{
+      events.push(e);if(e.type==='candidates'&&e.groups.length)ready();
+    },new AbortController().signal);
+    try{
+      await merged;
+      if(changedDepth){
+        await new Promise<void>(r=>setImmediate(r));
+        assert.ok(!events.some(e=>e.type==='candidates'&&e.groups.length));
+      }else{
+        await Promise.race([first,new Promise((_,reject)=>setTimeout(()=>reject(Error('READY_GRAPH_DISCARDED')),1000).unref())]);
+        assert.ok(!events.some(e=>e.type==='end'));
+      }
+    }finally{release();await running;await service.flush();}
+    assert.ok(events.some(e=>e.type==='candidates'&&e.groups.length));
+  }
+});
+
+test('known graduated and connecting pools quote before third parties in EI/EO, reading only missing depth',async()=>{
+  for(const exactOutput of [false,true])for(const missing of [false,true]){
+    const bridge=makePool(inputToken,chain.profile.wrappedNative),graduated=makePool(chain.profile.wrappedNative,outputToken);
+    const rows=[bridge,...missing?[]:[graduated]].map(pool=>({pool,snapshot,observedAt:Date.now()}));
+    const store=new MemoryPoolStore();await store.put(56,rows);
+    const calls:string[]=[],state=new PoolState(chain,{call:async({data}:any)=>depthResult(data,calls)} as never);
+    let release!:()=>void,ready!:()=>void;
+    const gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+    const service=new CandidateService(chain,state,store,new SharedWork(),()=>[
+      {id:'slow',quota:'slow',key:'discovery',timeoutMs:1000,run:async()=>{await gate;return {pools:[],routes:[]};}},
+    ]);
+    const events:CandidateStreamEvent[]=[],running=service.stream({...request,exactOutput,knownPools:[graduated]},e=>{
+      events.push(e);if(e.type==='candidates'&&e.groups.length)ready();
+    },new AbortController().signal);
+    try{
+      await first;assert.ok(!events.some(e=>e.type==='end'));
+      assert.deepEqual(calls,missing?[graduated.pool.slice(2).toLowerCase()]:[]);
+      const firstBatch=events.find(e=>e.type==='candidates')!;
+      assert.equal(firstBatch.type==='candidates'&&firstBatch.pools.length,2);
+    }finally{release();await running;await service.flush();}
+  }
+});
+
+test('third-party depth already in flight never blocks a complete cached route, and late pools survive',async()=>{
+  for(const exactOutput of [false,true]){
+    const factory=chain.profile.sources.v2Sources[1].factory;
+    const extra={...direct,source:factory,pool:computeV2PoolAddress(factory,inputToken,outputToken,chain.profile.initCodeHashes[factory])};
+    let started!:()=>void,release!:()=>void,ready!:()=>void;
+    const reading=new Promise<void>(r=>started=r),gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+    class Store extends MemoryPoolStore{
+      async byIdentity(chainId:number,pools:readonly Pool[]){await reading;return super.byIdentity(chainId,pools);}
+      async adjacent(chainId:number,tokens:readonly string[]){await reading;return super.adjacent(chainId,tokens);}
+    }
+    const store=new Store();await store.put(56,[{pool:direct,snapshot,observedAt:Date.now()}]);
+    const calls:string[]=[],state=new PoolState(chain,{call:async({data}:any)=>{started();await gate;return depthResult(data,calls);}} as never);
+    const service=new CandidateService(chain,state,store,new SharedWork(),()=>[
+      {id:'early',quota:'early',key:'extra',timeoutMs:1000,run:async()=>({pools:[hint(extra)],routes:[]})},
+    ]);
+    const events:CandidateStreamEvent[]=[],running=service.stream({...request,exactOutput,knownPools:[direct]},e=>{
+      events.push(e);if(e.type==='candidates'&&e.groups.length)ready();
+    },new AbortController().signal);
+    try{
+      await first;assert.equal(calls.length,0);assert.ok(!events.some(e=>e.type==='end'));
+    }finally{release();await running;await service.flush();}
+    const pools=new Set(events.flatMap(e=>e.type==='candidates'?e.pools.map(p=>p.pool.toLowerCase()):[]));
+    assert.ok(pools.has(direct.pool.toLowerCase()));assert.ok(pools.has(extra.pool.toLowerCase()));
+    assert.equal(events.at(-1)?.type,'end');
+  }
+});
 
 test('independent sources deliver before the slow source and amount changes reuse source work',async()=>{
   let finish!:()=>void,calls=0;const blocked=new Promise<void>(r=>finish=r),reports:string[]=[];
@@ -72,7 +196,38 @@ test('upstream and assembled copies emit one route while preserving the later pr
   }
 });
 
-test('a later-page 429 preserves pools, cools queued requests and resumes only after Retry-After',async t=>{
+test('a changed amount reuses public pair routes immediately while refreshing its actual query',async()=>{
+  let release!:()=>void,ready!:()=>void,started!:()=>void;
+  const gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r),refresh=new Promise<void>(r=>started=r),amounts:string[]=[];
+  const state={chain,seed(){},identify,valid(){return true;},async read(){return [];}} as unknown as PoolState;
+  const routes:SourceRoute[]=[{tokens:[inputToken,outputToken],factories:[source],pools:[hint(direct)]}];
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),input=>[
+    {id:'transit',quota:'transit',key:input.amount,timeoutMs:1000,run:async()=>{
+      amounts.push(input.amount);if(input.amount!=='1000'){started();await gate;}return {pools:[hint(direct)],routes};
+    }},
+  ]);
+  await service.stream(request,()=>{},new AbortController().signal);
+  const events:CandidateStreamEvent[]=[];
+  const running=service.stream({...request,amount:'10000'},e=>{events.push(e);if(e.type==='candidates'&&e.groups.length)ready();},new AbortController().signal);
+  try{
+    await first;await refresh;assert.deepEqual(amounts,['1000','10000']);assert.ok(!events.some(e=>e.type==='end'));
+    assert.equal(events.flatMap(e=>e.type==='candidates'?e.groups:[]).length,1);
+  }finally{release();await running;await service.flush();}
+  assert.equal(events.at(-1)?.type,'end');
+});
+
+test('ready pool state does not wait for an unrelated slow Redis candidate result',async()=>{
+  let release!:()=>void,ready!:()=>void;
+  const gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+  class Store extends MemoryPoolStore{async candidates(_key:string){await gate;return undefined;}}
+  const store=new Store();await store.put(56,[{pool:direct,snapshot,observedAt:Date.now()}]);
+  const state=new PoolState(chain,{call:async()=>{throw Error('CACHED_DEPTH_MUST_NOT_CALL_RPC');}} as never);
+  const service=new CandidateService(chain,state,store,new SharedWork(),()=>[]);
+  const running=service.stream(request,e=>{if(e.type==='candidates'&&e.groups.length)ready();},new AbortController().signal);
+  try{await first;await running;}finally{release();await service.flush();}
+});
+
+test('a later-page 429 preserves pools and cached earlier pages, and resumes only after Retry-After',async t=>{
   let now=100000,limited=true,queuedCalls=0;const reports:string[]=[];
   t.mock.method(Date,'now',()=>now);
   const pages:number[]=[];
@@ -80,7 +235,7 @@ test('a later-page 429 preserves pools, cools queued requests and resumes only a
     const url=new URL(input instanceof Request?input.url:String(input));
     assert.equal(url.hostname,'api.geckoterminal.com');
     const page=Number(url.searchParams.get('page'));pages.push(page);
-    if(page===2)return new Response('',{status:429,headers:{'retry-after':'2'}});
+    if(page===2)return limited?new Response('',{status:429,headers:{'retry-after':'2'}}):Response.json({data:[],links:{next:null}});
     return Response.json({data:[{attributes:{address:direct.pool},relationships:{
       base_token:{data:{id:`bsc_${direct.key.currency0}`}},quote_token:{data:{id:`bsc_${direct.key.currency1}`}},dex:{data:{id:'pancakeswap_v2'}}
     }}],links:{next:limited?'page-2':null}});
@@ -89,7 +244,9 @@ test('a later-page 429 preserves pools, cools queued requests and resumes only a
   const state={chain,seed(){},identify(hints:SourcePool[]){return hints.some(h=>matches(h.id))?[direct]:[];},valid(){return true;},
     async read(hints:SourcePool[],pools:Pool[]){return hints.some(h=>matches(h.id))||pools.some(p=>matches(p.pool))?[{pool:direct,snapshot,observedAt:now}]:[];}
   } as unknown as PoolState;
-  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),input=>{
+  // One available slot makes the second request genuinely queued. Production
+  // allows two Gecko tasks; already-running calls cannot be recalled on a 429.
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(()=>({concurrent:1,background:1,queued:256})),input=>{
     const paged=candidateSources(input,chain).find(s=>s.id==='geckoterminal')!;
     return [paged,{id:'queued',quota:paged.quota,key:'other-pair',timeoutMs:5000,run:async()=>{queuedCalls++;return {pools:[],routes:[]};}}];
   },code=>reports.push(code));
@@ -100,19 +257,19 @@ test('a later-page 429 preserves pools, cools queued requests and resumes only a
     return events;
   };
   const first=await run('partial');
-  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,0);
+  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,1);
   assert.ok(reports.includes('SOURCE_RATE_LIMITED:geckoterminal'));
   assert.ok(first.some(e=>e.type==='end'&&!e.complete));
   now+=1999;
   const cached=await run('during-cooldown');
-  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,0);
+  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,1);
   assert.ok(reports.includes('SOURCE_COOLDOWN:geckoterminal'));
   assert.ok(cached.some(e=>e.type==='end'&&!e.complete));
   now++;limited=false;
   const recovered=await run('recovered');
-  assert.deepEqual(pages,[1,2,1]);assert.equal(queuedCalls,1);
+  assert.deepEqual(pages,[1,2,2]);assert.equal(queuedCalls,1);
   assert.ok(recovered.some(e=>e.type==='end'&&e.complete));
-  await run('complete-cache');assert.deepEqual(pages,[1,2,1]);
+  await run('complete-cache');assert.deepEqual(pages,[1,2,2]);
   await service.flush();
 });
 
