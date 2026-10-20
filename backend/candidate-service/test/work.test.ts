@@ -8,8 +8,8 @@ test('coalesced jobs and 429 cooldown do not retry per subscriber',async()=>{
  assert.deepEqual(await Promise.all([run(),run(),run()]),[42,42,42]);assert.equal(calls,1);
  await assert.rejects(work.quota('provider',Date.now()+1000,async()=>{throw Object.assign(Error('429'),{status:429,retryAfter:'60'});}));
  await assert.rejects(work.quota('provider',Date.now()+1000,async()=>{calls++;return 1;}),/COOLDOWN/);assert.equal(calls,1);
- await assert.rejects(work.quota('rpc',Date.now()+1000,async()=>{throw Error('call failed',{cause:Error('transport',{cause:{status:429,headers:new Headers({'retry-after':'60'})}})});}));
- await assert.rejects(work.quota('rpc',Date.now()+1000,async()=>{calls++;return 1;}),/COOLDOWN/);assert.equal(calls,1);
+ await assert.rejects(work.quota('rpc:56:0',Date.now()+1000,async()=>{throw Error('call failed',{cause:Error('transport',{cause:{status:429,headers:new Headers({'retry-after':'60'})}})});}));
+ await assert.rejects(work.quota('rpc:56:0',Date.now()+1000,async()=>{calls++;return 1;}),/COOLDOWN/);assert.equal(calls,1);
 });
 test('request validation rejects malformed budgets and PGP',()=>{
  assert.throws(()=>validateRequest({version:1,chainId:860621}));assert.throws(()=>validateRequest({version:1,chainId:56,amount:'-1'}));
@@ -27,7 +27,7 @@ test('rate limit cooldown honors HTTP-date and missing Retry-After without block
  now++;assert.equal(await run('default'),3);
 });
 
-test('queued duplicate work is registered once, expires in queue and enforces capacity',async()=>{
+test('RPC queued duplicate work is registered once, expires in queue and enforces capacity',async()=>{
  const work=new SharedWork(()=>({concurrent:1,background:1,queued:1}));
  let release!:()=>void,calls=0;
  const first=work.quota('one',Date.now()+1000,()=>new Promise<void>(r=>release=r));
@@ -54,16 +54,63 @@ test('RPC reserves first-result capacity and promotes a queued task without dupl
  held.forEach(f=>f());await Promise.all([...background,queued]);
 });
 
-test('provider tasks run concurrently but a shared cooldown rejects queued tasks',async()=>{
- const work=new SharedWork(),held:(()=>void)[]=[],started:number[]=[];
- const jobs=Array.from({length:6},(_,i)=>work.quota('geckoterminal',Date.now()+1000,async()=>{
-   started.push(i);await new Promise<void>(r=>held.push(r));return i;
+test('40 distinct source queries start immediately, duplicates share work and 429 only stops new calls',async t=>{
+ let now=100000;t.mock.method(Date,'now',()=>now);
+ const reports:string[]=[],work=new SharedWork(undefined,code=>reports.push(code));
+ for(const scope of ['geckoterminal','pancake']){
+   const held:(()=>void)[]=[],started:number[]=[];
+   const query=(i:number)=>work.run(`${scope}:${i}`,()=>work.quota(scope,Date.now()+5000,async signal=>{
+     started.push(i);await new Promise<void>(r=>held.push(r));assert.equal(signal.aborted,false);
+     if(i===0)throw Object.assign(Error('UPSTREAM_HTTP_429'),{status:429,retryAfter:'60'});
+     return i;
+   }));
+   const jobs=Array.from({length:40},(_,i)=>[query(i),query(i)]).flat();
+   const results=Promise.allSettled(jobs);
+   await new Promise<void>(r=>setImmediate(r));
+   assert.equal(started.length,40);assert.equal(held.length,40);
+   held[0]();await new Promise<void>(r=>setImmediate(r));
+   await assert.rejects(query(40),/COOLDOWN/);assert.equal(started.length,40);
+   held.slice(1).forEach(f=>f());
+   const done=await results;
+   assert.equal(done.filter(r=>r.status==='fulfilled').length,78);
+   assert.equal(done.filter(r=>r.status==='rejected').length,2);
+   assert.deepEqual(reports.splice(0),[`UPSTREAM_HTTP_ERROR:${scope}:429`]);
+   work.rateLimited(scope,'1'); // Neither a shorter cooldown nor late successes erase the 60 seconds.
+   now+=59999;await assert.rejects(query(41),/COOLDOWN/);
+   now++;assert.equal(await work.quota(scope,now+1000,async()=>42),42);
+   assert.equal(started.length,40); // No automatic retry after recovery.
+ }
+});
+
+test('other upstream failures cool down for 3 seconds and log original HTTP status without error contents',async t=>{
+ let now=100000;t.mock.method(Date,'now',()=>now);
+ const reports:string[]=[],work=new SharedWork(undefined,code=>reports.push(code));
+ for(const error of [
+   Object.assign(Error('TRANSIT_HTTP_ERROR'),{status:502,upstreamStatus:500}),
+   Object.assign(Error('UPSTREAM_HTTP_403'),{status:403}),
+   Error('connection failed: PRIVATE_URL_AND_BODY'),
+ ]){
+   await assert.rejects(work.quota('transit',now+1000,async()=>{throw error;}));
+   assert.equal(await work.quota('other',now+1000,async()=>42),42);
+   now+=2999;await assert.rejects(work.quota('transit',now+1000,async()=>0),/COOLDOWN/);
+   now++;assert.equal(await work.quota('transit',now+1000,async()=>42),42);
+ }
+ assert.deepEqual(reports,['UPSTREAM_HTTP_ERROR:transit:500','UPSTREAM_HTTP_ERROR:transit:403','UPSTREAM_REQUEST_FAILED:transit']);
+ // Transit legacy errors carry a normalized retry delay; v2 uses the actual header (missing -> 5s).
+ await assert.rejects(work.quota('transit',now+1000,async()=>{
+   throw Object.assign(Error('TRANSIT_RATE_LIMITED'),{status:429,upstreamStatus:429,retryAfter:'1'});
  }));
- const results=Promise.allSettled(jobs);
- await new Promise<void>(r=>setImmediate(r));assert.deepEqual(started,[0,1]);
- work.rateLimited('geckoterminal','60');work.rateLimited('geckoterminal','1');
- held.forEach(f=>f());
- const done=await results;
- assert.equal(done.filter(r=>r.status==='fulfilled').length,2);
- assert.equal(done.filter(r=>r.status==='rejected'&&/COOLDOWN/.test(String(r.reason))).length,4);
+ now+=4999;await assert.rejects(work.quota('transit',now+1000,async()=>0),/COOLDOWN/);
+ now++;assert.equal(await work.quota('transit',now+1000,async()=>42),42);
+});
+
+test('source timeout aborts the active HTTP call once and enters cooldown without retry',async()=>{
+ const reports:string[]=[],work=new SharedWork(undefined,code=>reports.push(code));
+ let started=0,aborted=0;
+ await assert.rejects(work.quota('provider',Date.now()+30,signal=>new Promise((_,reject)=>{
+   started++;signal.addEventListener('abort',()=>{aborted++;reject(Error('AbortError'));},{once:true});
+ })),/SOURCE_TIMEOUT/);
+ await assert.rejects(work.quota('provider',Date.now()+1000,async()=>{started++;}),/COOLDOWN/);
+ assert.equal(started,1);assert.equal(aborted,1);
+ assert.deepEqual(reports,['UPSTREAM_REQUEST_TIMEOUT:provider']);
 });

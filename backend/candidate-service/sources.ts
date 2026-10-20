@@ -1,3 +1,4 @@
+import { Agent } from 'node:https';
 import type { Address } from 'viem';
 import { readTransit } from '../transit/transport.mjs';
 import { extractPools } from '../transit/pools.mjs';
@@ -10,6 +11,10 @@ import type { SourcePool, PoolSourceRequest } from '../../src/ecosystems/evm/fea
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateChain } from './chains';
 import { uniswapSource } from './uniswap';
+// v2 has no source concurrency queue, including the HTTP connection pool.
+// Legacy proxy callers keep their existing transport defaults.
+const sourceAgent = new Agent({ keepAlive: true, maxSockets: Infinity, maxTotalSockets: Infinity, maxFreeSockets: 4 });
+export const closeSourceConnections = () => sourceAgent.destroy();
 export interface SourceRoute { tokens: Address[]; factories: Address[]; pools: SourcePool[]; directions?: { tokenIn: Address;tokenOut: Address }[] }
 export interface SourceResult { pools: SourcePool[];routes: SourceRoute[];complete?: boolean;rateLimit?: { retryAfter?: string };failure?:'SOURCE_COOLDOWN'|'SOURCE_TIMEOUT'|'SOURCE_FAILED' }
 export interface SourceContext {
@@ -43,7 +48,10 @@ export function orderedTransitRoutes(body:any, pools:SourcePool[], wrappedNative
 }
 async function json(url:string, signal:AbortSignal) {
   const response = await fetch(url, { signal, headers: { accept: 'application/json' } });
-  if (!response.ok) throw Object.assign(Error(`UPSTREAM_HTTP_${response.status}`), { status: response.status, retryAfter: response.headers.get('retry-after') });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw Object.assign(Error(`UPSTREAM_HTTP_${response.status}`), { status: response.status, retryAfter: response.headers.get('retry-after') });
+  }
   const reader = response.body!.getReader();let size = 0, text = '';const decoder = new TextDecoder();
   for (;;) { const { value, done } = await reader.read();if (done) break;size += value.length;if (size > 8 * 1024 * 1024) { await reader.cancel();throw Error('UPSTREAM_TOO_LARGE'); }text += decoder.decode(value, { stream: true }); }
   return JSON.parse(text + decoder.decode());
@@ -63,7 +71,7 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
  if (tokenPocket ? !p.quote3 : !p.transit) continue;
       const id = tokenPocket ? 'tokenpocket' : 'transit';
       add(id, id, JSON.stringify([input.chainId, sample]), 5000, async (signal) => {
-        const request = { chainId: input.chainId, ...sample }, raw = await readTransit(request, signal, { tokenPocket, timeoutMs: 5000 });
+        const request = { chainId: input.chainId, ...sample }, raw = await readTransit(request, signal, { tokenPocket, timeoutMs: 5000, connectionAgent: sourceAgent });
         const pools = parseTransitPools(JSON.stringify(extractPools(raw.body, request)), sample, p);
         const routes = orderedTransitRoutes(raw.body, pools, chain.profile.wrappedNative);
         return { pools: tokenPocket ? [] : pools, routes };
@@ -72,7 +80,7 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
   }
   if (p.pancake)add('pancake', 'pancake', JSON.stringify([input.chainId,tokenIn.toLowerCase(),tokenOut.toLowerCase(),'v2,v3,infinityCl,infinityBin','full']), 5000, async (signal) => {
     const request = { chainId: input.chainId, addressA: tokenIn, addressB: tokenOut };
-    const raw = await readPancake(request, signal), body = extractPancakePools(raw.body, request);
+    const raw = await readPancake(request, signal, { connectionAgent: sourceAgent }), body = extractPancakePools(raw.body, request);
     const at = Date.now();return { pools: pancakeStates(parsePancakePools(JSON.stringify(body), r, p, at), body, at), routes: [] };
   });
   for (const id of ['dexscreener', 'geckoterminal', 'goplus', 'rhpools'] as const) {

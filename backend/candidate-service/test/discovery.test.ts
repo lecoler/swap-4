@@ -23,6 +23,25 @@ test('A/B and A/C share A HTTP discovery including concurrent requests and amoun
  const other=candidateSources({...request,chainId:1},candidateChain(1)).filter(s=>s.id==='dexscreener');
  await Promise.all(other.map(read));assert.equal(calls.length,5);
 });
+test('distinct token HTTP discovery has no provider queue while identical token queries coalesce',async t=>{
+ const held:(()=>void)[]=[],calls:string[]=[];
+ t.mock.method(globalThis,'fetch',async(url:any)=>{
+   calls.push(String(url));await new Promise<void>(r=>held.push(r));return Response.json({data:[],links:{next:null}});
+ });
+ const discovery=new SourceDiscovery(new SharedWork()),chain=candidateChain(56);
+ const sources=Array.from({length:40},(_,i)=>{
+   const token=`0x${(i+100).toString(16).padStart(40,'0')}` as `0x${string}`;
+   return candidateSources({...request,tokenIn:token},chain).filter(s=>s.id==='geckoterminal');
+ }).flat();
+ const read=(s:Source)=>discovery.read(s,5000,Date.now()+2000,undefined,()=>{});
+ const result=Promise.all(sources.map(read));
+ await new Promise<void>(r=>setImmediate(r));
+ // 40 distinct input tokens + one shared output token, all before any response.
+ try{assert.equal(calls.length,41);assert.equal(new Set(calls).size,41);}
+ finally{held.forEach(release=>release());await result;}
+ await Promise.all(sources.map(read));assert.equal(calls.length,41);
+});
+
 test('public pair discoveries survive empty/failed refreshes while actual queries remain distinct and expire independently',async t=>{
  let now=100000,calls=0;t.mock.method(Date,'now',()=>now);
  const discovery=new SourceDiscovery(new SharedWork()),ttl=1000;

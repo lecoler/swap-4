@@ -6,13 +6,13 @@ export const closeTransitConnections = () => agent.destroy();
 
 // Both destinations are fixed here; no client URL or credentials are accepted.
 export function readTransit(request, signal, { timeoutMs = 10_000, maxBytes = 2 * 1024 * 1024,
-  transport = https.request, tokenPocket = false } = {}) {
+  transport = https.request, tokenPocket = false, connectionAgent = agent } = {}) {
   const url = transitUrl(request);
   if (tokenPocket) { url.hostname = 'aggserver.mytokenpocket.vip';url.searchParams.set('liquiditySources', ''); }
   return new Promise((resolve, reject) => {
     let bytes = 0, response;
     const chunks = [];
-    const upstream = transport(url, { method: 'GET', agent, family: 4, signal,
+    const upstream = transport(url, { method: 'GET', agent: connectionAgent, family: 4, signal,
       headers: { accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'MuskSwap-PoolMetadata/1' } }, (res) => {
       response = res;
       if (res.statusCode !== 200) {
@@ -22,8 +22,9 @@ export function readTransit(request, signal, { timeoutMs = 10_000, maxBytes = 2 
         const retryAfter = Number.isFinite(retrySeconds) && retrySeconds > 0 ? String(retrySeconds) : '1';
         const status = tokenPocket && res.statusCode >= 400 && res.statusCode <= 599 ? res.statusCode
           : res.statusCode === 429 ? 429 : 502;
-        upstream.destroy(new TransitError(res.statusCode === 429 ? 'TRANSIT_RATE_LIMITED' : 'TRANSIT_HTTP_ERROR',
-          status, res.statusCode === 429 ? retryAfter : undefined));
+        upstream.destroy(Object.assign(new TransitError(res.statusCode === 429 ? 'TRANSIT_RATE_LIMITED' : 'TRANSIT_HTTP_ERROR',
+          status, res.statusCode === 429 ? retryAfter : undefined),
+        { upstreamStatus: res.statusCode, upstreamRetryAfter: typeof retry === 'string' ? retry : undefined }));
         res.destroy();return;
       }
       res.on('data', (chunk) => {

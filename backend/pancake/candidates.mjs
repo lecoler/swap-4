@@ -108,10 +108,10 @@ export function extractPancakePools(body, request) {
   return { chainId: request.chainId, updatedAt, pools: [...found.values()] };
 }
 
-export function readPancake(request, signal, { transport = https.request, timeoutMs = 5000, maxBytes = 8 * 1024 * 1024 } = {}) {
+export function readPancake(request, signal, { transport = https.request, timeoutMs = 5000, maxBytes = 8 * 1024 * 1024, connectionAgent = agent } = {}) {
   return new Promise((resolve, reject) => {
     const started = performance.now(), chunks = [];let bytes = 0, response;
-    const upstream = transport(pancakeUrl(request), { method: 'GET', agent, family: 4, signal,
+    const upstream = transport(pancakeUrl(request), { method: 'GET', agent: connectionAgent, family: 4, signal,
       headers: { accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'MuskSwap-PoolMetadata/1' } }, (res) => {
       response = res;
       if (res.statusCode !== 200) {

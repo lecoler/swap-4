@@ -63,8 +63,8 @@ export class SourceDiscovery {
         while(this.results.size>512)this.results.delete(this.results.keys().next().value!);
         return result;
       };
-      // Pagination acquires capacity per HTTP page, not while waiting for its
-      // own nested quota. Each page's original fetchedAt survives cache hits.
+      // Each uncached page checks the source cooldown and starts immediately.
+      // All pages share this query's deadline; fetchedAt survives cache hits.
       return source.paged?run(AbortSignal.timeout(Math.max(1,end-Date.now()))):this.work.quota(source.quota,end,run);
     });}finally{
       subscribers.delete(onProgress);if(!subscribers.size)this.subscribers.delete(key);

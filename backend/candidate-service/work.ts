@@ -23,16 +23,16 @@ interface Job {
 }
 interface Queue { running: number; background: number; jobs: Job[] }
 export interface WorkLimit { concurrent: number; background: number; queued: number }
-const limits = (scope: string): WorkLimit => scope.startsWith('rpc:')
+const limits = (scope: string): WorkLimit|undefined => scope.startsWith('rpc:')
   ? { concurrent: 4, background: 3, queued: 256 }
-  : { concurrent: scope === 'geckoterminal' ? 2 : 4, background: 4, queued: 256 };
+  : undefined;
 
 /** Shared jobs survive a subscriber leaving. Register before acquiring capacity. */
 export class SharedWork {
   private active = new Map<string, Promise<unknown>>();
   private cooldown = new Map<string, number>();
   private queues = new Map<string, Queue>();
-  constructor(private limit: (scope: string) => WorkLimit = limits) {}
+  constructor(private limit: (scope: string) => WorkLimit|undefined = limits,private report:(code:string)=>void=()=>{}) {}
   run<T>(key: string, run: () => Promise<T>): Promise<T> {
     const previous = this.active.get(key);
     if (previous) return previous as Promise<T>;
@@ -51,9 +51,11 @@ export class SharedWork {
     priority = new WorkPriority()): Promise<T> {
     if ((this.cooldown.get(scope) ?? 0) > Date.now()) return Promise.reject(Error('SOURCE_COOLDOWN'));
     if (Date.now() >= deadline) return Promise.reject(Error('SOURCE_TIMEOUT'));
+    const limit=this.limit(scope);
+    if(!limit)return this.direct(scope,deadline,run);
     let queue = this.queues.get(scope);
     if (!queue) { queue = { running: 0, background: 0, jobs: [] }; this.queues.set(scope, queue); }
-    if (queue.jobs.length >= this.limit(scope).queued) return Promise.reject(Error('SOURCE_QUEUE_FULL'));
+    if (queue.jobs.length >= limit.queued) return Promise.reject(Error('SOURCE_QUEUE_FULL'));
     const q = queue;
     return new Promise<T>((resolve, reject) => {
       const controller = new AbortController();
@@ -90,6 +92,30 @@ export class SharedWork {
       this.pump(scope);
     });
   }
+  private failed(scope:string,error:unknown) {
+    let e=error as {status?:number;upstreamStatus?:number;upstreamRetryAfter?:string;retryAfter?:string;headers?:Headers;cause?:unknown;message?:string};
+    for(let i=0;i<8&&e?.status===undefined&&e?.cause;i++)e=e.cause as typeof e;
+    if(e?.status===429)this.rateLimited(scope,e.upstreamStatus===undefined?e.retryAfter??e.headers?.get('retry-after')??undefined:e.upstreamRetryAfter);
+    else this.cooldown.set(scope,Math.max(this.cooldown.get(scope)??0,Date.now()+3000));
+    const status=e?.upstreamStatus??(e?.status===429||/^UPSTREAM_HTTP_\d{3}$|^PANCAKE_HTTP_ERROR$/.test(e?.message??'')?e.status:undefined);
+    this.report(status!==undefined?`UPSTREAM_HTTP_ERROR:${scope}:${status}`:
+      /TIMEOUT|abort/i.test(e?.message??'')?`UPSTREAM_REQUEST_TIMEOUT:${scope}`:`UPSTREAM_REQUEST_FAILED:${scope}`);
+  }
+  /** Source requests start immediately. Only a previous failure can hold new work off. */
+  private direct<T>(scope:string,deadline:number,run:(signal:AbortSignal)=>Promise<T>):Promise<T>{
+    return new Promise<T>((resolve,reject)=>{
+      const controller=new AbortController();let finished=false;
+      const timer=setTimeout(()=>{
+        if(finished)return;finished=true;
+        const error=Error('SOURCE_TIMEOUT');this.failed(scope,error);controller.abort();reject(error);
+      },Math.max(1,deadline-Date.now()));
+      void Promise.resolve().then(()=>run(controller.signal)).then(value=>{
+        if(!finished){finished=true;resolve(value);}
+      },error=>{
+        if(!finished){finished=true;this.failed(scope,error);reject(error);}
+      }).finally(()=>clearTimeout(timer));
+    });
+  }
   private pump(scope: string) {
     const q = this.queues.get(scope);
     if (!q) return;
@@ -100,7 +126,7 @@ export class SharedWork {
       if (error) job.reject(Error(error));
       return !error;
     });
-    const limit = this.limit(scope);
+    const limit = this.limit(scope)!;
     while (q.running < limit.concurrent && q.jobs.length) {
       let urgent = q.jobs.findIndex(job => job.priority.urgent);
       if (urgent < 0 && q.background >= limit.background) break;

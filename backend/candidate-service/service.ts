@@ -32,21 +32,23 @@ export class CandidateService {
   async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal){
     this.background?.(input);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
-    let sequence=0,complete=true,hints:SourcePool[]=[],version=0,dirty=false,publishing:Promise<void>|undefined,ended=false;
+    let sequence=0,complete=true,hints:SourcePool[]=[],version=0,dirty=false,publishing:Promise<void>|undefined,ended=false,sending=Promise.resolve();
     let allowZeroLiquidityFallback=false;
     const known=new Map<string,PoolRecord>(),sent=new Map<string,string>(),delivered=new Set<string>();
-    const pendingRoutes=new Map<string,CandidateGroup>(),routePools=new Map<string,Pool>(),sentStates=new Map<string,string>();
+    const sentStates=new Map<string,string>();
     const lifetime=new AbortController(),budget=setTimeout(()=>lifetime.abort(),Math.max(1,deadline-Date.now()));
     const current=AbortSignal.any([signal,lifetime.signal]),live=()=>!ended&&!current.aborted;
     let stop:(()=>void)|undefined;
     try{
-    const emit=async(message:Message)=>{if(!signal.aborted&&!ended){
+    // Route hints and computed graphs publish independently. Serialize only
+    // actual stream writes so backpressure, deduplication and sequence stay shared.
+    const emit=(message:Message)=>sending=sending.then(async()=>{if(!signal.aborted&&!ended){
       const payload=message.type==='candidates'?{...message,groups:uniqueCandidateGroups(message.groups,delivered).map(({id,revision,legs,group})=>({id,revision,legs,group}))}:message;
       // Depth updates still feed prices even when the route was already sent by
       // an upstream source. They do not trigger another path quote.
       if(payload.type==='candidates'&&!payload.groups.length&&!payload.poolStates)return;
       await send({...payload,version:1,requestId:input.requestId,sequence:++sequence});
-    }};
+    }});
     const endpoints=[input.first.enabled?input.first.tokenOut:input.tokenIn,input.last.enabled?input.last.tokenIn:input.tokenOut];
     const accept=(records:PoolRecord[])=>{
       if(!live())return;
@@ -64,9 +66,12 @@ export class CandidateService {
       if(!live())return;
       const upstream=upstreamGroups(input,result.routes,this.state);
       const routeUpdates=upstream.groups.filter(g=>sent.get(g.id)!==g.revision);
-      for(const g of routeUpdates)pendingRoutes.set(`${g.id}:${g.revision}`,g);
-      for(const p of upstream.pools)routePools.set(recordId(p),p);
-      if(routeUpdates.length)dirty=true;
+      if(routeUpdates.length){
+        for(const g of routeUpdates)sent.set(g.id,g.revision);
+        // These routes are already locally validated. An unrelated directory
+        // calculation must not delay their first delivery.
+        await emit({type:'candidates',groups:routeUpdates,pools:upstream.pools});
+      }
       this.persist(upstream.pools.map(pool=>({pool,observedAt:0})));
       if(result.pools.length)hints=mergePools([hints,result.pools]);
       // Keep locally verified pool identities even when this request does not
@@ -127,12 +132,6 @@ export class CandidateService {
       publishing=(async()=>{
         while(dirty&&live()){
           dirty=false;
-          const routes=[...pendingRoutes.values()],pools=[...routePools.values()];
-          pendingRoutes.clear();routePools.clear();
-          if(routes.length){
-            for(const g of routes)sent.set(g.id,g.revision);
-            await emit({type:'candidates',groups:routes,pools});
-          }
           await publishGroups();
         }
       })().catch(()=>{complete=false;this.report('CANDIDATE_PREPARATION_FAILED');}).finally(()=>{

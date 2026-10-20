@@ -6,12 +6,13 @@ import { MysqlRedisPoolStore } from './storage';
 import { SharedWork } from './work';
 import { configuredSubgraphs } from './subgraph-config';
 import { ComputePool } from './compute-pool';
+import { closeSourceConnections } from './sources';
 // Credentials are loaded by the process only, never logged or returned to callers.
 const mysql=process.env.CANDIDATE_MYSQL_URL,redis=process.env.CANDIDATE_REDIS_URL;
 if(!mysql||!redis)throw Error('CANDIDATE_DATABASE_CONFIGURATION_REQUIRED');
 const background=await configuredSubgraphs(code=>console.error(code));
 const store=await MysqlRedisPoolStore.connect(mysql,redis,code=>console.error(code),process.env.CANDIDATE_MYSQL_CA);
-const work=new SharedWork(),services=new Map<number,CandidateService>();
+const work=new SharedWork(undefined,code=>console.error(code)),services=new Map<number,CandidateService>();
 const computer=new ComputePool(2,undefined,256,()=>{
   console.error('COMPUTE_POOL_FAILED');
   // Exhausted worker recovery is a service failure. Let systemd restart the
@@ -31,6 +32,7 @@ app.addHook('onClose',async()=>{
   await background.close();
   await computer.close();
   await Promise.all([...services.values()].map(async service=>{if(!await service.flush())console.error('POOL_WRITE_PENDING_AT_CLOSE');}));
+  closeSourceConnections();
   await store.close();
 });
 app.get('/health',async()=>({service:'muskswap-candidates',status:'ready',subgraph:'background'}));

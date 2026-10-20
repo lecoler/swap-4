@@ -1,9 +1,30 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { extractPools, parseRequest, transitUrl, TransitError } from '../transit/pools.mjs';
 import { createTransitServer } from '../transit/server.mjs';
+import { readTransit } from '../transit/transport.mjs';
 import { addr, request, query, quote } from './transit-fixtures.mjs';
+
+test('传输可独立指定连接池，保留真实 HTTP 状态且不改变旧接口错误映射',async()=>{
+  let status=500,retryAfter='7',calls=0;
+  const server=http.createServer((req,res)=>{
+    calls++;res.writeHead(status,{'retry-after':retryAfter});res.end('PRIVATE_UPSTREAM_BODY');
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const transport=(url,options,callback)=>{
+    assert.equal(options.agent,false);
+    return http.request({...options,hostname:'127.0.0.1',port:server.address().port,path:url.pathname+url.search},callback);
+  };
+  const read=()=>readTransit(request,new AbortController().signal,{transport,connectionAgent:false});
+  try{
+    await assert.rejects(read,e=>e.status===502&&e.upstreamStatus===500&&!e.message.includes('PRIVATE'));
+    status=429;retryAfter=new Date(Date.now()+60000).toUTCString();
+    await assert.rejects(read,e=>e.status===429&&e.upstreamStatus===429&&e.upstreamRetryAfter===retryAfter&&Number(e.retryAfter)>0);
+    assert.equal(calls,2);
+  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
 
 test('输入金额保持整数文本；固定官方上游和采样账户，不接收任意 URL', () => {
   const input = parseRequest(query({ amountIn: ((1n << 256n) - 1n).toString() }));

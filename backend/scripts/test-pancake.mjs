@@ -110,12 +110,14 @@ test('实际 HTTP 传输总超时不重试；状态/Retry-After 保留，超大�
     res.end(mode === 'large' ? 'x'.repeat(10000) : mode === 'json' ? 'not json' : JSON.stringify(pancakeFixture()));
   });
   server.listen(0, '127.0.0.1');await once(server, 'listening');
+  const connectionAgent = false;
   const transport = (url, options, callback) => {
     assert.equal(url.origin, 'https://pancakeswap.finance');assert.equal(options.family, 4);
+    assert.equal(options.agent, connectionAgent);
     assert.equal(options.headers.authorization, undefined);assert.equal(options.headers.cookie, undefined);
     return http.request({ ...options, agent: false, hostname: '127.0.0.1', port: server.address().port, path: url.pathname + url.search }, callback);
   };
-  const read = () => readPancake(pancakeInput, new AbortController().signal, { transport, maxBytes: 9000, timeoutMs: 60 });
+  const read = () => readPancake(pancakeInput, new AbortController().signal, { transport, connectionAgent, maxBytes: 9000, timeoutMs: 60 });
   try {
     assert.equal((await read()).body.data.length, 4);
     for (const [next, code, status] of [['429', 'PANCAKE_HTTP_ERROR', 429], ['500', 'PANCAKE_HTTP_ERROR', 500],

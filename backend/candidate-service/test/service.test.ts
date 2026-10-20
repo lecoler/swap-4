@@ -11,7 +11,7 @@ import type { CandidateGroup,CandidateStreamEvent,CandidateStreamRequest } from 
 import type { Pool,PoolSnapshot } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { computeV2PoolAddress,computeV3PoolAddress,orderedTokens } from '../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import { candidateSources,orderedTransitRoutes,type SourceRoute } from '../sources';
+import { candidateSources,orderedTransitRoutes,type SourceRoute,type SourceResult } from '../sources';
 import { upstreamGroups } from '../upstream-routes';
 import { candidateApp } from '../app';
 import { CANDIDATE_COMPACT_MEDIA,candidateWireDecoder } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
@@ -197,6 +197,57 @@ test('upstream and assembled copies emit one route while preserving the later pr
   }
 });
 
+test('a ready upstream route is delivered while a directory calculation is still running',async()=>{
+  for(const exactOutput of [false,true]){
+    let started!:()=>void,release!:()=>void,ready!:()=>void;
+    const calculating=new Promise<void>(r=>started=r),gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r);
+    const store=new MemoryPoolStore();await store.put(56,[{pool:direct,snapshot,observedAt:Date.now()}]);
+    const state=new PoolState(chain,{call:async()=>{throw Error('READY_DEPTH_MUST_NOT_CALL_RPC');}} as never);
+    const routes:SourceRoute[]=[{tokens:[inputToken,outputToken],factories:[source],pools:[hint(direct)]}];
+    const computer:CandidateComputer={async compute(_key,task){started();await gate;return computeGroups(task);}};
+    const service=new CandidateService(chain,state,store,new SharedWork(),()=>[
+      {id:'transit',quota:'transit',key:'ready-route',timeoutMs:2000,run:async()=>{
+        await calculating;return {pools:[hint(direct)],routes};
+      }},
+    ],undefined,undefined,computer);
+    const events:CandidateStreamEvent[]=[];
+    const running=service.stream({...request,exactOutput},event=>{
+      events.push(event);if(event.type==='candidates'&&event.groups.length)ready();
+    },new AbortController().signal);
+    try{
+      await Promise.race([first,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('READY_ROUTE_WAITED_FOR_CALCULATION')),500).unref())]);
+      assert.ok(!events.some(e=>e.type==='end'));
+    }finally{release();await running;await service.flush();}
+    assert.equal(events.flatMap(e=>e.type==='candidates'?e.groups:[]).length,1);
+    assert.ok(events.some(e=>e.type==='candidates'&&e.poolStates?.length));
+    assert.deepEqual(events.map(e=>e.sequence),events.map((_,i)=>i+1));
+    assert.equal(events.at(-1)?.type,'end');
+  }
+});
+
+test('independent ready routes respect one stream writer and retain both routes under backpressure',async()=>{
+  let release!:()=>void,started!:()=>void,secondReady!:()=>void;
+  const gate=new Promise<void>(r=>release=r),sending=new Promise<void>(r=>started=r),second=new Promise<void>(r=>secondReady=r);
+  const factory=chain.profile.sources.v2Sources[1].factory;
+  const alternative={...direct,source:factory,pool:computeV2PoolAddress(factory,inputToken,outputToken,chain.profile.initCodeHashes[factory])};
+  const state={chain,seed(){},identify,valid(){return true;},async read(){return [];}} as unknown as PoolState;
+  const route=(pool:Pool):SourceResult=>({pools:[],routes:[{tokens:[inputToken,outputToken],factories:[pool.source],pools:[hint(pool)]}]});
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[
+    {id:'first',quota:'first',key:'one',timeoutMs:2000,run:async()=>route(direct)},
+    {id:'second',quota:'second',key:'two',timeoutMs:2000,run:async()=>{await sending;secondReady();return route(alternative);}},
+  ]);
+  let writers=0;
+  const events:CandidateStreamEvent[]=[];
+  const running=service.stream(request,async event=>{
+    assert.equal(++writers,1);events.push(event);
+    if(events.length===1){started();await gate;}writers--;
+  },new AbortController().signal);
+  try{await second;await new Promise<void>(r=>setImmediate(r));assert.equal(events.length,1);}
+  finally{release();await running;await service.flush();}
+  assert.equal(events.flatMap(e=>e.type==='candidates'?e.groups:[]).length,2);
+  assert.deepEqual(events.map(e=>e.sequence),[1,2,3]);assert.equal(events.at(-1)?.type,'end');
+});
+
 test('a changed amount reuses public pair routes immediately while refreshing its actual query',async()=>{
   let release!:()=>void,ready!:()=>void,started!:()=>void;
   const gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>ready=r),refresh=new Promise<void>(r=>started=r),amounts:string[]=[];
@@ -229,7 +280,7 @@ test('ready pool state does not wait for an unrelated slow Redis candidate resul
 });
 
 test('a later-page 429 preserves pools and cached earlier pages, and resumes only after Retry-After',async t=>{
-  let now=100000,limited=true,queuedCalls=0;const reports:string[]=[];
+  let now=100000,limited=true,parallelCalls=0;const reports:string[]=[];
   t.mock.method(Date,'now',()=>now);
   const pages:number[]=[];
   t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL)=>{
@@ -245,11 +296,10 @@ test('a later-page 429 preserves pools and cached earlier pages, and resumes onl
   const state={chain,seed(){},identify(hints:SourcePool[]){return hints.some(h=>matches(h.id))?[direct]:[];},valid(){return true;},
     async read(hints:SourcePool[],pools:Pool[]){return hints.some(h=>matches(h.id))||pools.some(p=>matches(p.pool))?[{pool:direct,snapshot,observedAt:now}]:[];}
   } as unknown as PoolState;
-  // One available slot makes the second request genuinely queued. Production
-  // allows two Gecko tasks; already-running calls cannot be recalled on a 429.
-  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(()=>({concurrent:1,background:1,queued:256})),input=>{
+  // Different queries start together; a later 429 does not recall the other call.
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),input=>{
     const paged=candidateSources(input,chain).find(s=>s.id==='geckoterminal')!;
-    return [paged,{id:'queued',quota:paged.quota,key:'other-pair',timeoutMs:5000,run:async()=>{queuedCalls++;return {pools:[],routes:[]};}}];
+    return [paged,{id:'parallel',quota:paged.quota,key:'other-pair',timeoutMs:5000,run:async()=>{parallelCalls++;return {pools:[],routes:[]};}}];
   },code=>reports.push(code));
   const run=async(requestId:string)=>{
     const events:CandidateStreamEvent[]=[];
@@ -258,17 +308,17 @@ test('a later-page 429 preserves pools and cached earlier pages, and resumes onl
     return events;
   };
   const first=await run('partial');
-  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,1);
+  assert.deepEqual(pages,[1,2]);assert.equal(parallelCalls,1);
   assert.ok(reports.includes('SOURCE_RATE_LIMITED:geckoterminal'));
   assert.ok(first.some(e=>e.type==='end'&&!e.complete));
   now+=1999;
   const cached=await run('during-cooldown');
-  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,1);
+  assert.deepEqual(pages,[1,2]);assert.equal(parallelCalls,1);
   assert.ok(reports.includes('SOURCE_COOLDOWN:geckoterminal'));
   assert.ok(cached.some(e=>e.type==='end'&&!e.complete));
   now++;limited=false;
   const recovered=await run('recovered');
-  assert.deepEqual(pages,[1,2,2]);assert.equal(queuedCalls,1);
+  assert.deepEqual(pages,[1,2,2]);assert.equal(parallelCalls,1);
   assert.ok(recovered.some(e=>e.type==='end'&&e.complete));
   await run('complete-cache');assert.deepEqual(pages,[1,2,2]);
   await service.flush();
