@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
+/// @notice Identifies the V2 call that reverted, preserving the original error bytes.
+error LegExecutionFailed(address adapter, address pool, address tokenIn, address tokenOut, bytes reason);
+
 error InvalidAddress(bytes32 field, address value);
 error InvalidContract(address target);
 error InvalidAmount(bytes32 field, uint256 value);

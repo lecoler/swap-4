@@ -94,7 +94,10 @@ contract UniswapV2Adapter is AdapterBase {
             uint256 output = _out(current, a, b);
             if (output == 0) revert InsufficientOutput(0, 1);
             bool zeroForOne = s.tokens[i] < s.tokens[i+1];
-            IV2PairSwap(pairs[i]).swap(zeroForOne ? 0 : output, zeroForOne ? output : 0, to, "");
+            try IV2PairSwap(pairs[i]).swap(zeroForOne ? 0 : output, zeroForOne ? output : 0, to, "") {}
+            catch (bytes memory reason) {
+                revert LegExecutionFailed(address(this), pairs[i], s.tokens[i], s.tokens[i+1], reason);
+            }
             current = _increase(s.tokens[i+1], to, beforeBalance);
             // An intermediate pair may sync during this transfer. Check its
             // effective input in the next iteration; only final delivery uses

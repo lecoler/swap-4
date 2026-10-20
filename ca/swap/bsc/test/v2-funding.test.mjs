@@ -4,7 +4,14 @@ import { decodeErrorResult, encodeAbiParameters, parseAbiParameters } from 'viem
 import { compileBsc } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, MAX } from '../../robinhood/test/vm.mjs';
 
-export const v2FundingBuild = compileBsc({ tests: true });
+export const v2FundingBuild = compileBsc({ tests: true, transformInput(input) {
+  // FastPathMocks belongs to its standalone compiler/source root, not this adapter fixture.
+  delete input.sources['shared/test/FastPathMocks.sol'];
+  input.settings.outputSelection = { '*': Object.fromEntries(['MockWrapped', 'MockToken', 'MockFactory', 'MockPair',
+    'SwapExecutor', 'PancakeV2Adapter', 'V2ReserveMovingToken', 'FixedRouteQuoter'].map(name => [name,
+    ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object', 'evm.deployedBytecode.immutableReferences', 'storageLayout']])) };
+  return input;
+} });
 const amount = 10n * 10n ** 18n, reserve = 100_000n * 10n ** 18n, increase = 8_000n * 10n ** 18n;
 const encode = (types, values) => encodeAbiParameters(parseAbiParameters(types), values);
 const context = { recipient: OTHER, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
@@ -102,3 +109,30 @@ test('BSC V2 cannot use another payer allowance after reserve movement handling'
   await assert.rejects(() => e.call(e.adapter, 'executeExactInput', [quote.plan.segments[0].segment.params, amount, 1n,
     { sourceDebit: amount, received: amount, targetBaseline: 0n }]));
 });
+
+for (const eo of [false, true]) for (const failedHop of [0, 1]) {
+  test(`V2 ${eo ? 'EO' : 'EI'} identifies failed hop ${failedHop} and rolls back the entire payment`, async () => {
+    const e = await setup(), start = await e.deploy('MockToken', [0]), first = await e.pair(start, e.input);
+    await e.call(e.input, 'configure', [first.address, 0n, 0]);
+    await e.call(start, 'mint', [USER, 1000n * amount]);await e.call(start, 'approve', [e.main.address, MAX]);
+    e.path.unshift({ tokenIn: start.address, tokenOut: e.input.address, adapter: e.adapter.address, protocol: 0,
+      data: encode('address', [first.address]), context: '0x' });
+    const quote = await e.call(e.quoter, 'quotePath', [e.path, MAX, eo, eo ? amount / 10n : amount, context]);
+    const pool = failedHop === 0 ? first : e.pool, token = failedHop === 0 ? e.input : e.output;
+    await e.call(token, 'setRestrictedSender', [pool.address]);
+    const payerBefore = await e.call(start, 'balanceOf', [USER]), recipientBefore = await e.call(e.output, 'balanceOf', [OTHER]);
+    const reservesBefore = await e.call(first, 'getReserves');
+    await assert.rejects(() => e.call(e.main, eo ? 'swapExactOutput' : 'swapExactInput', [request(e, quote, eo, eo ? quote.amountIn : 1n)]), error => {
+      const decoded = decodeErrorResult({ abi: e.adapter.abi, data: error.data });
+      assert.equal(decoded.errorName, 'LegExecutionFailed');
+      assert.deepEqual(decoded.args.slice(0, 4).map(a => a.toLowerCase()), [
+        e.adapter.address, pool.address, e.path[failedHop].tokenIn, e.path[failedHop].tokenOut,
+      ].map(a => a.toLowerCase()));
+      const original = decodeErrorResult({ abi: [], data: decoded.args[4] });
+      assert.equal(original.errorName, 'Error');assert.equal(original.args[0], 'restricted');return true;
+    });
+    assert.equal(await e.call(start, 'balanceOf', [USER]), payerBefore);
+    assert.equal(await e.call(e.output, 'balanceOf', [OTHER]), recipientBefore);
+    assert.deepEqual(await e.call(first, 'getReserves'), reservesBefore);
+  });
+}

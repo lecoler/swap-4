@@ -1,11 +1,11 @@
-// Generated from verified BSC core, bsc-pancake-v2-v2.json and bsc-flap-reader-v2.json deployment records.
+// Generated from verified BSC core, bsc-pancake-v2-v3.json and bsc-flap-reader-v2.json deployment records.
 import type { AggregatorDeployment } from '../types';
 import type { MarketDeployment } from '../market-types';
 import type { TaxSimulatorDeployment } from '../tax-simulator-config';
 
 export const BSC_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
   "chainId": 56,
-  "revision": "bsc-c9ea830daf7e-20fFFAbc:bsc-pancake-v2-23bb24087a21",
+  "revision": "bsc-c9ea830daf7e-20fFFAbc:bsc-pancake-v2-23bb24087a21:bsc-pancake-v2-7bd793953748",
   "abiRevision": "-f036d871f0d5-",
   "contracts": {
     "SwapExecutor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
@@ -15,7 +15,7 @@ export const BSC_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
     "UniswapV2Adapter": "0xEf43102047988180f59bB8F4F4541E2D71E66274",
     "UniswapV3Adapter": "0x434eF27d3fCF23bE349A08B0573a8ef3C2c76FA6",
     "UniswapV4Adapter": "0xABd473Ea501eFA1B6A9Da4fA0A5e66F856d5B098",
-    "PancakeV2Adapter": "0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3",
+    "PancakeV2Adapter": "0x72d5FB6A47F31Cf8d08ea46Ffb263314DDB14A2d",
     "PancakeV3Adapter": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
     "FstSwapV2Adapter": "0xf49CcF2033dFc69B9f1D1B5a7f5C5d355ab77c79",
     "InfinityCLAdapter": "0xf3C86a2c19dECA4Fa4FAF11Ccfd5395EF234e539",
@@ -33,7 +33,7 @@ export const BSC_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
     "0x8909dc15e40173ff4699343b6eb8132c65e18ec6": "0xEf43102047988180f59bB8F4F4541E2D71E66274",
     "0xdb1d10011ad0ff90774d0c6bb92e5c5c8b4461f7": "0x434eF27d3fCF23bE349A08B0573a8ef3C2c76FA6",
     "0x28e2ea090877bf75740558f6bfb36a5ffee9e9df": "0xABd473Ea501eFA1B6A9Da4fA0A5e66F856d5B098",
-    "0xca143ce32fe78f1f7019d7d551a6402fc5350c73": "0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3",
+    "0xca143ce32fe78f1f7019d7d551a6402fc5350c73": "0x72d5FB6A47F31Cf8d08ea46Ffb263314DDB14A2d",
     "0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
     "0x9a272d734c5a0d7d84e0a892e891a553e8066dce": "0xf49CcF2033dFc69B9f1D1B5a7f5C5d355ab77c79",
     "0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b": "0xf3C86a2c19dECA4Fa4FAF11Ccfd5395EF234e539",
