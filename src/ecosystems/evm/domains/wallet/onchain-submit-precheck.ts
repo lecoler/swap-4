@@ -9,6 +9,7 @@ export class OnchainSubmitPrecheckError extends Error {
     readonly stage: OnchainSubmitPrecheckStage,
     message: string,
     readonly cause?: unknown,
+    readonly transaction?: Pick<TxPayload, 'to' | 'data'>,
   ) {
     super(message);
     this.name = 'OnchainSubmitPrecheckError';
@@ -102,7 +103,7 @@ export async function prepareOnchainTransaction(input: PrepareOnchainTransaction
         error: summarizeDevError(error),
       }), 'error');
     }
-    throw new OnchainSubmitPrecheckError('estimate-gas', 'EVM_ESTIMATE_GAS_FAILED', error);
+    throw new OnchainSubmitPrecheckError('estimate-gas', 'EVM_ESTIMATE_GAS_FAILED', error, { to: input.tx.to, data: input.tx.data });
   }
 
   return {

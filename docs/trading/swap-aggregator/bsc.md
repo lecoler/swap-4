@@ -1,13 +1,13 @@
 # BSC 新模式迁移
 
-状态：基础部署、Genius.fun 扩展、Pancake V2 适配器替换及 LayeredPathQuoter 已部署、回读核验；当前分支已启用后端 v2 候选流，静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)、[Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v2.json)和 [逐腿查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v1.json)。
+状态：基础部署、Genius.fun 扩展、Pancake V2 适配器替换及 LayeredPathQuoter 已部署、回读核验；当前分支已启用后端 v2 候选流，静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)、[Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v3.json)和 [逐腿查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v1.json)。
 
 ## 确定范围
 
 - 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
 - 完整阶段由后端采集、读深度、公式预筛和组装候选，经流接口交前端 LayeredPathQuoter 逐腿报价及整路复核。公共 UI 只消费模式契约，固定路线仍按原周期刷新，见[后端 v2 方案](backend-candidate-service-plan.md)。
-- BSC 快报使用已部署的 [FastPathQuoter](fast-path-quoter.md)，一次调用返回路径、数量及费用，支持内盘和后台子母币；完整阶段继续后端候选流比较，不订阅前端 Worker 来源。
+- BSC 快报使用旧 QuoteFacade 获取已注册池的主路线，经池身份转换后由新报价合约计算数量和费用；支持内盘和后台子母币，普通快报通常两次 RPC。快报池身份并入后续 v2 请求的 `knownPools`，详见[快报接入](fast-path-quoter.md#部署与前端接入)。完整阶段继续后端候选流比较，不订阅前端 Worker 来源。
 - 子图改由后端后台补池，不加入本轮报价等待。实时来源失败或达到期限不阻塞其他已返回结果；来源覆盖未完成与已收到候选的比较完成分别记录。
 - 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
@@ -42,9 +42,11 @@
 
 ### V2 有效入金
 
-当前 Pancake V2 使用 `0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3`，绑定原主入口与 Pancake Factory。每跳按转账结束后的余额减储备核算有效输入，并限制在本次实际付款或上一跳输出内；代币内部换币更新储备产生的余额增量不作为用户输入。EO 在有效入金边界报告真实扣减，最低收款和最大付款规则不变。
+当前 Pancake V2 使用 `0x72d5FB6A47F31Cf8d08ea46Ffb263314DDB14A2d`，绑定原主入口与 Pancake Factory。每跳按转账结束后的余额减储备核算有效输入，并限制在本次实际付款或上一跳输出内；代币内部换币更新储备产生的余额增量不作为用户输入。EO 在有效入金边界报告真实扣减，最低收款和最大付款规则不变。实际 `Pair.swap` 失败返回池与方向及原始回退，前端临时排除规则见[失败腿恢复](errors.md#v2-失败腿恢复)。
 
 基础部署清单保留原记录；`node ca/swap/bsc/scripts/generate-frontend.mjs --pancake-v2-update` 核验替换合约回执、代码及绑定，只更新 BSC 两处地址映射和部署修订。`test:swap:bsc` 包含资金回归；前端链验证设置 `BSC_TEST_CHILD_INVARIANT=1` 可复核单腿子母交易、市价倍率及金额边界，不设置 `BSC_TEST_V2_ARTIFACT` 时使用真实部署代码。
+
+单适配器部署入口为 `ca/swap/bsc/scripts/deploy-pancake-v2.mjs --execute|--verify --preview <预览文件> --manifest <部署清单文件名> --preview-hash <已审核摘要>`。复用交易哈希记录与代码回读，广播前核对 nonce、编译产物、绑定及费用上限；`--verify` 不加载密钥或广播。历史部署清单保留，生成前端默认使用当前 v3 清单，可用 `--upgrade-manifest` 明确选择已核验版本。
 
 ### 公开资产与池结算币转换
 
@@ -102,4 +104,4 @@
 - `chain-support.ts` 启用 BSC；`deployments/bsc.ts` 从已核验清单生成地址、八个普通协议来源映射、曲线适配器和 Reader。授权检测名称沿用 `MuskSwap交易路由合约 V4`；FourMeme 官方扣款的授权例外见上文。
 - 已部署合约通过 12 类协议/内盘适配器的实时 EI/EO 只读模拟；前端模式联调覆盖识别、详情、市价、固定路线重报、动态税/路径税、子母币及 ERC20 募集币桥接。模拟验证不代表任意代币或任意金额均可交易。
 - 部署后复测：`node ca/swap/bsc/scripts/validate-adapters.mjs --deployed`、`node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed`；使用真实合约代码与存储，仅在 `eth_call` 中给样本账户模拟资金。
-- 旧 Unified QuoteFacade 仅用于回归对照，产品快报由 FastPathQuoter 接替；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。
+- 旧 Unified QuoteFacade 仅提供快报路径及池身份；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。

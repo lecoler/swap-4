@@ -23,6 +23,7 @@ export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
   const edges: Edge[] = [];
   const seenEdges = new Set<string>();
   const add = (edge: Edge) => {
+    if (request.allowLeg && !request.allowLeg(edge.leg)) return;
     const identity = `${edge.id.toLowerCase()}:${key(edge.leg.tokenIn)}:${key(edge.leg.tokenOut)}`;
     if (!seenEdges.has(identity)) { seenEdges.add(identity); edges.push(edge); }
   };

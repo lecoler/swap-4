@@ -319,6 +319,18 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('keeps quote recovery loading so an exhausted replacement can invalidate the old preview', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const input = buildInput({ quoteResult: routeFiQuote(executableQuoteKey, preview), preview });
+    buildFinalQuoteForSourceMock.mockRejectedValueOnce(Error('AGGREGATOR_QUOTE_EXPIRED'));
+
+    await runSwapSubmit(input);
+
+    expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(input.setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
   it('still blocks a RouteFi swap while its account-aware output protection is stale', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);

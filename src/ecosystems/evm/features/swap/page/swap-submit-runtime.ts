@@ -597,7 +597,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       }
     }
     const message = nativeAllowanceMismatch ? t('The final quote is invalid. Request a fresh quote.') : failure.message;
-    input.setStatus('error');
+    // Preserve the refresh state so a completed recovery can clear an unusable preview.
+    input.setStatus(owner && input.tokenIn && (nativeAllowanceMismatch || failure.recovery === 'quote') ? 'previewLoading' : 'error');
     input.setError(message);
     notifyTx({
       chainId: input.chainId,

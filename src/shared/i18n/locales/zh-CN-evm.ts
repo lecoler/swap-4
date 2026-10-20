@@ -1,6 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const zhCNEvm: LocaleMessages = {
+  "The {{path}} route cannot be traded and has been temporarily excluded. A new quote has been requested. Please wait for and review the new quote before submitting again.": "{{path}}交易路径无法交易，已临时排除并发起重新报价。请等待并确认新报价后再发起交易。",
+  "No available route remains after excluding the failed pool. Please try again later or change the amount.": "排除问题池后暂无可用交易路径，请稍后重试或调整兑换数量。",
   "K": "千",
   "M": "百万",
   "B": "十亿",

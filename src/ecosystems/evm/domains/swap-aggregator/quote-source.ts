@@ -9,6 +9,10 @@ import { matchesCommonRoutePlan, ROUTE_POLICY_REVISION } from './route-policy';
 import { getAggregatorDeployment, isAggregatorChain } from './config';
 import { getAggregatorProfile } from './config/profiles';
 import { applyTransferObservations } from './transfer-observations';
+import { excludeFailedLegs, FAILED_LEG_TTL_MS, FailedLegNoRouteError, failedLegContextScope, failedLegRevision, hasBlockedPlan, isBlockedLeg } from './failed-legs';
+import { uniqueCandidateGroups } from './candidate-group-identity';
+import type { LayeredCandidates } from './layered-types';
+import { poolIdentity } from './pool-address';
 import { beginPricePoolDiscovery, capturePricePoolHints, pricePoolScope, restorePricePoolHints } from './price-pools';
 import { getMarketConfig } from './market-config';
 import { waitForQuoteStage } from './quote-stage-wait';
@@ -63,6 +67,8 @@ export class AggregatorQuoteSource implements QuoteSource {
   // Only settled attempts throttle refreshes. Cancelled work must remain resumable.
   private readonly pathRefreshes = new Map<string, { amount: string; at: number }>();
   private lastAmountQuote?: { pricingKey: string; raw: RawAggregatorQuote };
+  /** One recent complete graph, reused only for user-triggered failed-leg recovery. No quote amounts are reused. */
+  private recoveryCandidates?: { key: string; at: number; stage: LayeredCandidates };
   readonly id = AGGREGATOR_SOURCE_ID;
   readonly name = 'Swap Aggregator';
   readonly priority = 300;
@@ -89,7 +95,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     try {
       const revision = this.dependencies.discoveryRevision;
       checkAborted(options.signal);
-      const prepare = await this.dependencies.prepare?.(context, options) ?? {
+      const prepare: QuotePreparation = await this.dependencies.prepare?.(context, options) ?? {
         account: context.account,
         context: { recipient: context.recipient ?? context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
       };
@@ -97,18 +103,25 @@ export class AggregatorQuoteSource implements QuoteSource {
       checkAborted(options.signal);
       options.onPrepared?.();
       const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision(context.chainId) : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
+      const failureScope = { ...failedLegContextScope(context, deployment), recipient: prepare.context.recipient };
+      const exclusions = failedLegRevision(failureScope);
       const generation = beginAggregatorRouteRequest(identity);
-      const current = () => generation.current() && !options.signal?.aborted;
+      const current = () => generation.current() && !options.signal?.aborted && failedLegRevision(failureScope) === exclusions;
       const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
       const client = this.dependencies.client?.(deployment) ?? new AggregatorClient(deployment);
       const eo = context.quoteSide === 'exactOut';
       const amount = parseUnits(eo ? context.receiveAmount : context.payAmount, eo ? context.outputToken.decimals : context.inputToken.decimals);
       if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
+      prepare.allowLeg = exclusions ? (leg) => !isBlockedLeg(leg, failureScope) : undefined;
+      prepare.excludedLegRevision = exclusions;
+      const planAllowed = (plan: RouteQuote['plan']) => !hasBlockedPlan(plan, failureScope);
       active();
-      const pricingKey = stableHash([identity, amount, eo, prepare.context, prepare.account, prepare.boundaries,
+      const pricingKey = stableHash([identity, amount, eo, exclusions, prepare.context, prepare.account, prepare.boundaries,
         context.feeMode, context.feeConfigVersion]);
+      const recoveryKey = stableHash([identity, amount, eo, prepare.context, prepare.account, prepare.boundaries, context.feeMode, context.feeConfigVersion]);
       const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], createdAt: number) => {
         active();
+        if (!planAllowed(quote.plan)) throw new DOMException('Execution leg excluded', 'AbortError');
         if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
         const routeHash = stableHash(planStructure(quote.plan));
         const request = aggregatorSwapRequest(context, quote, prepare.context.recipient);
@@ -142,7 +155,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       const profile = getAggregatorProfile(deployment.chainId);
       const boundaries = { ...profile.boundaries(context.inputToken.address, context.outputToken.address), ...prepare.boundaries };
       const saved = await getAggregatorRoute(identity, current, amount);
-      const cached = saved && matchesCommonRoutePlan(saved.plan, {
+      const cached = saved && planAllowed(saved.plan) && matchesCommonRoutePlan(saved.plan, {
         tokenIn: context.inputToken.address, tokenOut: context.outputToken.address,
         wrappedNative: profile.wrappedNative, commonTokens: profile.intermediates,
         first: boundaries.first ?? EMPTY_BOUNDARY, last: boundaries.last ?? EMPTY_BOUNDARY,
@@ -224,13 +237,17 @@ export class AggregatorQuoteSource implements QuoteSource {
           if ('kind' in selected && selected.kind === 'fast-quote' && publishedFast.has(selected)) return false;
           options.beforeSearch?.();active();
           if (!('kind' in selected && selected.kind === 'fast-quote')) selected = prepare.filterCandidates?.(selected) ?? selected;
+          if ('kind' in selected && selected.kind === 'layered') {
+            selected = { ...selected, groups: excludeFailedLegs(selected.groups, failureScope) };
+            if (!selected.groups.length) return true;
+          }
           // A disconnected local/light graph cannot produce a quote. Wait for
           // the next source stage instead of sending an empty route RPC.
           if (!('kind' in selected) && selected.hasRoute === false) return selected.discoveryComplete;
           let processed: { quote: RouteQuote; quotedAt?: number; prepared: RouteQuote['plan']; priced: RouteQuote; pricedAt: number } | undefined;
           const publish = async (found: TimedSearchResult) => {
             active();
-            if (found.status !== 0) return;
+            if (found.status !== 0 || !planAllowed(found.quote.plan)) return;
             const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
             const reused = processed?.quote === found.quote && processed.quotedAt === found.quotedAt
               && stableHash(planStructure(processed.prepared)) === stableHash(planStructure(prepared)) ? processed : undefined;
@@ -272,7 +289,11 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
-          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, amount, exactOutput: eo, context: prepare.context, account: prepare.account,
+          let collected: LayeredCandidates | undefined;
+          const graph = this.recoveryCandidates;
+          const replay = exclusions && graph?.key === recoveryKey && Date.now() >= graph.at && Date.now() - graph.at < FAILED_LEG_TTL_MS ? graph.stage : undefined;
+          if (replay) sourceCoverage = true;
+          const stages = replay ? (async function* () { yield replay; })() : this.dependencies.candidateStages(request, client, { ...discoveryOptions, amount, exactOutput: eo, context: prepare.context, account: prepare.account,
             tokens: [context.inputToken, context.outputToken],
             fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
             sourceLease: options.sourceLease, prepareFull: !options.firstOnly, beforeSearch: options.beforeSearch,
@@ -293,6 +314,11 @@ export class AggregatorQuoteSource implements QuoteSource {
               });
               if (next.done) break;
               const candidates = next.value;active();finishDiscovery();
+              if (!replay && 'kind' in candidates && candidates.kind === 'layered') {
+                const pools = new Map([...collected?.pools ?? [], ...candidates.pools].map((pool) => [`${pool.source.toLowerCase()}:${poolIdentity(pool)}`, pool]));
+                collected = { ...candidates, pools: [...pools.values()],
+                  groups: uniqueCandidateGroups([...collected?.groups ?? [], ...candidates.groups], new Set()) };
+              }
               const fingerprint = stableHash([candidates.pools, 'currencyPaths' in candidates ? candidates.currencyPaths : undefined, candidates.first, candidates.last,
                 'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map((g) => [g.id, g.revision]) : undefined,
                 'kind' in candidates && candidates.kind === 'fast-quote' ? candidates.result.quote.plan : undefined,
@@ -307,6 +333,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               }
             }
           } finally { await iterator.return?.(); }
+          if (collected && sourceCoverage === true) this.recoveryCandidates = { key: recoveryKey, at: Date.now(), stage: collected };
           if (sourceCoverage !== undefined && best && diagnostics) {
             diagnostics = { ...diagnostics, evaluationComplete: sourceCoverage && layeredComplete && !stageFailure };
             refreshed = makeResult(best, diagnostics, bestQuotedAt);
@@ -326,10 +353,13 @@ export class AggregatorQuoteSource implements QuoteSource {
           const completed = await settle();active();
           persist(Date.now(), amount.toString());return completed;
         }
-        throw new Error('AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
+        if (exclusions && sourceCoverage === true && layeredComplete) throw new FailedLegNoRouteError();
+        throw new Error(exclusions ? 'AGGREGATOR_FAILED_LEG_QUOTE_INCOMPLETE' : 'AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
       } catch (error) {
         active();
         if (refreshed) return await settle();
+        // Recovery must distinguish exhausted alternatives from an interrupted search.
+        if (exclusions) throw error;
         throw Object.assign(new Error('NO_ROUTE'), { cause: error });
       } finally {
         // A completed failure still observes the normal retry interval, while an

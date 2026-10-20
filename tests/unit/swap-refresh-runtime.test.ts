@@ -9,6 +9,7 @@ import {
   shouldShowSwapQuoteRefreshLoading,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
+import { FailedLegNoRouteError } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -47,6 +48,30 @@ function buildInput(overrides: Partial<QuoteRefreshInput> = {}): QuoteRefreshInp
 }
 
 describe('RouteFi swap quote refresh gate', () => {
+  it('clears the old executable preview when failed-pool recovery finishes without a usable alternative', async () => {
+    const tokenIn = { chainId: 56, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'BNB' };
+    const tokenOut = { ...tokenIn, address: '0x55d398326f99059ff775485246999027b3197955' as const, symbol: 'USDT' };
+    const requestKey = 'failed-leg-recovery';
+    requestQuoteFromRegistryMock.mockRejectedValueOnce(new FailedLegNoRouteError());
+    const input = {
+      activeSwapMode: standardSwapModeForChain(56), chainId: 56, tokenIn, tokenOut, currentQuoteKey: requestKey,
+      previewKey: requestKey, isPreviewFresh: false, hasActiveAmount: true, estimatedQuoteActive: false, quotePollingSubmitting: false,
+      status: 'previewLoading', pollingQuoteContext: { chainId: 56, inputToken: tokenIn, outputToken: tokenOut, quoteSide: 'exactIn' },
+      quoteActions: mockQuoteActions(), submitAttemptRef: { current: { phase: 'idle' } },
+      latestSwapStatusRef: { current: 'previewLoading' }, latestSwapAsyncContextRef: { current: {
+        quoteKey: requestKey, tokenInAddress: tokenIn.address, tokenOutAddress: tokenOut.address, account: '',
+      } },
+      setQuoteBlockingMessage: vi.fn(), clearTransientQuoteError: vi.fn(), setStatus: vi.fn(),
+      setReceiveAmount: vi.fn(), setPayAmount: vi.fn(),
+    } as unknown as SwapRefreshEffectInput;
+    await runSwapRefreshRuntime(input, { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true });
+    expect(input.quoteActions.clear).toHaveBeenCalledWith('unavailable');
+    expect(input.quoteActions.confirm).not.toHaveBeenCalled();
+    expect(input.setStatus).toHaveBeenCalledWith('quoteUnavailable');
+    expect(input.setQuoteBlockingMessage).toHaveBeenCalledWith(
+      '排除问题池后暂无可用交易路径，请稍后重试或调整兑换数量。');
+    expect(input.setReceiveAmount).toHaveBeenCalledWith('');
+  });
   it('sends Robinhood page refresh through the registered aggregator instead of the direct RouteFi shortcut', async () => {
     const tokenIn = { chainId: 4663, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'ETH' };
     const tokenOut = { ...tokenIn, address: '0x1111111111111111111111111111111111111111' as const, symbol: 'TEST' };

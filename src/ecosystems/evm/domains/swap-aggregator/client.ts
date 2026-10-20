@@ -37,6 +37,9 @@ export interface InfinityIdentityQuery { protocol: 4 | 5; manager: Address; id: 
 export interface PoolIdentityQuery { protocol: 0 | 1 | 2; source: Address; reader: Address; id: Hex }
 export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['key']; snapshot: PoolSnapshot; readAt: number }
 export interface QuotePreparation {
+  allowLeg?: (leg: QuoteLeg) => boolean;
+  /** Binds route cursors to the current temporary execution exclusions. */
+  excludedLegRevision?: string;
   filterCandidates?: (stage: import('./types').CandidateStage) => import('./types').CandidateStage;
   account?: Address;
   context: QuoteContext;
@@ -119,7 +122,7 @@ export class AggregatorClient {
     getAggregatorProfile(deployment.chainId);
   }
   async call<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[], account?: Address, value = 0n, gas = 50_000_000n, blockNumber?: bigint): Promise<T> {
-    const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), ...(blockNumber===undefined?{blockTag:'latest' as const}:{blockNumber}), account, value, gas, batch: false });
+    const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), ...(blockNumber === undefined ? { blockTag: 'latest' as const } : { blockNumber }), account, value, gas, batch: false });
     if (!result.data || result.data === '0x') throw new Error('AGGREGATOR_EMPTY_RESULT');
     return decodeFunctionResult({ abi, functionName, data: result.data }) as T;
   }
@@ -256,18 +259,19 @@ export class AggregatorClient {
   private searchRequest(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, prepare: QuotePreparation): RouteSearchRequest {
     const commonTokens = getAggregatorProfile(this.deployment.chainId).intermediates;
     if ('kind' in selection) return { candidates: { ...selection, commonTokens }, bindings: bindCandidatePools(selection.pools, this.deployment, prepare),
-      amount, largestPoolIds: [], depthFiltered: false, context: prepare.context };
+      amount, largestPoolIds: [], depthFiltered: false, context: prepare.context, allowLeg: prepare.allowLeg };
     const { candidates, largestPoolIds, depthFiltered } = selection;
     return {
       candidates: { ...candidates, commonTokens }, bindings: bindCandidatePools(candidates.pools, this.deployment, prepare), amount,
       largestPoolIds, depthFiltered,
       context: prepare.context,
+      allowLeg: prepare.allowLeg,
     };
   }
   async search(selection: CandidateSelection | KnownPoolRoutes | import('./layered-types').LayeredCandidates, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     current: () => boolean = () => true, onProgress?: (result: TimedSearchResult) => void | Promise<void>): Promise<TimedSearchResult> {
     if (!current()) throw new DOMException('Quote superseded', 'AbortError');
-    if ('kind' in selection && selection.kind === 'layered') return (await import('./layered-client')).searchLayered(this,selection,amount,exactOutput,prepare,current,onProgress);
+    if ('kind' in selection && selection.kind === 'layered') return (await import('./layered-client')).searchLayered(this, selection, amount, exactOutput, prepare, current, onProgress);
     const selected = this.routesFor(selection, amount, exactOutput, prepare);
     const identity = stableHash([selected.request.candidates.tokenIn, selected.request.candidates.tokenOut, selected.request.candidates.maxHops,
       selected.routes.map(stableHash).sort(), amount, exactOutput, prepare.context, prepare.account]);
@@ -321,7 +325,7 @@ export class AggregatorClient {
   }
   private routesFor(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation) {
     const request = this.searchRequest(selection, amount, prepare);
-    const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account]);
+    const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account, prepare.excludedLegRevision]);
     const known = 'kind' in selection;
     if (this.enumerated?.identity !== identity) {
       if (known) {
@@ -331,7 +335,8 @@ export class AggregatorClient {
         ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
           : { routes: enumerateCompleteRoutes(request), pruned: selection.candidates.sourcePruned }) };
     }
-    const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
+    const allowed = prepare.allowLeg ? this.enumerated.routes.filter((route) => route.every(prepare.allowLeg!)) : this.enumerated.routes;
+    const routes = prepare.legContext ? allowed.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : allowed;
     return { request, identity, routes };
   }
   async searchBatch(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,

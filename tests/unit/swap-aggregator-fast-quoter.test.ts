@@ -97,7 +97,7 @@ describe('deployed fast quote integration', () => {
 
 describe('selection prequote and actual amount backend requests', () => {
   beforeEach(() => { clearAggregatorRouteMemoryForTests();clearTransferObservationsForTests(); });
-  function flowFixture(chainId = 56, exactOutput = false) {
+  function flowFixture(chainId = 1, exactOutput = false) {
     const deployment = getAggregatorDeployment(chainId)!;
     const context: QuoteRequestContext = { chainId, account: a,
       inputToken: { chainId, address: a, symbol: 'USDT', decimals: 18 },
@@ -123,7 +123,7 @@ describe('selection prequote and actual amount backend requests', () => {
     vi.stubGlobal('fetch', fetcher);
     return { source: createAggregatorModeQuoteSource(), context, call, requote, child, fetcher, result };
   }
-  const directions = [1, 56, 8453, 42161, 4663, 196].flatMap((chainId) =>
+  const directions = [1, 8453, 42161, 4663, 196].flatMap((chainId) =>
     [false, true].map((exactOutput) => ({ chainId, exactOutput })));
 
   it.each(directions)('uses no v2 or child identity request for a successful prequote, then one v2 for the actual amount: $chainId/$exactOutput', async ({ chainId, exactOutput }) => {

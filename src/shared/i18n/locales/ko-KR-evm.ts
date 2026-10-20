@@ -1,6 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const koKREvm: LocaleMessages = {
+  "The {{path}} route cannot be traded and has been temporarily excluded. A new quote has been requested. Please wait for and review the new quote before submitting again.": "{{path}} 거래 경로를 실행할 수 없어 일시적으로 제외하고 새 견적을 요청했습니다. 새 견적이 나올 때까지 기다린 후 내용을 확인하고 다시 거래해 주세요.",
+  "No available route remains after excluding the failed pool. Please try again later or change the amount.": "문제가 있는 풀을 제외한 후 이용 가능한 거래 경로가 없습니다. 잠시 후 다시 시도하거나 교환 수량을 변경해 주세요.",
   "K": "천",
   "M": "백만",
   "B": "십억",

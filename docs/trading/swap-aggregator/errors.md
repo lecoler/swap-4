@@ -5,7 +5,7 @@
 ## 公共规则
 
 - 交易与固定路线预估失败 `revert`；交易整笔资金/费用回滚，不正常返回错误码或依赖失败事件。候选发现/路径搜索允许返回查询状态及分支诊断，不能将其当作成功交易。自有错误集中生成 ABI，前端负责提示文案。
-- 交易/报价对外抛出的底层回退 bytes 原样透传；捕获报价分支失败时保留原始 bytes。候选 `readV2Depths/readV3Depths/readV4Depths` 为有界读取接口，仅返回状态 3 表示不可读，不复制任意长度的外部回退，前端保留池身份及读取失败诊断。不为分类重复探测池或注册；空回退和 RPC 故障单独处理。
+- 交易/报价对外抛出的底层回退 bytes 原样透传；V2 `Pair.swap` 执行失败新增 `LegExecutionFailed` 外层身份，原始 bytes 完整保存在 `reason` 中，前端解码该字段。捕获报价分支失败时仍保留原始 bytes。候选 `readV2Depths/readV3Depths/readV4Depths` 为有界读取接口，仅返回状态 3 表示不可读，不复制任意长度的外部回退，前端保留池身份及读取失败诊断。不为分类重复探测池或注册；空回退和 RPC 故障单独处理。
 - 外部合约可伪造同名错误，解码不能作为来源认证、结算或放宽限额的依据。[Solidity ABI 错误规范](https://docs.soliditylang.org/en/latest/abi-spec.html#errors)
 
 参数约定：金额均为对应代币最小单位的 `uint256`；`routeKind` 为 `0=主路线`；`segmentIndex` 为路线内段序号，`legIndex` 为将各段展开后的路线内跳序号，均从零开始，不把段号当跳号；`mode` 为 `0=EI、1=EO`，不新增统一交易模式入参。`selector`/`operation` 为实际被调用方法的 `bytes4`。
@@ -73,6 +73,18 @@
 三辅助入口返回逐项状态，不把部分读取失败当作整批交易失败。`ReadStatus` 为 NotMatched/Matched/ReadFailed/Conflict/Unsupported；validFields 指定哪些数据有效，未知不补零。Reader 的 `ReadFailed(address,bytes4)`、`InvalidMarket()` 和异常 ABI 由 MarketLens 隔离为状态，保留 diagnostics。PriceStatus 与价格有效位见 [辅助契约](market-lens.md#价格与独立失败)。
 
 前端的 MARKET_SELECTION_REQUIRED/市场来源缺失阻止报价准备；MARKET_V3_FEE_UNCONFIGURED 表示配置中没有能计算得到已识别池地址的 fee，不能退回默认费率。Flap payer 接收能力由模式和最终载荷处理，不改变主入口开放 recipient 的接口。平台迁移或报价失败保留官方回退，不能通过反复重探身份掩盖错误。
+
+## V2 失败腿恢复
+
+`LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)` 仅包装 V2 适配器实际 `Pair.swap` 的回滚，不把段号当作单腿身份，不改变交易结算、预算及原子回滚。主入口继续透传；V3/V4/Infinity 未增加这一定位能力，不能仅凭通用错误推断具体失败腿。
+
+前端仅在用户点击交易后、对交易主入口的 Gas 预检捕获该错误，且 adapter、池、方向均匹配提交计划时，临时排除该腿 60 秒。范围包含链、部署版本、账户、收款人、交易币对、EI/EO 和本次数量；不持久化为全局黑名单。不接受空回退，也不因授权、余额、限流、拒签或后台测税失败触发排除。
+
+提示展示本次提交的真实币序，例如 `USDT→WBNB→代币交易路径无法交易，已临时排除并发起重新报价。请等待并确认新报价后再发起交易。` 只说明请求已发起，不表示报价已完成。币符使用已加载元数据，未知币显示缩略地址，不额外请求 RPC。实际排除仍以定位到的有向失败腿为单位，防止新路径再次包含该腿。
+
+快报、缓存路线、普通路线和 Layered DAG 均服从排除；同一池反向交易及其他池保留。已收齐且仍在 60 秒内的同上下文候选图可直接复用，仅重新报价；否则沿原候选流程获取。迟到结果不能恢复失败腿。候选完整比较后无替代路线时提示“排除问题池后暂无可用交易路径，请稍后重试或调整兑换数量”，清除可执行报价；来源未完成或 RPC 失败仍按报价未完成/网络错误处理，不当作确定无路，也不触发立即循环重查。换路只触发报价刷新，用户须确认新报价并再次点击，不自动重发交易。
+
+代码入口：`failed-legs.ts`、模式 `index.tsx`、`quote-source.ts`。BSC Pancake V2 已部署并回读核验，地址见[链级说明](bsc.md#v2-有效入金)；当前分支前端已接入，静态站点尚未发布。其他未替换的 V2 适配器仍返回原错误；旧地址的通用回滚不会被猜测成具体腿。
 
 ## 外部错误与非合约失败
 
