@@ -14,6 +14,7 @@ import { computeV2PoolAddress,computeV3PoolAddress,orderedTokens } from '../../.
 import { candidateSources,orderedTransitRoutes,type SourceRoute } from '../sources';
 import { upstreamGroups } from '../upstream-routes';
 import { candidateApp } from '../app';
+import { CANDIDATE_COMPACT_MEDIA,candidateWireDecoder } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
 import {computeGroups,type CandidateComputer} from '../compute';
 import { packCandidateGroups,parseCandidates,stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { decodeFunctionData,encodeFunctionResult } from 'viem';
@@ -367,7 +368,7 @@ test('warm memory candidates arrive before a blocked database read and do not re
   await first;assert.ok(!events.some(e=>e.type==='end'));release();await running;assert.equal(writes,before);
 });
 
-test('HTTP stream only exposes quote inputs and completion; source failures stay on the backend',async()=>{
+for(const compact of [false,true])test(`HTTP stream exposes equivalent quote inputs and keeps source failures private (compact=${compact})`,async()=>{
   const reports:string[]=[],cached:CandidateGroup[]=[];
   class Store extends MemoryPoolStore{
     async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){cached.push(...groups);await super.saveCandidates(key,groups,ttlMs);}
@@ -377,9 +378,11 @@ test('HTTP stream only exposes quote inputs and completion; source failures stay
     {id:'unavailable',quota:'unavailable',key:'pair',timeoutMs:1000,run:async()=>{throw Error('private upstream failure details');}}
   ],code=>reports.push(code)),app=candidateApp(()=>service);
   try{
-    const response=await app.inject({method:'POST',url:'/v2/candidates',headers:{'content-type':'application/json'},payload:stringifyCandidates(request)});
+    const response=await app.inject({method:'POST',url:'/v2/candidates',headers:{'content-type':'application/json',...(compact?{accept:CANDIDATE_COMPACT_MEDIA}:{})},payload:stringifyCandidates(request)});
     assert.equal(response.statusCode,200);assert.match(response.headers['content-type'] as string,/application\/x-ndjson/);
-    const events=response.body.trim().split('\n').map(parseCandidates) as CandidateStreamEvent[];
+    const wire=response.body.trim().split('\n').map(parseCandidates);
+    assert.ok(wire.every((e:any)=>e.version===(compact?2:1)));
+    const events=(compact?wire.map(candidateWireDecoder() as any):wire) as CandidateStreamEvent[];
     assert.deepEqual(events.map(e=>e.sequence),events.map((_,i)=>i+1));assert.equal(events.at(-1)?.type,'end');
     const groups=events.flatMap(e=>e.type==='candidates'?e.groups:[]);assert.ok(groups.length>0);assert.equal(typeof groups[0].group.roots[0],'bigint');
     assert.deepEqual(packCandidateGroups(groups),packCandidateGroups(cached)); // Wire trimming must preserve the exact contract input.

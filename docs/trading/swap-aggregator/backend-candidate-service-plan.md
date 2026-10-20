@@ -35,7 +35,7 @@ flowchart TD
 
 ## 请求与增量契约
 
-`POST /v2/candidates`，响应 `application/x-ndjson`。统一类型及整数编解码：[layered-types.ts](../../../src/ecosystems/evm/domains/swap-aggregator/layered-types.ts)。
+`POST /v2/candidates`，响应 `application/x-ndjson`。业务类型见 [layered-types.ts](../../../src/ecosystems/evm/domains/swap-aggregator/layered-types.ts)，传输编解码见 [candidate-wire.ts](../../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire.ts)。
 
 请求包含 `version/requestId/chainId/tokenIn/tokenOut/amount/exactOutput/maxHops/context`，以及账户、固定首末腿、已知池、代币精度和子母币约束。amount 为最小单位整数字符串，EI 输入额、EO 目标输出；原生币为零地址。内部 bigint 用 `{"$uint":"整数"}` 编码。不接受请求指定 RPC、上游 URL 或 TTL。
 
@@ -47,6 +47,14 @@ flowchart TD
 | end | 本轮来源及准备是否完整，不代表前端已完成报价 |
 
 事件带版本、请求 ID 和递增序号；旧流不得覆盖新链、币对或金额。一条请求维持一条流，读流与链上报价并行；报价串行，期间按路线内容去重并保留尚未报价的独有候选，不只保留同组最后一个版本。结束后排空尾批，不等待最慢来源才开始报价。来源名称、逐源状态和错误不返回前端，仅在后端记录分类诊断；单源失败保留其他候选，以 `end.complete` 表示整体是否完整。候选组缓存时间留在后端，不进入响应。池身份里的 `source` 是协议工厂/管理器地址，用于报价校验，不是第三方来源名称。
+
+前端通过 `Accept: application/vnd.muskswap.candidates.v2+ndjson` 选择精简传输，业务请求仍为 version 1。每条流维护交易腿、池身份两个共享表：`legs`、`pools` 仅追加新项，`groups` 展平并引用腿索引，`states` 引用池索引且只发送变化的状态与原观测时间。大整数用十进制字符串，零值占位字段省略，由客户端按契约恢复；Infinity CL/Bin 的完整身份和状态保留。`groups` 是供 LayeredPathQuoter 执行的路径方向图，不能作为冗余来源字段删除。恢复后的腿序、连接关系及合约入参保持一致。
+
+索引仅在单条流中有效，不跨请求共享；客户端校验版本、请求 ID、序号、引用和结束事件，不能把截断流视作完整。未声明精简格式的已发布前端继续接收原格式，便于前后端分别发布；不要在候选缓存或公共 UI 中保存传输层索引。
+
+前端同时按实际 POST 参数共享在途候选流：链、金额、EI/EO、账户、接收人、固定腿、已知池等均参与身份，仅排除随机请求 ID。选币/金额控制器取消后，沿用输入交接窗口等待相同请求接手，并重放已到达批次；取消的消费者不能发布结果，不同参数不混用。正常完成不缓存整条响应，最后一个消费者离开且交接窗口到期即取消。报价层金额身份按最小单位归一，`1` 与 `1.0` 不重新寻路。
+
+分类缓存过期只触发后续读取刷新，不将正在执行的报价身份重置为空；复用标识使用最后一次分类的路由修订，实际分类、毕业池、交易能力变化或主动失效仍改变标识。新报价的准备和分类读取继续执行原有有效期校验。
 
 前端链级 `candidateService: { endpoint, quoter, revision }` 配置存在时才启用；quoter 必须是该链实际部署并核验的新 LayeredPathQuoter。配置参与路线缓存身份。六链配置已由部署核验生成，不用旧 PathQuoter 地址冒充。
 

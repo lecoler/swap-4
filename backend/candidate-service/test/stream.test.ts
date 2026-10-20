@@ -26,6 +26,31 @@ test('stream chunks, sequence and truncated final messages are checked',async()=
   await assert.rejects(async()=>{for await(const _ of readCandidateStream(new Response(text),'other',new AbortController().signal)){}},/SEQUENCE/);
 });
 
+test('a buffering proxy delivers a full candidate line before another update or end',async()=>{
+  const abort=new AbortController(),origin=new CandidateStream(abort.signal);
+  let tail=Buffer.alloc(0);
+  const response=new Response(new ReadableStream<Uint8Array>({
+    start(controller){
+      origin.on('data',chunk=>{
+        tail=Buffer.concat([tail,Buffer.from(chunk)]);
+        while(tail.length>=4096){controller.enqueue(tail.subarray(0,4096));tail=tail.subarray(4096);}
+      });
+      origin.on('end',()=>{if(tail.length)controller.enqueue(tail);controller.close();});
+      origin.on('error',e=>controller.error(e));
+    },
+  }));
+  const candidate={version:1 as const,requestId:'proxy',sequence:1,type:'candidates' as const,groups:[group('首批','1')],pools:[]};
+  const iterator=readCandidateStream(response,'proxy',abort.signal);
+  try{
+    await origin.send(candidate);
+    const first=await Promise.race([iterator.next(),new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('PROXY_RETAINED_LINE_END')),1000).unref())]);
+    assert.deepEqual(first.value,candidate);
+    const end={version:1 as const,requestId:'proxy',sequence:2,type:'end' as const,complete:true};
+    await origin.send(end);origin.push(null);
+    assert.deepEqual((await iterator.next()).value,end);assert.equal((await iterator.next()).done,true);
+  }finally{origin.destroy();}
+});
+
 test('one source stream keeps reading during quotes, coalesces updates and drains the final batch',async()=>{
   const wire=channel(),abort=new AbortController();let input!:CandidateStreamRequest,calls=0;const coverage:boolean[]=[];
   const iterator=backendCandidates({ ...chain.profile.sources,tokenIn:a,tokenOut:b,wrappedNative:chain.profile.wrappedNative,maxHops:4n,intermediates:[] },
@@ -53,6 +78,42 @@ test('switching tokens cancels only this stream and cannot publish a late update
     new AggregatorClient(chain.deployment),{current:()=>true,signal:abort.signal,amount:1000n,exactOutput:false,tokens:[],context:{recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}},
     {endpoint:'http://local/v2/candidates',quoter:a,revision:'test'},undefined,(async()=>wire.response) as typeof fetch);
   const result=iterator.next();await tick();abort.abort();await assert.rejects(result,/superseded/);wire.close();
+});
+
+test('selection handoff reuses an identical POST and replays earlier candidate batches',async()=>{
+  const wire=channel();let calls=0,input!:CandidateStreamRequest;
+  const fetcher=(async(_url,init)=>{calls++;input=parseCandidates(String(init?.body)) as CandidateStreamRequest;
+    return calls===1?wire.response:new Response(stringifyCandidates({version:1,requestId:input.requestId,sequence:1,type:'end',complete:true})+'\n');}) as typeof fetch;
+  const open=(signal:AbortSignal)=>backendCandidates({...chain.profile.sources,tokenIn:a,tokenOut:b,wrappedNative:chain.profile.wrappedNative,maxHops:4n,intermediates:[]},
+    new AggregatorClient(chain.deployment),{current:()=>!signal.aborted,signal,amount:1000n,exactOutput:false,tokens:[],context:{recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}},
+    {endpoint:'http://local/v2/candidates',quoter:a,revision:'test'},undefined,fetcher);
+  const oldController=new AbortController(),first=open(oldController.signal),pending=first.next();await tick();
+  wire.send({version:1,requestId:input.requestId,sequence:1,type:'candidates',groups:[group('earlier','1')],pools:[]});
+  await pending;oldController.abort();await first.return(undefined);
+  const next=open(new AbortController().signal),ready=next.next();await tick();
+  assert.equal(calls,1,'same POST body must survive selection/amount controller handoff');
+  assert.equal((await ready).value?.kind,'layered');
+  wire.send({version:1,requestId:input.requestId,sequence:2,type:'candidates',groups:[group('later','1')],pools:[]});
+  wire.send({version:1,requestId:input.requestId,sequence:3,type:'end',complete:true});wire.close();
+  assert.deepEqual(((await next.next()).value as any).groups.map((g:CandidateQuoteGroup)=>g.id),['later']);
+  assert.equal((await next.next()).done,true);assert.equal(calls,1);
+});
+
+test('shared streams isolate changed amount, direction, recipient and fixed boundaries',async()=>{
+  const cases=[{amount:1001n},{exactOutput:true},{context:{recipient:b,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}},
+    {boundaries:{first:{...EMPTY_BOUNDARY,enabled:true,tokenIn:a,tokenOut:b,adapter:a}}}];
+  for(const change of cases){
+    let calls=0;const responses:ReturnType<typeof channel>[]=[];
+    const fetcher=(async(_url,init)=>{
+      calls++;const input=parseCandidates(String(init?.body)) as CandidateStreamRequest,wire=channel();responses.push(wire);
+      wire.send({version:1,requestId:input.requestId,sequence:1,type:'candidates',groups:[group('A','1')],pools:[]});return wire.response;
+    }) as typeof fetch;
+    const open=(patch:object)=>backendCandidates({...chain.profile.sources,tokenIn:a,tokenOut:b,wrappedNative:chain.profile.wrappedNative,maxHops:4n,intermediates:[]},
+      new AggregatorClient(chain.deployment),{current:()=>true,amount:1000n,exactOutput:false,tokens:[],context:{recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0},...patch},
+      {endpoint:'http://local/v2/candidates',quoter:a,revision:'test'},undefined,fetcher);
+    const first=open({}),second=open(change);await first.next();await second.next();assert.equal(calls,2);
+    await first.return(undefined);await second.return(undefined);for(const wire of responses)wire.close();
+  }
 });
 
 test('cross-source duplicates arriving during a quote do not repeat it or lose an unquoted revision',async()=>{

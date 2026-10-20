@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { parseCandidates,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateService } from './service';
 import { CandidateStream } from './candidate-stream';
+import { CANDIDATE_COMPACT_MEDIA } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
 const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
@@ -31,7 +32,8 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService){
   app.post('/v2/candidates',async(request,reply)=>{
     let input:CandidateStreamRequest,service:CandidateService;
     try{input=validateRequest(request.body);service=resolve(input.chainId);}catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
-    const controller=new AbortController(),stream=new CandidateStream(controller.signal);
+    const controller=new AbortController(),stream=new CandidateStream(controller.signal,5000,16*1024*1024,
+      request.headers.accept===CANDIDATE_COMPACT_MEDIA);
     stream.once('error',()=>controller.abort());
     const cancel=()=>{if(!reply.raw.writableEnded)controller.abort();};reply.raw.on('close',cancel);
     reply.header('content-type','application/x-ndjson; charset=utf-8').header('cache-control','no-store').header('x-accel-buffering','no');
