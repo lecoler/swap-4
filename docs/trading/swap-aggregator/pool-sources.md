@@ -1,12 +1,12 @@
 # 本地候选与池来源复用模块
 
-后端 v2 的[实现与边界](backend-candidate-service-plan.md)是六链当前生产流程的事实源：后端提供候选流，前端调用逐腿报价合约；子图只在后端补池。PGP 保持本地 V2 查询。浏览器产品入口不再创建来源 Worker。
+后端 v3 的[实现与边界](backend-candidate-service-plan.md)是六链当前产品流程的事实源：后端采集候选并完成逐腿寻优，流式返回胜出 plan 和数量；前端固定刷新及编码。子图只在后端补池，PGP 保持本地 V2 查询。浏览器产品入口不再创建来源 Worker。
 
 下面保留来源解析、静态池目录及显式 Worker 对照工具仍使用的契约，不表示生产报价会回退 Worker。对照入口为 `ca/swap/shared/worker-comparison-source.ts`；后端直接复用解析器与链配置。兼容基线仍见[旧设备兼容](../../development/compatibility.md)。
 
-PGP 本地候选与 BSC 快报继续由当前 PathQuoter 核算数量，交易使用新主入口；其余六链候选来源和流式时序以 v2 文档为准。
+PGP 本地候选继续由当前 PathQuoter 核算数量。六链的生产候选、缓存和流式报价时序以 v3 文档为准；本页下述 light/full、Worker 订阅和本地预筛描述用于仍在使用的共享模块及显式对照工具，不代表浏览器生产流程。
 
-六链产品快报已切到 [FastPathQuoter](fast-path-quoter.md)，直接返回数量和执行计划，并与后端候选流并行。BSC 的 `bsc-fast-routes/` 仅供已有对照工具使用：提取与当前配置匹配的旧 EI/EO 主路线池身份，V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、Key、PoolId、方向和 hookData；不参与当前产品交易或失败回退。
+[FastPathQuoter](fast-path-quoter.md) 和 BSC 的 bsc-fast-routes/ 仅供已有对照工具使用：提取与当前配置匹配的旧 EI/EO 主路线池身份，V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、Key、PoolId、方向和 hookData；不参与当前产品交易或失败回退。
 
 首报可将路线 API 已完整核验的池身份直接组成至多八条四跳路线，按交换跳数从短到长枚举，批量调用现有 PathQuoter，不先读深度或补探模板。有本地 V2/V3 通道时，普通池列表先经过快照与实际金额比较，避免先到的小池图抢占首报。V2/V3 按配置 Factory/CREATE2 核对，V4 核对 Manager/PoolId，Infinity 另核对协议、Manager、完整 Key 哈希与币对；实际金额、手续费、EI/EO 和固定内盘腿仍由本项目合约计算。已完成的本地候选继续按金额比较，在途读取供 full 复用。仅由模板发现的自定义 Hook 端点、没有其他端点池可比较时，先等待已配置路线来源的结果；来源失败或结束后仍用原候选回退，不过滤该池。其余本地通道不等待后端。快速池图不伪造深度或宣称全量最优。
 
@@ -100,7 +100,7 @@ poolSources.subscribe({
 | GoPlus | BSC、Robinhood | `token_security` 中 UniV2/UniV3 地址线索、费率与美元流动性；与风险检测共享原始响应 | 免费 API [30 次/分钟](https://docs.gopluslabs.io/reference/support)；更高额度需按服务方授权确认 |
 | Honeypot GetPairs | Ethereum、BSC、Base | V2/V3 地址、币对、协议提示及美元流动性，不补 V4 | 未确认统一公开速率；[每币最多返回 10 池](https://docs.honeypot.is/pairs)是结果数量限制，不是请求速率 |
 
-以上以当前分支 SourceProfile 和公开文档为准，不是线上限流压测，也不代表各接口覆盖全市场。未确认数值不表示无限制；迁至后端后需按来源及实际账号/出口统一管理额度。除 HTTP 来源外，本地静态池目录、身份缓存、受配置约束的链上探测，以及 BSC 旧 QuoteFacade 快速路线也在使用；这些受 RPC 节点额度约束，不占上述第三方 HTTP 配额。
+以上以当前分支 SourceProfile 和公开文档为准，不是线上限流压测，也不代表各接口覆盖全市场。未确认数值不表示无限制；迁至后端后需按来源及实际账号/出口统一管理额度。除 HTTP 来源外，本地静态池目录、身份缓存、受配置约束的链上探测，以及显式对照工具的 BSC 旧 QuoteFacade 快速路线仍有消费者；这些受 RPC 节点额度约束，不占上述第三方 HTTP 配额。
 
 当前仓库的 Nginx 配置对 Graph、三个 `/pools/quote*` 和 DEX/Gecko 反代共用 **32 个并发请求**的限制，已无每 IP 每分钟 60 次规则；并发数不是每秒或每分钟限额。三个池接口及 Graph 的短缓存当前为 5 秒，前端来源任务通常复用 30 秒，两者不等于上游允许速率。具体服务器与缓存契约见 [后端文档](../../../backend/README.md)，线上现值需单独核验。
 
@@ -130,7 +130,7 @@ poolSources.subscribe({
 
 - 仅 BSC Profile 启用 `pancake.endpoint`。请求 `GET /pools/quote2`，只传 `chainId/addressA/addressB`；内盘使用普通部分募集币端点，保留原生币零地址，不需要金额、精度或钱包。其他链没有此来源请求，后端契约见 [Pancake 接口](../../../backend/pancake.md)。
 - 每轮币对采集只请求一次，light/full 及缓存订阅共享结果；与现有来源并行，不阻塞已有 light。异常、取消和 429 沿公共 HTTP 机制处理，`pancake` 冷却独立于同域名的 Transit/Graph。
-- 映射 V2/V3/Infinity CL/Bin 为统一池提示，保留原始储备/L 整数字符串及上游更新时间，不当作美元深度或实时链上快照。V2/V3 沿原有 CREATE2 核验；Infinity 核对已配置 Manager，用 Hook、明确的动态标志或固定 fee、tickSpacing/binStep 与位图本地构造完整 PoolKey，仅重算 PoolId 一致才保留 `infinityKey`，不新增身份 RPC。仍无法匹配的提示沿当前启用流程处理；新后端 v2 按其不额外补查规则跳过。无需修改交易合约或公共 UI。
+- 映射 V2/V3/Infinity CL/Bin 为统一池提示，保留原始储备/L 整数字符串及上游更新时间，不当作美元深度或实时链上快照。V2/V3 沿原有 CREATE2 核验；Infinity 核对已配置 Manager，用 Hook、明确的动态标志或固定 fee、tickSpacing/binStep 与位图本地构造完整 PoolKey，仅重算 PoolId 一致才保留 `infinityKey`，不新增身份 RPC。仍无法匹配的提示沿当前启用流程处理；后端 v3 按其不额外补查规则跳过。无需修改交易合约或公共 UI。
 
 ## Quote3 币对线索
 

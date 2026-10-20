@@ -9,7 +9,7 @@
 | 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[发行平台](trading/swap-aggregator/launchpads.md)、[独立测税](trading/swap-aggregator/tax-simulator.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：Robinhood、[Ethereum](trading/swap-aggregator/ethereum.md)、[Base](trading/swap-aggregator/base.md)、[BSC](trading/swap-aggregator/bsc.md)、[Arbitrum](trading/swap-aggregator/arbitrum.md)、[X Layer](trading/swap-aggregator/xlayer.md) 及 [PGP](trading/swap-aggregator/pgp.md) 均已迁移；本轮旧模式清理尚未发布 |
 | Arbitrum 新模式 | [链级接入与部署](trading/swap-aggregator/arbitrum.md)：11 个合约已部署核验，已迁移新模式；V4 子图超时边界见链级文档 |
 | PGP 新模式 | [链级接入与部署](trading/swap-aggregator/pgp.md)：九个合约已部署核验、当前分支已启用；仅本链 V2、无 Worker 池来源 API |
-| Unified | [trading/unified](trading/unified/README.md)：BSC 旧 QuoteFacade 快速路径来源及历史回归工具，交易仍由新主入口执行 |
+| Unified | [trading/unified](trading/unified/README.md)：BSC 旧部署、显式 QuoteFacade 对照及历史回归工具，不参与当前产品报价 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：保留历史交易、价格锚与其他兼容消费者，新报价已迁移 |
 | Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
@@ -19,9 +19,9 @@
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
 | 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph/DEX/Gecko 反代、Transit 池信息、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket dexs 路线](../backend/quote3.md)；Graph 多 Key 维护与上传工具也在此说明，Worker/K 线公共请求接入见池来源文档 |
-| 后端 v2 | [候选服务与流式报价开发方案](trading/swap-aggregator/backend-candidate-service-plan.md)：当前候选后端及六链查询合约已部署核验，当前分支已启用除 PGP 外的六链，静态前端尚未发布；下一版后端批量单腿执行检测与流式寻优、前端固定刷新及旧失败恢复机制移除已确认设计，尚未实现 |
-| 独立快速报价 | [FastPathQuoter 部署与接入](trading/swap-aggregator/fast-path-quoter.md)：BSC 改用旧 QuoteFacade 提供路径并由新报价合约复核，其余五链继续 FastPathQuoter 一次调用；支持内盘固定腿及子母币，PGP 不变，静态前端尚未发布 |
-| 后端 v2 首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v2-ip-限流与请求来源限制)明确每 IP 10 次/秒、允许域名/本地开发及取消全局 32 并发；后端及 Nginx 已部署核验，前端客户端改动尚未发布 |
+| 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测及 RPC 均衡已部署；v2 与健康接口已移除，前端保留固定路线刷新和编码 |
+| 独立快速报价 | [FastPathQuoter 部署与对照工具](trading/swap-aggregator/fast-path-quoter.md)：保留已部署合约与对照入口；当前六链产品统一走 v3，不再调用旧快报 |
+| 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒、允许域名/本地开发及取消全局 32 并发；后端及 Nginx 已部署核验，前端客户端改动尚未发布 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则

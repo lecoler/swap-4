@@ -1,8 +1,8 @@
-# 候选服务
+# v3 流式报价服务
 
-独立后端 v2，已部署至 `api.muskswap.ai`，当前分支已启用 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 前端接入，静态站点尚未发布。PGP 保持本地 V2。职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。
+后端 v3 已部署至 `api.muskswap.ai`，支持 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood。PGP 保持本地 V2。唯一业务入口为 `POST /v3/quote`，v2 及健康检查接口已移除；职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。本次不发布静态前端。
 
-[首报与共享调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署并复验，包括已知池首报、共享发现、两个计算线程、流式背压、[每 IP 10 次/秒与来源限制](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v2-ip-限流与请求来源限制)，已取消 v2 全局 32 并发。CDN 真实 IP 的信任范围见[服务器说明](server.md#https-与续签)。本轮前端客户端改动仍需随静态站点单独发布。
+[首报与共享调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署并复验，包括已知池首报、共享发现、两个计算线程、流式背压、[每 IP 10 次/秒与来源限制](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，已取消 v2 全局 32 并发。CDN 真实 IP 的信任范围见[服务器说明](server.md#https-与续签)。本轮前端客户端改动仍需随静态站点单独发布。
 
 需要 Node.js ≥22、MySQL 8.0.37、Redis。先在专用数据库执行 schema.sql，再通过进程环境注入配置；不要打印配置或连接串。
 
@@ -22,11 +22,11 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 本目录运行 `npm ci`、`npm run check`、`npm test`；测试自动构建主程序、计算线程及只读报价运行时，单独构建使用 `npm run build`。启动用 `npm start`，由进程管理器注入环境。产物 `dist/server.mjs`、`dist/compute-worker.mjs` 与 `dist/quote-probe.json` 必须一同部署；不上传本机环境文件。数据库连接失败仅输出分类。
 
-接口为 POST /v2/candidates，只采集池和组装候选。前端启用需要同链已核验的新 LayeredPathQuoter 地址；上述六链均已部署核验并配置。
+接口为 `POST /v3/quote`，前端通过 `candidateService.quoteEndpoint` 接入。请求沿用候选请求结构；响应通过 `quote-wire.ts` 编解码，仅返回胜出 plan 和报价。
 
-当前开发分支新增 `POST /v2/quote`：后端按真实金额选路、执行本轮单腿探测，逐次返回胜出 plan；前端继续固定路线刷新及交易编码。新接口及 Nginx 路径尚未部署，生产配置未启用 `quoteEndpoint`，旧候选接口继续使用。只读探测通过 RPC `stateOverride` 运行，不广播合约部署；节点须支持此能力。字段、未知结果边界及切换方式统一见[流式报价设计](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#下一版后端流式寻优与前端固定路线刷新)。
+后端按真实金额选路、执行本轮单腿探测，逐次返回胜出 plan；前端继续固定路线刷新及交易编码。新接口与 Nginx 已部署，未保留公网候选兼容入口。只读探测通过 RPC `stateOverride` 运行，不广播合约部署；节点须支持此能力。字段、未知结果边界及接入方式统一见[流式报价设计](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)。
 
-Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
+Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
 ## 子图后台补池
 
@@ -51,19 +51,19 @@ Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains
 
 程序加载变量，`--check-config` 只报告是否通过；`--apply` 经 SSH 标准输入分别传给数据库/应用安装器，值不进入 argv、日志或部署包。业务账号允许应用内网地址及数据库本机访问，连接方式与权限见[服务器说明](server.md#主机与网络)；MySQL 管理员密码由数据库服务器生成并存于 root 私密配置。安装器不读取/上传本机 PEM，只供 SSH 使用。
 
-后续只更新应用用 `--apply-code`，完整保留服务器现有运行配置、数据库账户及 CA，不加载本机环境文件。确需由本机重新生成运行配置时才用 `--apply-app`。只新增 Uniswap 认证项时，在本机配置 `CANDIDATE_UNISWAP_API_KEY` 后运行 `--sync-uniswap-key`；程序只经 SSH 标准输入同步该项、保留其余配置，随后应用启动生效。各链共用 RPC 列表解析，去重后按配置顺序调用；正常只访问一个节点，不启动排名/测速。失败时顺序切换，429 冷却只作用于该节点，不重复整轮重试。
+后续只更新应用用 `--apply-code`，完整保留服务器现有运行配置、数据库账户及 CA，不加载本机环境文件。确需由本机重新生成运行配置时才用 `--apply-app`。只新增 Uniswap 认证项时，在本机配置 `CANDIDATE_UNISWAP_API_KEY` 后运行 `--sync-uniswap-key`；程序只经 SSH 标准输入同步该项、保留其余配置，随后应用启动生效。RPC 主动按最少在途任务均衡，同负载轮询；深度和报价共用节点状态，429 冷却并接续到其他节点。详细截止时间、错误分类与复用边界见开发文档的“RPC 均衡与故障接续”。
 
 数据库所有者的全权限管理账号与候选服务 `candidate` 分离；Navicat SSH 隧道、应用内网管理连接和凭据轮换入口见[服务器说明](server.md#数据库管理账号)。换密使用独立维护工具，无需重新构建或发布业务代码；管理账号凭据不写入候选服务运行配置。
 
 `--apply` 固定 MySQL 8.0.37（官方归档及签名核验），Redis 采用 Ubuntu 22.04 提供的维护包。MySQL 缓冲池 3GB、最多 64 连接；Redis 上限 1536MB，LRU 淘汰、不持久化，池目录由 MySQL 持久保存。专用防火墙规则只保护 3306/6379，仅允许本机及应用服务器，不更改 SSH。MySQL 连接强制 TLS，Redis 使用仅限 `candidate:*` 的 ACL 用户。
 
-应用使用独立 Node 24、非 root systemd 用户，单实例监听 127.0.0.1:18066；公开产物按 release 上传，健康检查失败恢复上一代码版本。数据库 schema 是首次空库初始化；不自动回滚表结构或密码。默认预览和 `--package` 不联网部署；`--apply` 不广播合约、不切前端。
+应用使用独立 Node 24、非 root systemd 用户，单实例监听 127.0.0.1:18066。`Restart=on-failure`、`RestartSec=5`，已启用开机自启，不使用 PM2。公开产物按 release 上传；以正常业务入口拒绝无效请求的 400 检查启动，失败恢复上一代码版本，不新增健康接口。数据库 schema 是首次空库初始化；不自动回滚表结构或密码。默认预览和 `--package` 不联网部署；`--apply` 不广播合约、不切前端。
 
-候选入口规则由 `deploy/deploy-edge.ps1 -Phase tls -Site candidate` 预览，发布时加 `-Apply`，使用 `candidate-request-filter.conf`、`candidate-cors.conf`、`candidate-real-ip.conf` 和 v2 专属限流区；脚本校验失败恢复原候选配置。发布需同时确认应用、线程产物和 Nginx 规则，单独 `--apply-code` 不改变 IP 额度。安装器在切换 release 前检查并实际启动独立计算线程；缺失线程产物不得切换。保留 `fafafa` 独立站点与旧代理配置。
+报价入口规则由 `deploy/deploy-edge.ps1 -Phase tls -Site candidate` 预览，发布时加 `-Apply`，使用 `candidate-request-filter.conf`、`candidate-cors.conf`、`candidate-real-ip.conf` 和报价专属限流区；脚本校验失败恢复原配置。发布需同时确认应用、线程产物和 Nginx 规则，单独 `--apply-code` 不改变 IP 额度。安装器在切换 release 前检查并实际启动独立计算线程；缺失线程产物不得切换。保留 `fafafa` 独立站点与旧代理配置。
 
-部署后服务器执行 `dist/verify-service.mjs` 检查 MySQL 版本/TLS、表、Redis 读写及 BSC EI/EO 候选流。构建后本机运行 `node dist/verify-service.mjs --public` 验证 HTTPS 逐行流，公网模式不加载环境文件。上述检查、池身份/深度落库、子图实际后台补池已通过；这不等于前端最终报价已上线。前端 `endpoint/quoter/revision` 切换预览见开发文档。
+部署后服务器执行 `dist/verify-service.mjs` 检查 MySQL 版本/TLS、表、Redis 读写及 BSC EI/EO 报价流。构建后本机运行 `node dist/verify-service.mjs --public` 验证 HTTPS 逐行报价，公网模式不加载环境文件。服务器可运行 `--rpc-check` 检查所有已配置节点的链 ID/代码覆盖；`--rpc-chain=1 --rpc-node=2` 可只复验指定序号，不输出 URL 或 Key。
 
-指定 BSC 币对做首报验收时，沿用 `verify-service`，增加 `--compact --ei-only --repeat --tokens=<逗号分隔代币地址> --amount=<USDT最小单位整数> --fresh-wait-ms=5500 --report=<JSON路径>`，`--origin=http://192.168.31.200:3000` 可复验本机开发来源。USDT 精度固定 18，目标币精度需预先核验，通过 `--decimals` 指定（默认 18）。每对先等待超过缓存期，完成首次流后立即重复；报告包含响应头、首字节、首条完整候选、结束事件、协议池数及两次共享的原始深度观测时间。公网结果包含网络/CDN开销；服务端缓存未清空，不能称为全空库冷启动，也不能把异步来源结束时间当成首次候选时间。
+指定 BSC 币对做首报验收时，增加 `--ei-only --repeat --repeat-at-first --tokens=<逗号分隔代币地址> --amount=<USDT最小单位整数> --fresh-wait-ms=5500 --report=<JSON路径>`，`--origin=http://192.168.31.200:3000` 可复验本机开发来源。USDT 精度固定 18，目标币精度通过 `--decimals` 指定（默认 18）。每对先等待超过缓存期；首条报价到达后立即发起重复请求，不等整流结束。报告记录首字节、完整报价行、结束事件、大小及最后胜出 plan；`--trace-chunks` 可分离建连与完整行交付。公网结果包含网络/CDN开销，服务端目录未清空，不能称为全空库冷启动或将窗口内重复直接当作最终报价缓存命中。
 
 ## 本地验证
 
@@ -71,8 +71,9 @@ Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains
 - `npm run test:edge -- <nginx可执行文件绝对路径>`：隔离运行真实 Nginx，验证实际回环源 IP 限频、跨端口共享额度、可信代理内的不同客户端、转发头伪造、来源/CORS、超过 32 条流及其他站点隔离；不操作线上配置。可信代理只在隔离副本替换为测试回环地址，生产名单不含回环地址。
 - `node deploy/verify-edge.mjs --public`：部署验收，向公网发送少量无效候选 POST，核验 TLS、来源、429/CORS、恢复及其他站点，不触发来源/RPC；`--local-tls` 只在应用服务器运行，补验真实不同回环 IP 和 443/9999 共用额度。CDN 拓扑变化时还须核对候选访问日志的客户端与 `peer`，不能仅凭收到 429 判定真实 IP 正确。
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
-- 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v2-pathquoter-本地验证)。
+- 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v3-与逐腿报价验证)。
 - 新报价路径对照：本目录以程序正常加载后端配置后，运行 `node --import tsx benchmark-service.mjs --quote-local --output=../../.tmp/backend-candidates-validation/stream-quote-five.json`；再用 `--quote-replay --input=<前述报告> --output=<另一个报告>` 比较同候选、同区块的公式报价与执行探测。默认使用五个 BSC 样本、10 USDT EI、两个计算线程及 5 秒缓存；本地空内存目录不代表线上 MySQL/Redis/CDN 性能。无余额或授权的测试账户会产生未知探测结果，实际失败腿过滤由有资金/授权的合约夹具单独验证。
-- 多链整流验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测同参数本地缓存请求，记录首批 P50/P95、CPU、事件循环和 RPC；压力选项不向正式候选接口发压测。`--deployed` 使用已核验的真实查询合约，仅注入 Gas 测量器；再加 `--endpoint https://api.muskswap.ai/v2/candidates` 验证正式候选流及前端报价客户端。只读代码覆盖与正式部署验证分别记录。
+- 细分 RPC 延迟时加 `--rpc-timing`，只记录 HTTP 发送前等待、响应头/正文时间和状态码，不记录 URL、请求头或配置值。`--quote-local` 同时记录来源、范围筛选/路线计算线程耗时、逐条报价交付时刻与最终覆盖状态；加 `--modes=quote` 只测当前 v3，默认保留候选模式对照。重放可加 `--rounds=6 --batches=first --padded`，轮换执行普通报价、附带等量无关代码覆盖的普通报价和实际探测，避免把单次网络波动当成算法差异。发送前等待不能直接当成应用队列；HTTP 响应等待也不能直接当成 EVM 计算时间。
+- 多链内部候选验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测本地缓存请求；压力选项不向正式接口发压测。`--deployed` 使用已核验查询合约，仅注入 Gas 测量器。此工具的旧公网候选模式已不可用；正式 v3 流用上述 `verify-service` 验证。
 
-按用户要求，不搭建本地数据库；已在服务器核验真实存储，六链正式候选流通过前端报价客户端只读联调。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求、关闭计算线程并处理待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。候选入口单独关闭缓冲；本次新配置与线上现状分开核验。
+按用户要求，不搭建本地数据库；服务器真实存储已有核验。当前六链前端配置的 EI/EO 接入由集成测试覆盖，BSC 公网报价流及本机浏览器客户端已只读联调；其他链和任意代币不能据此视为完成端到端验证。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求、关闭计算线程并处理待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。候选入口单独关闭缓冲；本次新配置与线上现状分开核验。

@@ -76,7 +76,9 @@
 
 ## V2 失败腿恢复
 
-本节描述当前实现。下一版已确认在后端批量逐腿寻优中执行检测；对应链后端验收部署并完成前端切换后，移除下述临时排除及自动重新报价机制。移除范围与验收要求以[前端迁移方案](backend-candidate-service-plan.md#前端失败检测与重新报价机制的移除)为准，目前尚未实施。
+六链当前产品已接入后端 v3，由后端在本轮批量逐腿寻优中检测并筛选失败项。`serverQuote` 报价及其固定刷新跳过前端临时排除和预检失败后的自动恢复寻优，保留正常错误提示、固定刷新和提交前 Gas 预检。职责边界见[前端接入说明](backend-candidate-service-plan.md#前端失败检测与重新报价机制的移除)；静态站点发布单独核对。
+
+下述 60 秒临时排除只适用于未使用 `serverQuote` 的本地流程及显式对照工具，不能据此给 v3 产品恢复重复检测或重新报价。
 
 `LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)` 仅包装 V2 适配器实际 `Pair.swap` 的回滚，不把段号当作单腿身份，不改变交易结算、预算及原子回滚。主入口继续透传；V3/V4/Infinity 未增加这一定位能力，不能仅凭通用错误推断具体失败腿。
 

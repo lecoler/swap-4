@@ -1,6 +1,6 @@
 # 候选服务服务器
 
-应用核验日期：2026-10-20。Nginx/HTTPS、候选应用、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。六链 EI/EO 候选流与实际 LayeredPathQuoter 已验证，当前分支已启用前端接入，静态站点尚未发布。Uniswap 来源认证已启用；PGP 不接入。数据库及主机配置沿用现有值。
+应用核验日期：2026-10-21。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。Uniswap 来源认证已启用，PGP 不接入；本次不发布静态站点。数据库及主机配置沿用现有值。
 
 [首报、共享调度与入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已发布核验：已知池首报、共享发现、两个常驻计算线程和流式背压生效；v2 取消全局 32 并发，启用真实客户端 IP 限流及候选专属来源规则。BSC Pancake V2 地址及部署修订已同步[当前链级部署配置](../../docs/trading/swap-aggregator/bsc.md#v2-有效入金)，其余线上程序保持原版本；MySQL TLS、Redis 和 EI/EO 流已通过部署检查。前端客户端改动仍需静态站点发布；公网冷首批仍受来源、深度读取及网络影响，不保证一秒完成。
 
@@ -59,12 +59,11 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 
 | 入口 | 当前含义 |
 | --- | --- |
-| `GET /health` | Nginx 返回 `edge-ready`，仅代表 HTTPS 入口可用，不代表候选服务就绪 |
-| `GET /v2/health` | 应用健康入口，已验证返回 ready；不代表所有上游或链都正常 |
-| `POST /v2/candidates` | 流式反代至 18066，关闭缓冲/缓存；已验证逐行候选先于 end 到达，应用不可用时返回 503 |
-| `OPTIONS /v2/candidates` | 复用当前生产/本地 Origin 规则，合法预检返回 204 |
+| `POST /v3/quote` | 流式反代至 18066，返回胜出 plan 和数量；关闭缓冲/缓存，应用不可用时返回 503 |
+| `OPTIONS /v3/quote` | 复用生产/本地 Origin 规则，合法预检返回 204 |
+| v2、`/health`、`/v3/health` | 已移除，返回 404；存活由服务器进程状态及实际业务验证 |
 
-使用候选专属 [来源过滤](deploy/candidate-request-filter.conf)、[CORS](deploy/candidate-cors.conf) 与 `10r/s burst=10 nodelay`，仅候选 POST 消耗额度，443/9999 共享。超限返回 429、`Retry-After: 1` 及合法来源 CORS；已移除全局 32 并发。来源名单及拒绝语义统一见[入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v2-ip-限流与请求来源限制)，来源头不是身份认证。访问日志不记录查询参数、请求体或凭据。旧 `api.muskswap.club` 服务保留运行。
+使用候选专属 [来源过滤](deploy/candidate-request-filter.conf)、[CORS](deploy/candidate-cors.conf) 与 `10r/s burst=10 nodelay`，仅候选 POST 消耗额度，443/9999 共享。超限返回 429、`Retry-After: 1` 及合法来源 CORS；已移除全局 32 并发。来源名单及拒绝语义统一见[入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，来源头不是身份认证。访问日志不记录查询参数、请求体或凭据。旧 `api.muskswap.club` 服务保留运行。
 
 `api.muskswap.ai` 经过 `asiagoogleantiddoscdn.com`，当前实测回源地址为 `182.16.12.162`、`182.16.28.82`、`182.16.51.34`。本机与服务器两个出口的正常/伪造头对照确认：这些节点把客户端出口 IP 追加到 `X-Forwarded-For` 最后一项。[candidate-real-ip.conf](deploy/candidate-real-ip.conf) 仅在候选 location 信任上述精确地址，使用 `real_ip_recursive off` 读取最后一项；不采用调用方伪造的前缀或其他 IP 头。访问日志记录恢复后的客户端及原始连接 `peer`，公网已核验 400/429 使用同一客户端额度。
 
@@ -77,6 +76,12 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 该域名当前直接连接 Nginx，转发的客户端 IP 由 `$remote_addr` 设置，HTTPS 协议及域名由 Nginx 填写；访问日志不记录查询参数、请求体或认证头。7878 应用自行负责登录和业务权限。根路径 `/` 目前由 Java 应用返回 404，已验证 HTTPS 状态与响应体和直连 7878 一致；实际页面/API 路径由该应用提供。
 
 该证书复用 `certbot.timer` 和上述续签重载钩子，续签保留 HTTP webroot 路径；模拟续签和钩子重载均已验证通过。只复验此证书可运行 `certbot renew --dry-run --cert-name fafafa.muskswap.ai`；当前 Certbot 1.21 的模拟续签不执行部署钩子，钩子另行执行验证。
+
+## 进程保活
+
+继续使用 `muskswap-candidate.service`：非 root 用户 `muskcandidate`、`Restart=on-failure`、`RestartSec=5`，开机自启；没有切换 PM2。Node 保持单实例和两个计算线程。已受控终止主进程验证自动恢复，状态通过 `systemctl status muskswap-candidate` 查看；部署使用无效业务请求的预期 400 及真实报价流验收，不提供健康接口。
+
+v3 报价与 RPC 均衡于 2026-10-21 发布，旧 v2 已移除。服务器各链共 26 个配置节点中，25 个通过链 ID 与代码覆盖验证；Ethereum 第 2 个节点当次返回 HTTP 403，运行时隔离并接续其他节点，不据此修改用户凭据。该结果是发布时观测，不是永久可用性保证。
 
 ## 部署入口
 
@@ -104,4 +109,4 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 
 数据库及应用安装使用 [deploy-service.mjs](deploy/deploy-service.mjs)；具体参数见[运行说明](README.md#安装与发布)。应用目录 `/opt/muskswap-candidate/current`，数据库数据目录 `/var/lib/muskswap-mysql`；运行配置仅在服务器私密目录中由程序读取。`--apply-code` 仅发布构建产物并保留现有配置；需要重新生成应用配置时才用 `--apply-app`，均不重配数据库。
 
-各链 RPC 变量支持英文逗号分隔，按顺序使用，正常调用不额外探测；故障节点独立冷却并切换。已配置 1、56、8453、42161、4663、196；上述六链正式候选流与前端报价客户端已完成只读联调，不能等同于静态站点已发布或任意代币已验证成交。
+各链 RPC 变量支持英文逗号分隔；按最少在途任务选择节点，同负载轮询，正常调用不额外探测，故障节点独立冷却并接续。已配置 1、56、8453、42161、4663、196。前端产品六链统一接入 v3，固定路线仍由前端刷新；接入测试、各链只读验证和静态站点发布分别核对，不能据此承诺任意代币可成交。

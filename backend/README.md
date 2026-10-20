@@ -3,7 +3,7 @@
 本目录独立保存后端配置、上传工具和服务器说明，不进入前端构建。
 当前 Graph、Transit 池信息、TokenPocket dexs 路线、Pancake 候选池及 DEX/Gecko 反代已部署至 `api.muskswap.club:HTTPS`，源站仍使用 18064。原 18064 Java 已停止，其他端口服务不变。
 
-后端 v2 [candidate-service](candidate-service/README.md) 已部署至 `api.muskswap.ai`，提供共享池目录/状态、公式预筛、逐源 stream 与独立子图后台补池。MySQL/Redis 在另一台服务器，通过内网连接；存储与 BSC EI/EO 候选流已核验，拓扑和证书维护见[新服务器说明](candidate-service/server.md)。BSC LayeredPathQuoter 已部署，当前分支已启用前端接入，静态站点尚未发布；启用范围见[开发文档](../docs/trading/swap-aggregator/backend-candidate-service-plan.md)。本文以下描述现有反代服务，不是新服务器部署目标。
+后端 v3 [candidate-service](candidate-service/README.md) 已部署至 `api.muskswap.ai`，唯一业务接口 `POST /v3/quote`：池采集、筛选及逐腿报价在后端完成，返回胜出计划和数量。六链前端代码已接入，保留固定刷新和自行编码；静态站点尚未发布。旧 v2 与健康接口已移除，拓扑见[服务器说明](candidate-service/server.md)，契约见[接口文档](../docs/trading/swap-aggregator/backend-candidate-service-plan.md)。本文以下描述独立旧反代服务，不是 v3 服务器接口。
 
 ## 范围与入口
 

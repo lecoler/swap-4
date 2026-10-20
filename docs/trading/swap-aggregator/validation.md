@@ -44,7 +44,7 @@ BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单�
 | --- | --- |
 | 常用/热门币静态池目录 | `pnpm run validate:swap:pool-catalog -- --chain <pgp/xlayer/arbitrum/ethereum/base/bsc/robinhood> --write --compare --quotes`；按当前链配置逐批核验全币对，成功后生成该链独立目录。`--compare-only --quotes` 复核已有目录与原探测的候选、实时深度、EI/EO 路径及数量一致性；`--rpc <公开地址>`、`--interval <毫秒>`、`--batch-size <1～128>` 只控制本地验证。报告在 `.tmp/swap-pool-catalog/`，不发送交易；费用和可用数量仍由线上报价合约计算，不能用此目录证明全市场最优 |
 | BSC 指定金额与市价核查 | `node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed -t "sample quote and price audit"`；`BSC_TEST_SAMPLES` 指向最多 16 项 `{token,amount}` JSON，金额单位为 USDT，`BSC_TEST_REPORT` 指定 `.tmp/bsc-swap/` 下的报告名。记录同一区块的产品报价、市价路径、分类、预言机及已发现末池逐个比较；测试完成不等于每项成功，须检查样本错误、来源覆盖及报价结果。`BSC_TEST_PROXY=1` 使用项目公开行情代理；可用 `BSC_TEST_BLOCK` 指定 RPC 支持的十六进制区块。`BSC_TEST_SOURCE_REPORT` 仅在测试中重放既有来源池身份/元数据并标记来源，不能当作当前第三方流动性证据；链上状态仍重新读取。只读，不签名或广播，不证明全市场最优 |
-| BSC 逐腿与整路报价对照 | [leg-selection.chain.test.ts](../../../ca/swap/bsc/test/leg-selection.chain.test.ts)，同一 Vitest 配置下 `-t "compare greedy legs"`。当前原型使用 `BSC_LEG_LAYERED=1`，旧逐腿算法仅作对照；参数、重放、Gas 计量及完成状态要求见 [本地验证](#后端-v2-pathquoter-本地验证)。 |
+| BSC 逐腿与整路报价对照 | [leg-selection.chain.test.ts](../../../ca/swap/bsc/test/leg-selection.chain.test.ts)，同一 Vitest 配置下 `-t "compare greedy legs"`。当前原型使用 `BSC_LEG_LAYERED=1`，旧逐腿算法仅作对照；参数、重放、Gas 计量及完成状态要求见 [本地验证](#后端-v3-与逐腿报价验证)。 |
 | Graph/Transit 来源 | `node scripts/dev/audit-pool-sources.mjs --worker --proxy-chain 1 --report <名称.json>`；链 ID 可选 1/56/8453/42161，真实浏览器 Worker 批量请求三种子图及 Transit，报告协议池/深度、耗时、HTTP 次数、缓存命中与失败隔离。`--source-timeout` 仅用于诊断上游延迟，不修改产品 5 秒窗口；不代表旧链引擎迁移。Robinhood `--worker --quote --fast-routes --token <地址>` 验证精确池图直接 EI/EO 报价，追加 `--market` 核对固定内盘腿；早期缺少池身份单独标记，必须有真实 EI/EO 成功结果 |
 | 子图字段精简对比 | `node backend/scripts/profile-graph.mjs --chain <ethereum/bsc/base/arbitrum> --sources --capture-only --output <修改前.json>` 保存原查询；修改后用 `--sources --fields --baseline <修改前.json> --output <对比.json>` 同区块交替对比两轮。诊断默认落后索引顶端 100 块，`--block-lag` 可调整，不改变产品 latest 查询。检查查询范围、排序、数量限制、各别名池顺序及保留数据一致性，记录耗时、返回体和错误；`--protocol` 可单独补测失败协议。延迟受上游缓存与网络影响，不把单轮差值归因于字段精简 |
 | 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、相同金额即时复用、到期固定刷新、改金额的首次可用耗时及 RPC 数；复用须保留原始报价时间，到期刷新按链配置等待后验证；加 `--warmup` 验证选币预询价、本地估算和实际金额衔接，或加 `--takeover` 验证候选读取途中输入金额不重复种子报价。不含公共余额/市价/税率流程。默认只读官方公共 RPC，`--rpc <公开 HTTPS 地址>` 可显式更换，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
@@ -74,9 +74,13 @@ BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单�
 
 `BSC_TEST_PERFORMANCE=1` 将 BSC 指定金额核查切到耗时模式：记录首个结果与完整搜索的耗时、来源到达时间、候选批次规模、路径 Gas 重试、相同金额复用及修改 1%/2% 金额后的首次/完整耗时。`BSC_TEST_COMPARE_LEGACY=1` 追加仓库保留的 Unified V26 合约同节点同块 EI 调用；旧合约失败不得当作更快的成功报价。此入口使用 Node 降级来源服务，不含真实浏览器 Worker、输入调度、账户保护和 UI 渲染；不能当作两个网站的端到端性能对比。 `BSC_TEST_COMPARE_BUDGETS=1` 在同一测试区块和同一候选/金额上对照初始最大预算、旧逐档递增及当前调度，报告每种策略的数量、覆盖状态与 RPC 明细；仅作只读诊断，不修改产品预算。
 
-### 后端 v2 PathQuoter 本地验证
+### 后端 v3 与逐腿报价验证
 
-方案与当前结论统一见 [开发文档](backend-candidate-service-plan.md)，本节保留验证入口和参数。复用 `ca/swap/bsc/test/vitest.chain.config.ts` 下 `-t "compare greedy legs"`；编译正式源码目录内 LayeredPathQuoter，通过 `eth_call` 代码覆盖运行，不加载密钥、不部署或切换前端。
+当前产品六链使用 /v3/quote。前端集成回归为 tests/unit/swap-aggregator-backend-chains.test.ts、swap-aggregator-backend-quotes.test.ts 及 swap-aggregator-fast-quoter.test.ts 中的 v3 selection 用例：使用真实六链配置验证 EI/EO、knownPools/固定边界、首报不等 end、取消和固定路线刷新，禁止回退旧接口或前端寻优。PGP 单独验证本地流程。
+
+本地服务测量复用 backend/candidate-service/benchmark-service.mjs --quote-local --modes=quote --rpc-timing；公网使用 verify-service.ts --public，--origin 可设置本机开发来源。分别记录首条报价、完整流及缓存命中耗时；只读调用不签名。前端改动需通过 pnpm run build 的现有质量门禁，构建通过不代表静态站点已发布。
+
+以下逐腿合约工具用于算法/固定块对照，不代替 v3 公网或前端端到端验证。方案与当前结论统一见 [开发文档](backend-candidate-service-plan.md)，本节保留验证入口和参数。复用 `ca/swap/bsc/test/vitest.chain.config.ts` 下 `-t "compare greedy legs"`；编译正式源码目录内 LayeredPathQuoter，通过 `eth_call` 代码覆盖运行，不加载密钥、不部署或切换前端。
 
 | 配置 | 用途 |
 | --- | --- |
@@ -110,7 +114,7 @@ BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单�
 
 ### 来源与前端联调
 
-新候选服务使用同一 BSC `sample quote and price audit`，设置 `BSC_TEST_CANDIDATE_SERVICE=1`、`BSC_TEST_PERFORMANCE=1`、`BSC_TEST_SOURCE_TIMELINE=1`、`BSC_TEST_CANDIDATES=1`，以 `--mode deployed` 运行。默认对新 LayeredPathQuoter 使用代码覆盖；加 `BSC_TEST_LAYERED_DEPLOYED=1` 则使用已核验的 BSC 配置和真实部署代码。既有主入口/适配器使用链上部署，不签名、不广播；每轮新调用使用 latest，续报沿合约返回块号。`BSC_TEST_SAMPLES` 的样本可包含 `direction`、`quoteSide`、`baseToken`、`v2Routing`；子母币须带实际元数据，不能拿普通代币测试代替。`BSC_TEST_LEGACY_FAST_ROUTES=1` 保留 BSC 快报；`BSC_TEST_COLD_ONLY=1` 跳过金额修改测试。报告分别记录首报/完整耗时、来源状态、流请求、逐腿续报和固定路径 RPC，并断言未订阅旧 Worker、每批收到的候选比较结束。来源超时造成的覆盖未完成与合约未完成分开记录。
+旧候选协议对照仍使用 BSC sample quote and price audit 的 BSC_TEST_CANDIDATE_SERVICE、BSC_TEST_LAYERED_DEPLOYED、BSC_TEST_LEGACY_FAST_ROUTES 等显式选项；必须指向自行启动的隔离候选应用，不把已移除的公网 /v2/candidates 当成有效测试端点。这些结果用于候选算法与旧快报比较，不能代表当前产品 v3。当前公网及产品流程验收使用上节 v3 工具和集成回归。
 
 `BSC_TEST_SOURCE_TIMELINE=1` 额外观察同一采集任务的连续池图，记录来源 HTTP 响应头耗时、状态和相对时间；观察订阅不新增 HTTP 请求。`BSC_TEST_REPLAY_TIMING=1` 可按记录的到达时间回放，配合 `BSC_TEST_SOURCE_REPORT` 和同一可读区块比较调度；`BSC_TEST_SOURCE_BATCH_MS` 仅在回放时合并窗口内的累计池图，不延迟或裁减最终 full。回放必须标明使用既有元数据、重新读取链上状态，不代表实时来源速度；分别核对首报、更优结果出现时间、最终结束时间、数量/路线及 RPC 次数。
 
