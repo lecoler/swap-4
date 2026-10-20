@@ -32,11 +32,19 @@ export type DiscoveryRequest = Omit<AbiDiscoveryRequest, 'v3Sources'> & {
   v3Sources: readonly (AbiDiscoveryRequest['v3Sources'][number] & { poolDeployer?: Address; poolType?: 'algebra-v1' })[];
   infinitySources?: readonly InfinitySource[];
 };
-export type SearchRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>[0];
-export type SearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>;
-export type BatchSearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInputBatch'>;
 export type RoutesRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteRoutesExactInput'>[0];
 export type RoutesResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteRoutesExactInput'>;
+/** Local route assembly input, not a call to the retired on-chain enumerator. */
+export interface SearchRequest {
+  candidates: Candidates;
+  bindings: readonly { adapter: Address; forwardHookData: Hex; reverseHookData: Hex; forwardContext: Hex; reverseContext: Hex }[];
+  amount: bigint;
+  largestPoolIds: readonly Hex[];
+  depthFiltered: boolean;
+  context: RoutesRequest['context'];
+}
+export type SearchResult = RoutesResult['result'];
+export type BatchSearchResult = Omit<RoutesResult, 'feeConfigHash'> & { cursor: Hex };
 export type QuoteLeg = RoutesRequest['routes'][number][number];
 /** Immutable identities can be quoted directly; this does not claim measured liquidity. */
 export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths' | 'commonTokens'>;
