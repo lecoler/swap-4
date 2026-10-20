@@ -30,7 +30,8 @@ export function upstreamGroups(input:CandidateStreamRequest,routes:SourceRoute[]
     };
     if(input.first.enabled&&!add(edges.find(e=>matchesBoundary(e,input.first))?.leg))continue;
     let valid=true;
-    for(let i=0;i<route.pools.length;i++){if(!add(edges.find(e=>e.id===poolIdentity(full[i])&&e.leg.tokenIn.toLowerCase()===route.tokens[i]&&e.leg.tokenOut.toLowerCase()===route.tokens[i+1])?.leg)){valid=false;break;}}
+    for(let i=0;i<route.pools.length;i++){const direction=route.directions?.[i]??{tokenIn:route.tokens[i],tokenOut:route.tokens[i+1]};
+      if(!add(edges.find(e=>e.id===poolIdentity(full[i])&&e.leg.tokenIn.toLowerCase()===direction.tokenIn&&e.leg.tokenOut.toLowerCase()===direction.tokenOut)?.leg)){valid=false;break;}}
     if(!valid||input.last.enabled&&!add(edges.find(e=>matchesBoundary(e,input.last))?.leg))continue;
     if(here.toLowerCase()!==input.tokenOut.toLowerCase()&&!add(edges.find(e=>e.leg.adapter===ZERO&&e.leg.tokenIn.toLowerCase()===here.toLowerCase()&&e.leg.tokenOut.toLowerCase()===input.tokenOut.toLowerCase())?.leg))continue;
     const tokens=[legs[0]?.tokenIn,...legs.map(l=>l.tokenOut)];
