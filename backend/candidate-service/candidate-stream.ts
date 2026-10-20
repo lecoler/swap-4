@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { stringifyCandidates,type CandidateStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { candidateWireEncoder } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
 
@@ -31,10 +32,11 @@ export class CandidateStream extends Readable {
     if(this.readableLength+Buffer.byteLength(line)>this.maxBytes){
       const error=Error('CANDIDATE_STREAM_TOO_LARGE');this.destroy(error);throw error;
     }
-    if(this.push(line))return;
-    await new Promise<void>((resolve,reject)=>{
+    if(!this.push(line))await new Promise<void>((resolve,reject)=>{
       const timer=setTimeout(()=>this.destroy(Error('SLOW_STREAM_CONSUMER')),this.waitMs);
       this.demand={resolve,reject,timer};
     });
+    // Resolved Promises keep draining microtasks; let the HTTP socket flush.
+    if(event.type==='candidates')await yieldToIO();
   }
 }

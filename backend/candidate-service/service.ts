@@ -15,7 +15,12 @@ import { PoolState } from './pool-state';
 import { uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { SharedWork } from './work';
 import { SourceDiscovery } from './discovery';
+import { createHash } from 'node:crypto';
+import { setImmediate as yieldToIO } from 'node:timers/promises';
+import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { ScopeResult,ScopeTask } from './compute';
 const GROUP_FILTER_REVISION='nonzero-liquidity-first-1';
+const computationKey=(value:unknown)=>createHash('sha256').update(stringifyCandidates(value)).digest('hex');
 type Message=CandidateStreamEvent extends infer E?E extends CandidateStreamEvent?Omit<E,'version'|'requestId'|'sequence'>:never:never;
 
 export class CandidateService {
@@ -26,6 +31,7 @@ export class CandidateService {
   private inFlightWrites=new Map<string,PoolRecord>();
   private retryWriteAt=0;
   private writing?:Promise<void>;
+  private scopes=new Map<string,{at:number;value:ScopeResult}>();
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
     private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:(code:string)=>void=()=>{},
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=new SourceDiscovery(work);}
@@ -36,6 +42,8 @@ export class CandidateService {
     let allowZeroLiquidityFallback=false;
     const known=new Map<string,PoolRecord>(),sent=new Map<string,string>(),delivered=new Set<string>();
     const sentStates=new Map<string,string>();
+    const identities=new Map<string,Pool>(),hintBatches=new Set<string>();
+    let initializedIdentities=false,scopeDirty=false,scopeUrgent=false,rpcAllowed=false,urgentRpc=false,scoping:Promise<void>|undefined;
     const lifetime=new AbortController(),budget=setTimeout(()=>lifetime.abort(),Math.max(1,deadline-Date.now()));
     const current=AbortSignal.any([signal,lifetime.signal]),live=()=>!ended&&!current.aborted;
     let stop:(()=>void)|undefined;
@@ -62,6 +70,47 @@ export class CandidateService {
       void this.memory.put(input.chainId,changed);this.persist(changed);
       requestPublish();
     };
+    const rememberIdentities=(pools:Pool[])=>{
+      let changed=false;
+      for(const pool of pools){const id=recordId(pool);if(!identities.has(id)){identities.set(id,pool);changed=true;}}
+      return changed;
+    };
+    const requestScope=(urgent:boolean):Promise<void>=>{
+      scopeDirty=true;scopeUrgent ||= urgent;
+      if(scoping)return scoping;
+      scoping=(async()=>{
+        // Coalesce results already ready in this turn, without a time window.
+        // Cached routes and HTTP writes get an I/O turn before enrichment.
+        await yieldToIO();
+        while(scopeDirty&&live()){
+          scopeDirty=false;
+          const urgent=scopeUrgent,cachedOnly=!rpcAllowed;scopeUrgent=false;
+          const task:ScopeTask={input,hints,known:[...identities.values()].sort((a,b)=>recordId(a).localeCompare(recordId(b)))};
+          const key=computationKey([input.chainId,input.tokenIn,input.tokenOut,input.amount,input.exactOutput,input.maxHops,
+            input.first,input.last,input.context,input.children,task.hints,task.known]);
+          const saved=this.scopes.get(key);
+          const scoped=saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
+            this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain);
+          if(!saved||scoped!==saved.value){
+            this.scopes.set(key,{at:Date.now(),value:scoped});
+            while(this.scopes.size>128)this.scopes.delete(this.scopes.keys().next().value!);
+          }
+          if(!live())return;
+          // Depth I/O never holds the structural merge loop. PoolState merges
+          // in-flight reads, while ready individual states publish immediately.
+          const reading=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly,onReady:accept})
+            .then(accept,()=>{complete=false;this.report('POOL_STATE_UNAVAILABLE');})
+            .finally(()=>progress.delete(reading));
+          progress.add(reading);
+        }
+      })().finally(()=>{
+        scoping=undefined;
+        // A producer can arrive after the loop's last check but before this
+        // Promise settles. Its update must remain part of the awaited tail.
+        if(scopeDirty&&live())return requestScope(scopeUrgent);
+      });
+      return scoping;
+    };
     const integrate=async(result:SourceResult,records:PoolRecord[]=[],urgent=false,cachedOnly=false)=>{
       if(!live())return;
       const upstream=upstreamGroups(input,result.routes,this.state);
@@ -73,20 +122,23 @@ export class CandidateService {
         await emit({type:'candidates',groups:routeUpdates,pools:upstream.pools});
       }
       this.persist(upstream.pools.map(pool=>({pool,observedAt:0})));
-      if(result.pools.length)hints=mergePools([hints,result.pools]);
+      let changed=false;
+      if(!initializedIdentities){initializedIdentities=true;changed=rememberIdentities(this.state.identify([],input.knownPools));}
+      const hintKey=result.pools.length?computationKey(result.pools):undefined;
+      const newHints=hintKey!==undefined&&!hintBatches.has(hintKey);
+      if(newHints){hintBatches.add(hintKey!);hints=mergePools([hints,result.pools]);changed=true;}
       // Keep locally verified pool identities even when this request does not
       // use them. Learning identity does not add an RPC or renew its depth.
-      const discovered=this.state.identify(result.pools,input.knownPools).map(pool=>({pool,observedAt:0}));
+      const discovered=(newHints?this.state.identify(result.pools):[]).map(pool=>({pool,observedAt:0}));
+      changed=rememberIdentities(discovered.map(r=>r.pool))||changed;
       void this.memory.put(input.chainId,discovered);this.persist(discovered);
+      const added=records.filter(r=>!identities.has(recordId(r.pool))).map(r=>r.pool);
+      if(added.length)changed=rememberIdentities(this.state.identify([],added))||changed;
       accept(records);
-      const identities=this.state.identify(hints,[...input.knownPools,...[...known.values()].map(r=>r.pool)]);
-      const scoped=connectionScope(input,hints,identities,this.chain);
       requestPublish();
-      // RPC waits never occupy the merge/publish loop. Cached and individually
-      // completed pools join it immediately, even while another batch is pending.
-      try{accept(await this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly,onReady:accept}));}
-      catch{complete=false;this.report('POOL_STATE_UNAVAILABLE');
-      }
+      if(!cachedOnly&&!rpcAllowed){rpcAllowed=true;changed=true;}
+      if(urgent&&!cachedOnly&&!urgentRpc){urgentRpc=true;changed=true;}
+      if(changed)await requestScope(urgent);
     };
     const publishGroups=async()=>{
       const revision=version;
@@ -165,7 +217,7 @@ export class CandidateService {
     const pairKey=stableHash([input.chainId,endpoints.map(t=>t.toLowerCase()),this.chain.profile.sources,this.chain.deployment]);
     const pairSources=new Set(['pancake','transit','tokenpocket','uniswap']);
     for(const id of pairSources){
-      const saved=this.discovery.pair(`${id}:${pairKey}`,timing.roundMs);
+      const saved=this.discovery.pair(`${id}:${pairKey}`,timing.cacheMs);
       if(saved.pools.length||saved.routes.length)jobs.push(integrate(saved));
     }
     const partial=(result:SourceResult)=>{
@@ -174,7 +226,7 @@ export class CandidateService {
     };
     jobs.push(...sources.map(async source=>{
       try{
-        const result=await this.discovery.read(source,timing.roundMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial);
+        const result=await this.discovery.read(source,timing.cacheMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial);
         if(result.complete===false)complete=false;
         await integrate(result);
         if(result.rateLimit)this.report(`SOURCE_RATE_LIMITED:${source.id}`);

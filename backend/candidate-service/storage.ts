@@ -5,6 +5,7 @@ import { parseCandidates, stringifyCandidates } from '../../src/ecosystems/evm/d
 import type { Pool, PoolSnapshot } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
+import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 
 export interface PoolRecord { pool: Pool; observedAt: number; snapshot?: PoolSnapshot }
@@ -25,8 +26,8 @@ export const recordId=(p:Pool)=>{
     p.protocol===4||p.protocol===5?JSON.stringify(p.infinityKey):p.pool;
   return recordIds(prefix+identity,()=>prefix+poolIdentity(p).toLowerCase());
 };
-export const CANDIDATE_CACHE_REVISION='candidate:v2:native-bridge-1';
-const BATCH_SIZE=256, CACHE_SECONDS=3600;
+export const CANDIDATE_CACHE_REVISION='candidate:v2:native-bridge-1:cache-5s';
+const BATCH_SIZE=256, CACHE_SECONDS=CANDIDATE_CACHE_MS/1000;
 const chunks=<T>(rows:readonly T[])=>Array.from({length:Math.ceil(rows.length/BATCH_SIZE)},(_,i)=>rows.slice(i*BATCH_SIZE,(i+1)*BATCH_SIZE));
 const placeholders=(count:number)=>Array(count).fill('?').join(',');
 const hasState=(row:PoolRecord)=>!!row.snapshot&&row.snapshot.state!==3&&row.observedAt>0;
@@ -159,7 +160,8 @@ export class MysqlRedisPoolStore implements PoolStore {
       }catch(error){await connection.rollback();throw error;}finally{connection.release();}
       if(changed.length){
         const keys=new Set(changed.flatMap(({pool:p})=>[this.indexKey(chainId,p.key.currency0),this.indexKey(chainId,p.key.currency1)])),tx=this.redis.multi();
-        for(const key of keys)tx.incr(`${key}:generation`).expire(`${key}:generation`,CACHE_SECONDS*2).del(key);
+        // Generation guards write ordering; it is not cached query data.
+        for(const key of keys)tx.incr(`${key}:generation`).expire(`${key}:generation`,7200).del(key);
         await tx.exec();
       }
       await this.cacheStates(chainId,saved);

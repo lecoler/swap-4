@@ -63,6 +63,52 @@ test('an expired pool in the first database page refreshes before the directory 
   }
 });
 
+test('changes arriving during scope work are merged without losing later pools or recalculating duplicate pages',async()=>{
+ const factory=chain.profile.sources.v2Sources[1].factory;
+ const extra={...direct,source:factory,pool:computeV2PoolAddress(factory,inputToken,outputToken,chain.profile.initCodeHashes[factory])};
+ let started!:()=>void,release!:()=>void;
+ const computing=new Promise<void>(r=>started=r),gate=new Promise<void>(r=>release=r);
+ const scopes:Pool[][]=[],calls:string[]=[];
+ const computer:CandidateComputer={
+   async compute(_key,task){return computeGroups(task);},
+   async scope(_key,task){
+     scopes.push(task.known);
+     if(scopes.length===1){started();await gate;}
+     return connectionScope(task.input,task.hints,task.known,chain);
+   },
+ };
+ class Store extends MemoryPoolStore{
+   async adjacent(_chain:number,_tokens:readonly string[],ready?:ReadyRows){
+     const rows=[{pool:direct,snapshot,observedAt:Date.now()}];
+     await ready?.(rows);await computing;
+     await ready?.(rows);await ready?.(rows); // Same cached page must not rebuild the graph.
+     const late=[{pool:extra,observedAt:0}];await ready?.(late);
+     release();return [...rows,...late];
+   }
+ }
+ const state=new PoolState(chain,{call:async({data}:any)=>depthResult(data,calls)} as never);
+ const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>[],undefined,undefined,computer);
+ const events:CandidateStreamEvent[]=[];
+ await service.stream(request,e=>events.push(e),new AbortController().signal);
+ assert.equal(scopes.length,2);assert.equal(scopes[0].length,1);assert.equal(scopes[1].length,2);
+ assert.deepEqual(calls,[extra.pool.slice(2).toLowerCase()]);
+ const received=new Set(events.flatMap(e=>e.type==='candidates'?e.pools.map(p=>p.pool.toLowerCase()):[]));
+ assert.ok(received.has(direct.pool.toLowerCase()));assert.ok(received.has(extra.pool.toLowerCase()));
+ assert.equal(events.at(-1)?.type,'end');await service.flush();
+});
+
+test('successful source cache is shared until five seconds and refreshes at the boundary',async t=>{
+ let now=100000,calls=0;t.mock.method(Date,'now',()=>now);
+ const state=new PoolState(chain,{call:async()=>{throw Error('UNEXPECTED_RPC');}} as never);
+ const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[
+   {id:'test',key:'same',quota:'test',timeoutMs:1000,run:async()=>{calls++;return {pools:[],routes:[]};}},
+ ]);
+ const run=()=>service.stream(request,()=>{},new AbortController().signal);
+ await Promise.all([run(),run()]);assert.equal(calls,1);
+ now+=4999;await run();assert.equal(calls,1);
+ now++;await run();assert.equal(calls,2);
+});
+
 test('new identities preserve a ready calculation but a replaced depth invalidates its stale result',async()=>{
   for(const changedDepth of [false,true]){
     let started!:()=>void,finish!:()=>void,updated!:()=>void,release!:()=>void,ready!:()=>void;
@@ -182,7 +228,8 @@ test('upstream and assembled copies emit one route while preserving the later pr
     let release!:()=>void;const depth=new Promise<void>(resolve=>release=resolve);
     const state={chain,seed(){},identify,valid(){return true;},async read(){await depth;return [{pool:direct,snapshot,observedAt:Date.now()}];}} as unknown as PoolState;
     const routes:SourceRoute[]=[{tokens:[inputToken,outputToken],factories:[source],pools:[hint(direct)]}];
-    assert.equal(upstreamGroups({...request,exactOutput},routes,state).groups.length,1);
+    const upstream=upstreamGroups({...request,exactOutput},routes,state).groups;
+    assert.equal(upstream.length,1);assert.equal(upstream[0].expiresAt-upstream[0].observedAt,5000);
     const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[
       {id:'route-and-pool',quota:'test',key:'pair',timeoutMs:1000,run:async()=>({pools:[hint(direct)],
         routes})}
@@ -371,7 +418,7 @@ test('zero-L fallback waits for source completion and never adds a depth RPC',as
     const candidates=events.flatMap(e=>e.type==='candidates'?e.groups:[]);
     assert.equal(candidates.length,1);assert.equal(candidates[0].legs.length,1);
     assert.equal(candidates[0].legs[0].protocol,addLiquid?0:1);
-    assert.equal(reads,before+1); // Only the existing source integration reads; final fallback reuses its state.
+    assert.equal(reads,before+Number(addLiquid)); // Empty sources and the final fallback reuse the already read state.
     assert.equal(events.at(-1)?.type,'end');await service.flush();
   }
 });

@@ -1,10 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import type { CandidateComputer,ComputeTask } from './compute';
+import type { CandidateComputer,ComputeTask,ScopeTask,ScopeResult,WorkerTask,WorkerResult } from './compute';
 
-interface Subscriber {resolve(value:CandidateGroup[]):void;reject(error:Error):void;detach():void}
+interface Subscriber {resolve(value:WorkerResult):void;reject(error:Error):void;detach():void}
 interface Job {
-  id:number;key:string;task:ComputeTask;flag:Int32Array;subscribers:Set<Subscriber>;
+  id:number;key:string;task:WorkerTask;flag:Int32Array;subscribers:Set<Subscriber>;
   timer:ReturnType<typeof setTimeout>;started:boolean;
 }
 interface Slot {worker:Worker;job?:Job;failed:boolean;cancelTimer?:ReturnType<typeof setTimeout>}
@@ -21,6 +21,12 @@ export class ComputePool implements CandidateComputer {
     for(let i=0;i<size;i++)this.spawn();
   }
   compute(key:string,task:ComputeTask,signal:AbortSignal):Promise<CandidateGroup[]>{
+    return this.submit(`groups:${key}`,{kind:'groups',value:task},signal) as Promise<CandidateGroup[]>;
+  }
+  scope(key:string,task:ScopeTask,signal:AbortSignal):Promise<ScopeResult>{
+    return this.submit(`scope:${key}`,{kind:'scope',value:task},signal) as Promise<ScopeResult>;
+  }
+  private submit(key:string,task:WorkerTask,signal:AbortSignal):Promise<WorkerResult>{
     if(this.closed)return Promise.reject(Error('COMPUTE_POOL_CLOSED'));
     if(signal.aborted)return Promise.reject(Error('COMPUTE_CANCELLED'));
     let job=this.jobs.get(key);
@@ -42,7 +48,7 @@ export class ComputePool implements CandidateComputer {
       shared.subscribers.add(subscriber);signal.addEventListener('abort',cancel,{once:true});this.pump();
     });
   }
-  private finish(job:Job,error?:Error,groups?:CandidateGroup[]){
+  private finish(job:Job,error?:Error,result?:WorkerResult){
     clearTimeout(job.timer);
     if(this.jobs.get(job.key)===job)this.jobs.delete(job.key);
     if(error){
@@ -55,17 +61,17 @@ export class ComputePool implements CandidateComputer {
     this.queued=this.queued.filter(item=>item!==job);
     for(const subscriber of job.subscribers){
       subscriber.detach();
-      if(error)subscriber.reject(error);else subscriber.resolve(groups!);
+      if(error)subscriber.reject(error);else subscriber.resolve(result!);
     }
     job.subscribers.clear();
   }
   private spawn(){
     const slot:Slot={worker:new Worker(this.entry,{env:{},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:256}}),failed:false};
     this.slots.push(slot);
-    slot.worker.on('message',(message:{id:number;groups?:CandidateGroup[];error?:string})=>{
+    slot.worker.on('message',(message:{id:number;result?:WorkerResult;error?:string})=>{
       const job=slot.job;if(!job||message.id!==job.id)return;
       clearTimeout(slot.cancelTimer);slot.cancelTimer=undefined;
-      this.finish(job,message.error?Error(message.error):undefined,message.groups);
+      this.finish(job,message.error?Error(message.error):undefined,message.result);
       clearTimeout(slot.cancelTimer);slot.cancelTimer=undefined;
       slot.job=undefined;this.pump();
     });

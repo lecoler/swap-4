@@ -71,12 +71,27 @@ test('known identities read depth only; concurrent requests share one RPC and ex
     return { data: depth };
   } } as unknown as AggregatorRpc;
   const state = new PoolState(chain, rpc);
+  assert.equal(candidateTiming(56).depthMs,5000);
   const [first, second] = await Promise.all([state.read([], [pool]), state.read([], [pool])]);
   assert.equal(calls, 1);assert.deepEqual(first, second);assert.equal(first[0].observedAt, 100000);
   await state.read([], [pool]);assert.equal(calls, 1);
   now += candidateTiming(56).depthMs;
   const refreshed = await state.read([], [pool]);assert.equal(calls, 2);assert.equal(refreshed[0].observedAt, now);
   state.seed(first);assert.equal((await state.read([], [pool]))[0].observedAt, now);assert.equal(calls, 2);
+});
+
+test('identity memo observes changed caller fields and does not authenticate a modified cached pool',()=>{
+ const chain=candidateChain(56),source=chain.profile.sources.v2Sources[0].factory;
+ const [currency0,currency1]=orderedTokens(chain.source.common[1],chain.source.common[2]);
+ const pool:Pool={protocol:0,source,reader:'0x0000000000000000000000000000000000000000',sourceIndex:0n,
+   pool:computeV2PoolAddress(source,currency0,currency1,chain.profile.initCodeHashes[source.toLowerCase()]),
+   key:{currency0,currency1,hooks:'0x0000000000000000000000000000000000000000',fee:0,tickSpacing:0}};
+ const state=new PoolState(chain,{call:async()=>{throw Error('UNEXPECTED_RPC');}} as any);
+ assert.equal(state.valid(pool),true);assert.equal(state.valid(structuredClone(pool)),true);
+ const changed=structuredClone(pool);changed.key.currency1='0x1111111111111111111111111111111111111111';
+ assert.equal(state.valid(changed),false);assert.equal(state.valid(pool),true);
+ changed.key={...pool.key};changed.source='0x1111111111111111111111111111111111111111';
+ assert.equal(state.valid(changed),false);
 });
 
 test('fresh coherent reserves reuse source state; missing identity causes no follow-up RPC', async (t) => {

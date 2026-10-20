@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ComputePool } from '../compute-pool';
-import { computeGroups,type ComputeTask } from '../compute';
+import { computeGroups,computeScope,type ComputeTask } from '../compute';
 import { candidateChain } from '../chains';
 import { bindCandidatePools } from '../../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
@@ -50,6 +50,17 @@ test('thread queue bounds, queued cancellation and shutdown reject instead of si
  cancel.abort();await cancelled;assert.deepEqual(await first,computeGroups(task));await pool.close();
  let checkpoints=0;
  assert.throws(()=>computeGroups(task,()=>{if(++checkpoints===3)throw Error('cancelled');}),/cancelled/);
+});
+
+test('connection scope uses workers without dropping protocol options or changing six-chain EI/EO results',async()=>{
+ const pool=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url));
+ try{
+   for(const chainId of [1,56,8453,42161,4663,196])for(const exactOutput of [false,true]){
+     const original=fixture(chainId,exactOutput),task={input:original.input,hints:[],known:[...original.candidates.pools]};
+     const [a,b]=await Promise.all([pool.scope('same-key',task,new AbortController().signal),pool.scope('same-key',task,new AbortController().signal)]);
+     assert.strictEqual(a,b);assert.deepEqual(a,computeScope(task));assert.equal(a.known.length,task.known.length);
+   }
+ }finally{await pool.close();}
 });
 
 test('repeated worker boot failure closes the pool and notifies the process supervisor once',async()=>{

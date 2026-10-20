@@ -39,6 +39,6 @@ export function upstreamGroups(input:CandidateStreamRequest,routes:SourceRoute[]
       new Set(full.map(poolIdentity)).size!==full.length)continue;
     const indices=legs.map((_,i)=>i);if(input.exactOutput)indices.reverse();
     const group={currencies:tokens,roots:[0n],nodes:indices.map((leg,i)=>({leg:BigInt(leg),next:i+1<indices.length?[BigInt(i+1)]:[]}))},id=stableHash(legs),at=Date.now();
-    groups.push({id,revision:id,observedAt:at,expiresAt:at+candidateTiming(input.chainId).roundMs,legs,group});all.push(...full);
+    groups.push({id,revision:id,observedAt:at,expiresAt:at+candidateTiming(input.chainId).cacheMs,legs,group});all.push(...full);
   }return {groups,pools:all};
 }

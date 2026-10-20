@@ -1,4 +1,7 @@
-import type { Candidates,RouteSearchRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { Candidates,Pool,RouteSearchRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
+import { connectionScope } from './connection-scope';
+import { candidateChain } from './chains';
 import type { CandidateGroup,CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { HookFormulaRules } from './formula';
 import { buildGroups } from './routes';
@@ -10,6 +13,15 @@ export interface ComputeTask {
 }
 export interface CandidateComputer {
   compute(key:string,task:ComputeTask,signal:AbortSignal):Promise<CandidateGroup[]>;
+  scope?(key:string,task:ScopeTask,signal:AbortSignal):Promise<ScopeResult>;
+}
+export interface ScopeTask {input:CandidateStreamRequest;hints:SourcePool[];known:Pool[]}
+export type ScopeResult=ReturnType<typeof connectionScope>;
+export type WorkerTask={kind:'groups';value:ComputeTask}|{kind:'scope';value:ScopeTask};
+export type WorkerResult=CandidateGroup[]|ScopeResult;
+export function computeScope(task:ScopeTask,check:()=>void=()=>{}):ScopeResult{
+  check();
+  return connectionScope(task.input,task.hints,task.known,candidateChain(task.input.chainId),check);
 }
 export function computeGroups(task:ComputeTask,check:()=>void=()=>{}){
   check();

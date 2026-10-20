@@ -5,6 +5,7 @@ import { subgraphRequest,parseSubgraphPools } from '../../src/ecosystems/evm/fea
 import type { CandidateChain } from './chains';
 import type { PoolState } from './pool-state';
 import type { PoolRecord } from './storage';
+import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
 
 export type GraphRead=(id:string,authorization:undefined,body:string,signal:AbortSignal)=>Promise<unknown>;
 type Job={key:string;run:(signal:AbortSignal)=>Promise<void>};
@@ -16,7 +17,7 @@ export class SubgraphBackground {
   private active=new Map<AbortController,Promise<void>>();
   private stopped=false;
   constructor(private ids:ReadonlyMap<string,string>,private read:GraphRead,
-    private report:(code:string)=>void,private refreshMs=300000,private timeoutMs=10000){}
+    private report:(code:string)=>void,private refreshMs=CANDIDATE_CACHE_MS,private timeoutMs=10000){}
   trigger(input:CandidateStreamRequest,chain:CandidateChain,state:Pick<PoolState,'identify'>,
     save:(rows:PoolRecord[])=>Promise<void>){
     if(this.stopped)return;

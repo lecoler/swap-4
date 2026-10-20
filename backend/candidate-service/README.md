@@ -30,7 +30,7 @@ Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains
 
 `subgraph-background.ts` 复用前端的按链查询/解析和 `backend/proxy/subgraphs.conf` 公开 ID 表；`subgraph-config.ts` 复用服务端 Key 切换及冷却。只补本地可核验的池身份，不补查缺失 PoolKey、不读链上深度、不调用 PathQuoter。
 
-实时请求只触发独立任务，不 await、不加入来源完成计数、不推送本轮候选。缓存和数据库收到身份后，后续请求/刷新复用；旧深度的观测时间不变。后台最多 2 个在途任务、256 个待执行任务，单任务 10 秒；相同链/子图/查询范围在途复用，成功后 5 分钟内不重复，失败至少冷却 30 秒并尊重 Retry-After。队列满只跳过此次后台触发，后续请求仍可再触发。金额、用户和 EI/EO 不参与后台身份；切币不取消共享任务，服务关闭时统一取消并等待。
+实时请求只触发独立任务，不 await、不加入来源完成计数、不推送本轮候选。缓存和数据库收到身份后，后续请求/刷新复用；旧深度的观测时间不变。后台最多 2 个在途任务、256 个待执行任务，单任务 10 秒；相同链/子图/查询范围在途复用，成功刷新间隔沿用统一 5 秒配置，失败至少冷却 30 秒并尊重 Retry-After。队列满只跳过此次后台触发，后续请求仍可再触发。金额、用户和 EI/EO 不参与后台身份；切币不取消共享任务，服务关闭时统一取消并等待。
 
 ## 安装与发布
 
@@ -60,6 +60,8 @@ Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains
 候选入口规则由 `deploy/deploy-edge.ps1 -Phase tls -Site candidate` 预览，发布时加 `-Apply`，使用 `candidate-request-filter.conf`、`candidate-cors.conf`、`candidate-real-ip.conf` 和 v2 专属限流区；脚本校验失败恢复原候选配置。发布需同时确认应用、线程产物和 Nginx 规则，单独 `--apply-code` 不改变 IP 额度。安装器在切换 release 前检查并实际启动独立计算线程；缺失线程产物不得切换。保留 `fafafa` 独立站点与旧代理配置。
 
 部署后服务器执行 `dist/verify-service.mjs` 检查 MySQL 版本/TLS、表、Redis 读写及 BSC EI/EO 候选流。构建后本机运行 `node dist/verify-service.mjs --public` 验证 HTTPS 逐行流，公网模式不加载环境文件。上述检查、池身份/深度落库、子图实际后台补池已通过；这不等于前端最终报价已上线。前端 `endpoint/quoter/revision` 切换预览见开发文档。
+
+指定 BSC 币对做首报验收时，沿用 `verify-service`，增加 `--compact --ei-only --repeat --tokens=<逗号分隔代币地址> --amount=<USDT最小单位整数> --fresh-wait-ms=5500 --report=<JSON路径>`，`--origin=http://192.168.31.200:3000` 可复验本机开发来源。USDT 精度固定 18，目标币精度需预先核验，通过 `--decimals` 指定（默认 18）。每对先等待超过缓存期，完成首次流后立即重复；报告包含响应头、首字节、首条完整候选、结束事件、协议池数及两次共享的原始深度观测时间。公网结果包含网络/CDN开销；服务端缓存未清空，不能称为全空库冷启动，也不能把异步来源结束时间当成首次候选时间。
 
 ## 本地验证
 

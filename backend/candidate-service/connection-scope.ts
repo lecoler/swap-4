@@ -8,13 +8,13 @@ import { connectedSequences } from './routes';
 import { addressIdentityHint } from './pool-state';
 
 /** Known identities are resolved locally by PoolState; this scope never reads depth. */
-export function connectionScope(input:CandidateStreamRequest, hints:SourcePool[], known:Pool[], chain:CandidateChain) {
+export function connectionScope(input:CandidateStreamRequest, hints:SourcePool[], known:Pool[], chain:CandidateChain,check:()=>void=()=>{}) {
   const c:Candidates = { tokenIn: input.tokenIn, tokenOut: input.tokenOut, wrappedNative: chain.profile.wrappedNative, maxHops: BigInt(input.maxHops),
     first: input.first, last: input.last, pools: known, currencies: [], commonTokens: chain.source.common, hasRoute: true,
     depths: [], depthStates: [], liquidityFiltered: false, discoveryComplete: true, failures: [] };
   const request = { candidates: c, bindings: bindCandidatePools(known, chain.deployment, { context: input.context }),
     amount: BigInt(input.amount), largestPoolIds: [], depthFiltered: false, context: input.context };
-  const used = new Set(connectedSequences(request, c, input).flatMap((s) => s.columns.flatMap((col) => col.flatMap((e) => e.poolIndex === undefined ? [] : [e.poolIndex]))));
+  const used = new Set(connectedSequences(request, c, input,check).flatMap((s) => s.columns.flatMap((col) => col.flatMap((e) => e.poolIndex === undefined ? [] : [e.poolIndex]))));
   const pools = known.filter((_, i) => used.has(i));
   const identities = new Set(pools.map((p) => `${p.protocol >= 2 ? p.source : ''}:${p.protocol >= 2 ? managerPoolId(p) : p.pool}`.toLowerCase()));
   const endpoints = [input.first.enabled ? input.first.tokenOut : input.tokenIn, input.last.enabled ? input.last.tokenIn : input.tokenOut].map((t) => t.toLowerCase());

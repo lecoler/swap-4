@@ -51,6 +51,17 @@ test('a buffering proxy delivers a full candidate line before another update or 
   }finally{origin.destroy();}
 });
 
+test('a ready candidate gives pending I/O a turn before the producer resumes cached work',async()=>{
+ const stream=new CandidateStream(new AbortController().signal),order:string[]=[];
+ // HTTP uncorks its buffered writes in a next-tick callback.
+ stream.on('data',()=>{process.nextTick(()=>order.push('socket-turn'));});
+ try{
+   await stream.send({version:1,requestId:'yield',sequence:1,type:'candidates',groups:[group('first','1')],pools:[]});
+   order.push('producer-resumed');
+   assert.deepEqual(order,['socket-turn','producer-resumed']);
+ }finally{stream.destroy();}
+});
+
 test('one source stream keeps reading during quotes, coalesces updates and drains the final batch',async()=>{
   const wire=channel(),abort=new AbortController();let input!:CandidateStreamRequest,calls=0;const coverage:boolean[]=[];
   const iterator=backendCandidates({ ...chain.profile.sources,tokenIn:a,tokenOut:b,wrappedNative:chain.profile.wrappedNative,maxHops:4n,intermediates:[] },

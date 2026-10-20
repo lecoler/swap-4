@@ -3,8 +3,10 @@ set -euo pipefail
 stage=$(realpath -- "${1:?staging directory}")
 [[ $EUID == 0 && $stage == /root/muskswap-candidate-* ]]
 ip -4 address | grep -q '192.168.0.104/' || { echo 'APPLICATION_HOST_MISMATCH'; exit 1; }
-# Reuse the existing isolated, verified Node 24 installer; no global Node change.
-bash "$stage/deploy/bootstrap-runtime.sh"
+# Code-only releases reuse the installed runtime without upgrading OS packages.
+if [[ ! -x /opt/muskswap-runtime/node/bin/node ]]; then
+    bash "$stage/deploy/bootstrap-runtime.sh"
+fi
 id muskcandidate >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin muskcandidate
 install -d -m 755 /opt/muskswap-candidate/releases
 install -d -o root -g muskcandidate -m 750 /etc/muskswap-candidate

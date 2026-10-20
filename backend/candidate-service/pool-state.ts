@@ -8,6 +8,8 @@ import { type PoolRecord, recordId, mergeRecord } from './storage';
 import { SharedWork, WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
 import { candidateRpcUrls } from './rpc-config.mjs';
+import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const hintId = (p:SourcePool) => `${p.manager ?? ''}:${p.id}`.toLowerCase();
 const rawId = (p:Pool) => p.protocol >= 2 ? managerPoolId(p) : p.pool;
@@ -19,11 +21,16 @@ export class PoolState {
   private records = new Map<string, PoolRecord>();
   private identities = new Map<string, Pool>();
   private negatives = new Map<string, number>();
+  // Deterministic validation only: every caller-controlled field is part of
+  // the key, scoped to this immutable chain/deployment instance. No depth TTL.
+  private validation=createStaticDiscoveryCache<boolean>(20000);
   private pending = new Map<string, {promise:Promise<PoolRecord | undefined>;priority:WorkPriority}>();
   constructor(readonly chain:CandidateChain, rpc:AggregatorRpc) { this.client = new AggregatorClient(chain.deployment, rpc); }
   seed(rows:readonly PoolRecord[]) {
  for (const r of rows) {
- const key = recordId(r.pool);this.records.set(key, mergeRecord(this.records.get(key), r));
+ const key = recordId(r.pool),old=this.records.get(key),merged=mergeRecord(old,r);
+ if(old===merged)continue;
+ this.records.set(key,merged);
     this.identities.set(hintId(asHint(r.pool)), r.pool);
 }
     while (this.records.size > 20000) this.records.delete(this.records.keys().next().value!);
@@ -143,6 +150,9 @@ export class PoolState {
     }
   }
   valid(pool:Pool) {
+    return this.validation(stringifyCandidates(pool),()=>this.validateIdentity(pool));
+  }
+  private validateIdentity(pool:Pool) {
     try {
  bindCandidatePools([pool], this.chain.deployment, { context: { recipient: this.chain.deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } });
       const hash = this.chain.profile.initCodeHashes[pool.source.toLowerCase()];
