@@ -1,10 +1,10 @@
 import type { ContractFunctionReturnType } from 'viem';
-import { FAST_QUOTER_ABI } from '../../../../domains/swap-aggregator/abi/FastPathQuoter';
-import { fastPathConfig, fastPathRequest } from '../../../../domains/swap-aggregator/fast-path-config';
-import { FAST_QUOTERS } from '../../../../domains/swap-aggregator/deployments/fast-quoters';
-import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import type { AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
-import type { DiscoveryRequest, FastQuoteStage } from '../../../../domains/swap-aggregator/types';
+import { FAST_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/FastPathQuoter';
+import { fastPathConfig, fastPathRequest } from '../../../../src/ecosystems/evm/domains/swap-aggregator/fast-path-config';
+import { FAST_QUOTERS } from '../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/fast-quoters';
+import type { AggregatorClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
+import type { AggregatorCandidateOptions } from '../../../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
+import type { DiscoveryRequest, FastQuoteStage } from '../../../../src/ecosystems/evm/domains/swap-aggregator/types';
 
 export async function fastQuote(request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions): Promise<FastQuoteStage | undefined> {
   const deployment = FAST_QUOTERS[client.deployment.chainId];

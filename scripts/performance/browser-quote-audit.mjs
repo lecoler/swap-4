@@ -29,7 +29,7 @@ if (import.meta.env.DEV) {
   panel.style.cssText = 'position:fixed;bottom:4px;left:4px;z-index:2147483647;background:#fff;color:#111;border:1px solid #888;padding:8px;max-width:420px;font:12px monospace';
   const status = document.createElement('span'), report = document.createElement('pre');
   report.id = 'quote-audit-report';report.style.cssText = 'max-height:160px;overflow:auto;white-space:pre-wrap';
-  const requests = [], quoteEntries = [];
+  const requests = [], quoteEntries = [], sources = new WeakMap();let sourceCount = 0;
   const snapshot = () => JSON.stringify({ version: 2, generatedAt: new Date().toISOString(),
     requests, quoteEntries, runs: audit.report() }, null, 2);
   const refresh = () => { report.textContent = snapshot(); };
@@ -78,13 +78,18 @@ if (import.meta.env.DEV) {
   frame = requestAnimationFrame(poll);
 
   const wrappedQuote = async function(context, options) {
+    if (!sources.has(this)) sources.set(this, ++sourceCount);
     const entry = { ...contextFields(context), at: Math.round(performance.now()), firstOnly: !!options.firstOnly,
-      requestKey: options.requestKey, slippageBps: context.slippageBps };
+      source: sources.get(this), requestKey: options.requestKey, slippageBps: context.slippageBps };
     quoteEntries.push(entry);if (quoteEntries.length > 40)quoteEntries.shift();
     options.signal?.addEventListener('abort', () => { entry.abortedAt = Math.round(performance.now()); }, { once: true });
     // The collector binds chain only after pair, amount and quote side match.
     const attempt = audit.attempt(contextFields(context), !!options.firstOnly);
-    if (!attempt) return originals.quote.call(this, context, options);
+    if (!attempt) {
+      try { return await originals.quote.call(this, context, options); }
+      catch (error) { entry.error = errorState(error);throw error; }
+      finally { entry.endedAt = Math.round(performance.now()); }
+    }
     const compared = { slippageBps: context.slippageBps, exactOutTaxBps: context.exactOutTaxBps,
       feeMode: context.feeMode, feeConfigVersion: context.feeConfigVersion,
       inputRouting: JSON.stringify(context.inputToken.v2Routing), outputRouting: JSON.stringify(context.outputToken.v2Routing),
@@ -99,7 +104,8 @@ if (import.meta.env.DEV) {
         beforeSearch: () => { enter();options.beforeSearch?.(); },
         onProgress: (value) => { audit.progress(attempt, quoteFields(value, context));options.onProgress?.(value); } });
       audit.endAttempt(attempt, 'ok', quoteFields(result, context));return result;
-    } catch (error) { audit.endAttempt(attempt, errorState(error));throw error; }
+    } catch (error) { entry.error = errorState(error);audit.endAttempt(attempt, errorState(error));throw error; }
+    finally { entry.endedAt = Math.round(performance.now()); }
   };
   AggregatorQuoteSource.prototype.quote = wrappedQuote;
   const bind = (client) => {

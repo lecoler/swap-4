@@ -21,7 +21,7 @@ import { bscDeployment, CHAIN, RPC, DEPLOYMENT } from '../scripts/deployment.mjs
 import { geniusFixture, GENIUS_SAMPLES } from '../scripts/genius.mjs';
 import { AGGREGATOR_ABI_REVISION_PREFIX } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/version';
 import { createWorkerComparisonQuoteSource as createAggregatorModeQuoteSource } from '../../shared/worker-comparison-source';
-import { bscLegacyFastRoutes } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-fast-routes';
+import { bscLegacyFastRoutes } from '../../shared/quote-comparison/bsc-fast-routes';
 import { BSC_DISCOVERY_POLICY, bscSourceProfile } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/bsc';
 import { getMarketClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { getMarketConfig } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-config';

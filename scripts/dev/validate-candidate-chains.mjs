@@ -16,7 +16,7 @@ import { MemoryPoolStore } from "../../backend/candidate-service/storage";
 import { SharedWork } from "../../backend/candidate-service/work";
 import { ComputePool } from "../../backend/candidate-service/compute-pool";
 import { AggregatorClient, betterRouteQuote } from "../../src/ecosystems/evm/domains/swap-aggregator/client";
-import { backendCandidates } from "../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates";
+import { backendCandidates } from "../../ca/swap/shared/quote-comparison/backend-candidates";
 import { EMPTY_BOUNDARY } from "../../src/ecosystems/evm/domains/swap-aggregator/candidate-request";
 import { stringifyCandidates } from "../../src/ecosystems/evm/domains/swap-aggregator/layered-types";
 import { ROUTER_CHAINS } from "../../ca/swap/shared/production-router.mjs";

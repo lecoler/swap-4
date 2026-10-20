@@ -42,7 +42,7 @@ async function main() {
       creationHash: keccak256(artifact.bytecode), runtimeHash: keccak256(artifact.runtime) };
     const payload = { chainId, status: 'ready-for-review', sourceHash: artifact.sourceHash, compiler: artifact.compiler, runtimeBytes: artifact.runtimeBytes,
       row, gasPriceCapWei: gasPriceCap.toString(), extraFeeEstimateWei: extra.toString(), estimatedCostWei: (estimatedGas * price + extra).toString(), maximumCostWei: (gasLimit * gasPriceCap + extra * 2n).toString(),
-      funded: balance >= gasLimit * gasPriceCap + extra * 2n, endpoint: 'https://api.muskswap.ai/v2/candidates', revision: `${slug}-candidates-${artifact.sourceHash.slice(2, 14)}` };
+      funded: balance >= gasLimit * gasPriceCap + extra * 2n, quoteEndpoint: 'https://api.muskswap.ai/v3/quote', revision: `${slug}-candidates-${artifact.sourceHash.slice(2, 14)}` };
     const preview = { ...payload, previewHash: keccak256(toHex(json(payload))) };
     await fs.mkdir('.tmp/layered-quoter', { recursive: true });await write(previewFile, preview);console.log(json(preview));return;
   }
@@ -66,8 +66,10 @@ async function main() {
       ...(chainId === 8453 ? { extraFees } : {}) });
   }
   record.status = 'complete';record.verifiedAt = new Date().toISOString();await write(manifestFile, record);
-  const config = { endpoint: saved.endpoint, quoter: saved.row.address, revision: saved.revision };
-  if (chainId === 56) await fs.writeFile(configFile, `// Generated after receipt/runtime verification by ca/swap/shared/deploy-layered-quoter.mjs.\nimport type { CandidateServiceConfig } from '../layered-types';\nexport const BSC_CANDIDATE_SERVICE: CandidateServiceConfig | undefined = ${JSON.stringify(config, null, 2)};\n`);
+  // Historical deployment journals retain their reviewed preview hash and URL.
+  // Runtime frontend configuration always uses the current public protocol.
+  const config = { quoteEndpoint: 'https://api.muskswap.ai/v3/quote', quoter: saved.row.address, revision: saved.revision };
+  if (chainId === 56) await fs.writeFile(configFile, `// Generated after receipt/runtime verification by ca/swap/shared/deploy-layered-quoter.mjs.\nimport type { QuoteServiceConfig } from '../layered-types';\nexport const BSC_CANDIDATE_SERVICE: QuoteServiceConfig | undefined = ${JSON.stringify(config, null, 2)};\n`);
   else {
     const file = 'src/ecosystems/evm/domains/swap-aggregator/deployments/candidate-services.json', configs = await read(file) ?? {};
     configs[chainId] = config;await write(file, configs);

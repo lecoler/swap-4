@@ -108,9 +108,7 @@ import { marketBoundary, marketPool, marketDiscoveryTokens } from '${domain}/mar
 import { toHex, decodeFunctionData, encodeFunctionData, decodeFunctionResult, parseAbi, parseUnits } from 'viem';
 import { PATH_QUOTER_ABI } from '${domain}/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '/src/ecosystems/evm/domains/rpc/read-multicall';
-import { POOL_SNAPSHOTS_ABI } from '${domain}/abi/PoolSnapshots';
-import { POOL_SNAPSHOT_PAGE_ABI } from '${domain}/abi/PoolSnapshotPage';
-import { POOL_IDENTITY_PAGE_ABI } from '${domain}/abi/PoolIdentityPage';
+import { CANDIDATES_ABI } from '${domain}/abi/CandidatePools';
 import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
 import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
 import { TOKEN_PRICE_LENS_ABI } from '${domain}/abi/TokenPriceLens';
@@ -158,7 +156,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
     const record = { to, rpcId: ++seq, startedMs: Math.round(started-start), ms: 0, operation: 'identity', phase };rpcCalls.push(record);
     try {
-      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, POOL_IDENTITY_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
+      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, CANDIDATES_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
         const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
         if (decoded.functionName === 'aggregate3') record.calls = decoded.args[0].length;
         if (decoded.functionName.startsWith('quoteRoutes')) {

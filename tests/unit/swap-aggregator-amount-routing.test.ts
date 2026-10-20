@@ -10,8 +10,10 @@ import { clearAggregatorRouteMemoryForTests, getAggregatorRoute, saveAggregatorR
 import type { AggregatorRouteRecord } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
 import type { AggregatorDeployment, Candidates, Pool, PoolSnapshot, SearchRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { POOL_SNAPSHOTS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshots';
+import { CANDIDATES_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 
+const POOL_SNAPSHOTS_ABI = CANDIDATES_ABI.filter((entry) => entry.type === 'function'
+  && (entry.name === 'readV2Snapshots' || entry.name === 'readV3Snapshots' || entry.name === 'readV4Snapshots'));
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const U = 10n ** 18n, Q = 1n << 96n;
 const pool = (id: number, x = 1, y = 2, fee = 3000, protocol: 0 | 1 | 2 = 1): Pool => ({

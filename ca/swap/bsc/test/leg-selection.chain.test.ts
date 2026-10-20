@@ -24,7 +24,7 @@ import { connectionScope } from '../../../../backend/candidate-service/connectio
 import { mergePools } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/identity';
 import type { SourceResult } from '../../../../backend/candidate-service/sources';
 import { eligible } from '../../../../backend/candidate-service/service';
-import { backendCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates';
+import { backendCandidates } from '../../shared/quote-comparison/backend-candidates';
 import { stringifyCandidates } from '../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 
 const harness = '0x0000000000000000000000000000000000b3e001' as Address;

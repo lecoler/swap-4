@@ -1,14 +1,14 @@
-import { stableHash, type AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import { EMPTY_BOUNDARY } from '../../../../domains/swap-aggregator/candidate-request';
-import { parseCandidates, stringifyCandidates, type CandidateQuoteGroup, type CandidateServiceConfig, type CandidateStreamEvent, type CandidateStreamRequest, type LayeredCandidates } from '../../../../domains/swap-aggregator/layered-types';
-import type { AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
-import type { CandidateStage, DiscoveryRequest, Pool, KnownPoolRoutes, FastQuoteStage } from '../../../../domains/swap-aggregator/types';
-import { poolIdentity } from '../../../../domains/swap-aggregator/pool-address';
-import { candidateGroupIdentity, uniqueCandidateGroups } from '../../../../domains/swap-aggregator/candidate-group-identity';
-import { pricePoolScope, rememberCandidatePricePools } from '../../../../domains/swap-aggregator/price-pools';
-import { parseRetryAfter, wait as waitForRetry } from '../../../../../../shared/http/source-transport';
-import { CANDIDATE_COMPACT_MEDIA, candidateWireDecoder, type CompactCandidateEvent } from '../../../../domains/swap-aggregator/candidate-wire';
-import { COLD_QUOTE_BURST_WINDOW_MS } from '../../quote/quote-request-policy';
+import { stableHash, type AggregatorClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { EMPTY_BOUNDARY } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { parseCandidates, stringifyCandidates, type CandidateQuoteGroup, type CandidateServiceConfig, type CandidateStreamEvent, type CandidateStreamRequest, type LayeredCandidates } from '../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { AggregatorCandidateOptions } from '../../../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
+import type { CandidateStage, DiscoveryRequest, Pool, KnownPoolRoutes, FastQuoteStage } from '../../../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { poolIdentity } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { candidateGroupIdentity, uniqueCandidateGroups } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { pricePoolScope, rememberCandidatePricePools } from '../../../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { parseRetryAfter, wait as waitForRetry } from '../../../../src/shared/http/source-transport';
+import { CANDIDATE_COMPACT_MEDIA, candidateWireDecoder, type CompactCandidateEvent } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
+import { COLD_QUOTE_BURST_WINDOW_MS } from '../../../../src/ecosystems/evm/features/swap/quote/quote-request-policy';
 
 export async function* readCandidateStream(response:Response, requestId:string, signal:AbortSignal):AsyncGenerator<CandidateStreamEvent> {
   if (!response.ok || !response.body) throw Error(`CANDIDATE_HTTP_${response.status}`);

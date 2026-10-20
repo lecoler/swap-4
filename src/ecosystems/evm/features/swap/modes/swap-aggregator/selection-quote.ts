@@ -27,9 +27,9 @@ function waitForWarmup(pending: Promise<void>, signal?: AbortSignal): Promise<vo
 }
 
 /** Shares the registered quote source, route cache and candidate flights. Never exposes a seed as executable. */
-export function withSelectionQuote(source: AggregatorQuoteSource, scope: (context: QuoteRequestContext) => string): QuoteSource {
+export function withSelectionQuote(source: AggregatorQuoteSource, scope: (context: QuoteRequestContext) => string,
+  streamsQuotes: (context: QuoteRequestContext) => boolean = () => false): QuoteSource {
   const quote = source.quote.bind(source);
-  // exactOutTaxBps belongs to legacy RouteFi compatibility; aggregator losses are prepared per route.
   const pendingQuote = sharePendingAggregatorQuote(quote, (context) => `${scope(context)}:${activeAmount(context)}`);
   const rates = new Map<string, { rate: QuoteRate; amount: string }>();
   let warmup: Warmup | undefined;
@@ -53,6 +53,24 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
         const key = scope(context), cached = read(key);
         const amount = activeAmount(context);
         if (cached?.amount === amount) { options.onRate(cached.rate);return; }
+        if (streamsQuotes(context)) {
+          // The server owns fast/full comparison. A same-amount user request joins
+          // this flight instead of cancelling the stream and repeating its POST.
+          let published = false;
+          const record = (result: QuoteResult) => {
+            if (options.signal.aborted) return;
+            const currentKey = scope(context);
+            remember(currentKey, result, 'seed', context);
+            const rate = read(currentKey)?.rate;
+            if (rate) { published = true;options.onRate(rate); }
+          };
+          await pendingQuote(context, { requestKey: `selection:${key}`, signal: options.signal, onProgress: record })
+            .then((result) => { if (!published) record(result); })
+            // Optional warmup failure publishes no estimate. An explicitly cancelled
+            // selection still rejects; actual-amount callers receive their own error.
+            .catch(() => checkAborted(options.signal));
+          return;
+        }
         if (warmup?.key !== key || warmup.amount !== amount || warmup.controller.signal.aborted) {
           warmup?.controller.abort();
           const entry: Warmup = { key, amount, controller: new AbortController(), claimed: false, waitingForSources: false, done: Promise.resolve() };

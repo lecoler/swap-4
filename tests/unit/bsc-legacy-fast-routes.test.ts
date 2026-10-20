@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, keccak256, parseAbiParameters, type Address, type Hex } from 'viem';
 import { bscLegacyFastRoutes as readFastRoutes, bscLegacyRouteCandidates, createBscLegacyRouteReader,
-  type BscLegacyFastRouteOptions, type BscLegacyRouteReader } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-fast-routes';
+  type BscLegacyFastRouteOptions, type BscLegacyRouteReader } from '../../ca/swap/shared/quote-comparison/bsc-fast-routes';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
@@ -15,7 +15,7 @@ import { enumerateCompleteRoutes } from '../../src/ecosystems/evm/domains/swap-a
 import { V2_ADAPTER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/UniswapV2Adapter';
 import type { Boundary } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { getSwapRefreshIntervalMs } from '../../src/ecosystems/evm/config/quote-lifetime';
-import { BSC_FAST_ROUTE_ABI } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-fast-routes/abi';
+import { BSC_FAST_ROUTE_ABI } from '../../ca/swap/shared/quote-comparison/bsc-fast-routes/abi';
 
 const isolatedReaders = new WeakMap<AggregatorClient, BscLegacyRouteReader>();
 function bscLegacyFastRoutes(request: Parameters<typeof readFastRoutes>[0], client: AggregatorClient, options: BscLegacyFastRouteOptions) {

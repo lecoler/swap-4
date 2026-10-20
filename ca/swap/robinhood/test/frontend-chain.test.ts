@@ -11,7 +11,6 @@ import { AggregatorClient, type AggregatorRpc } from '../../../../src/ecosystems
 import { selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
 import { createAmountRouteSelector } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
 import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_AGGREGATOR_SOURCES, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
-import { POOL_SNAPSHOTS_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshots';
 import { AggregatorQuoteSource } from '../../../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
 import { measureAggregatorTax } from '../../../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
 import { aggregatorSwapTx } from '../../../../src/ecosystems/evm/domains/swap-aggregator/final-quote';
@@ -226,7 +225,7 @@ for (const { name, token, sell, input } of samples) {
           let count=0,method='aggregate3';
           const protocolCounts: Record<string, number> = {};
           for(const payload of payloads){
-            const decoded = decodeFunctionData({ abi: [...CANDIDATES_ABI, ...POOL_SNAPSHOTS_ABI, ...poolIdentityAbi], data: payload });
+            const decoded = decodeFunctionData({ abi: [...CANDIDATES_ABI, ...poolIdentityAbi], data: payload });
             if (['token0', 'token1', 'factory', 'fee'].includes(decoded.functionName)) {
               count++;protocolCounts.identity = (protocolCounts.identity ?? 0) + 1;continue;
             }

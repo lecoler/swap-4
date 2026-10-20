@@ -1,5 +1,5 @@
 import type { Abi } from 'viem';
-export { V2_ADAPTER_ABI as BOUNDARY_QUOTE_ABI } from '../../../../../domains/swap-aggregator/abi/UniswapV2Adapter';
+export { V2_ADAPTER_ABI as BOUNDARY_QUOTE_ABI } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/abi/UniswapV2Adapter';
 
 const route = [
   { name: 'legs', type: 'tuple[]', components: [

@@ -5,7 +5,7 @@ import { rpc, MULTICALL, parallelMap } from '../../../../scripts/lib/robinhood-v
 import { USER } from './vm.mjs';
 import type { chainFixture } from '../scripts/validate-chain.mjs';
 import { AggregatorClient, type AggregatorRpc } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { POOL_SNAPSHOTS_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshots';
+import { CANDIDATES_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 import { PATH_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '../../../../src/ecosystems/evm/domains/rpc/read-multicall';
 import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -14,6 +14,9 @@ import type { AggregatorDeployment, Candidates, DiscoveryRequest, Pool, PoolSnap
 import { createAmountRouteSelector } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
 import { selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
 import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+
+const POOL_SNAPSHOTS_ABI = CANDIDATES_ABI.filter((entry) => entry.type === 'function'
+  && (entry.name === 'readV2Snapshots' || entry.name === 'readV3Snapshots' || entry.name === 'readV4Snapshots'));
 
 /** No directory/third-party data, no RPC continuation: one V2/V3 read and one call per quote direction. */
 export async function benchmarkV2V3Single(f: Awaited<ReturnType<typeof chainFixture>>, deployment: AggregatorDeployment,

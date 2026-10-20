@@ -1,18 +1,18 @@
 import { decodeAbiParameters, decodeFunctionResult, encodeFunctionData, keccak256, parseAbiParameters, type Abi, type Address, type Hex } from 'viem';
-import { ZERO_ADDRESS } from '../../../../../config/chain-addresses';
-import { getSwapRefreshIntervalMs } from '../../../../../config/quote-lifetime';
+import { ZERO_ADDRESS } from '../../../../../src/ecosystems/evm/config/chain-addresses';
+import { getSwapRefreshIntervalMs } from '../../../../../src/ecosystems/evm/config/quote-lifetime';
 import { BSC_FAST_ROUTE_CONFIG } from './config';
 import { BSC_FAST_ROUTE_ABI, BOUNDARY_QUOTE_ABI as ADAPTER_ABI } from './abi';
 import type { ChildRoutingHint, LegacyRoute, LegacyRouteLeg } from './types';
-import { bindCandidatePools, type AggregatorClient, type QuotePreparation } from '../../../../../domains/swap-aggregator/client';
-import { EMPTY_BOUNDARY } from '../../../../../domains/swap-aggregator/candidate-request';
-import { BSC_AGGREGATOR_PROFILE } from '../../../../../domains/swap-aggregator/config/bsc';
-import { candidatePoolKey, computeInfinityPoolId, computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
-import type { Boundary, DiscoveryRequest, KnownPoolRoutes, Pool } from '../../../../../domains/swap-aggregator/types';
-import { createRouteEdges, matchesBoundary } from '../../../../../domains/swap-aggregator/route-enumeration';
-import { checkAborted } from '../pool-sources/compat';
-import { resolvePoolIdentity } from '../pool-identity';
-import { infinityCandidate } from '../infinity-pool-identity';
+import { bindCandidatePools, type AggregatorClient, type QuotePreparation } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { EMPTY_BOUNDARY } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { BSC_AGGREGATOR_PROFILE } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/config/bsc';
+import { candidatePoolKey, computeInfinityPoolId, computeV4PoolId } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import type { Boundary, DiscoveryRequest, KnownPoolRoutes, Pool } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { createRouteEdges, matchesBoundary } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/route-enumeration';
+import { checkAborted } from '../../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/compat';
+import { resolvePoolIdentity } from '../../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-identity';
+import { infinityCandidate } from '../../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/infinity-pool-identity';
 
 // These tuple layouts match the old BSC registry interfaces, not the new keys.
 const UNI_POOL = parseAbiParameters('(bytes32 poolId,bytes32 venueKey,address poolManager,address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks,bytes hookData,bytes32 hookDataHash,bool quoteEnabled,bool swapEnabled,uint8 hookStatus,bytes extraData),bool');

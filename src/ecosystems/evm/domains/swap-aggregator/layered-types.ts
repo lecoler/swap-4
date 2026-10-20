@@ -1,4 +1,4 @@
-import type { Address, Hex } from 'viem';
+import type { Address } from 'viem';
 import type { Boundary, Pool, PoolSnapshot, QuoteLeg, SearchRequest } from './types';
 
 export const CANDIDATE_STREAM_VERSION = 1;
@@ -25,8 +25,11 @@ export interface LayeredCandidates {
   kind: 'layered'; tokenIn: Address; tokenOut: Address; wrappedNative: Address; maxHops: bigint;
   first: Boundary; last: Boundary; pools: readonly Pool[]; groups: readonly CandidateQuoteGroup[]; sourcesComplete: boolean;
 }
-export interface CandidateServiceConfig { endpoint: string; quoter: Address; revision: string; quoteEndpoint?: string }
-export const legIdentity = (leg: QuoteLeg) => [leg.tokenIn,leg.tokenOut,leg.adapter,leg.protocol,leg.data,leg.context].join(':').toLowerCase();
+/** Internal candidate transport, used only by explicit comparison tools. */
+export interface CandidateServiceConfig { endpoint: string; quoter: Address; revision: string }
+/** Public v3 service; an old candidate URL cannot activate this flow. */
+export interface QuoteServiceConfig { quoteEndpoint: string; quoter: Address; revision: string }
+export const legIdentity = (leg: QuoteLeg) => [leg.tokenIn, leg.tokenOut, leg.adapter, leg.protocol, leg.data, leg.context].join(':').toLowerCase();
 export const stringifyCandidates = (value: unknown) => JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? { $uint: item.toString() } : item);
 export const parseCandidates = (text: string): unknown => JSON.parse(text, (_key, item) => {
   if (item && typeof item === 'object' && Object.keys(item).length === 1 && typeof item.$uint === 'string' && /^(0|[1-9]\d{0,77})$/.test(item.$uint)) return BigInt(item.$uint);
@@ -38,7 +41,7 @@ export function packCandidateGroups(groups: readonly CandidateQuoteGroup[]) {
   return { legs, groups: groups.map(({ legs: input, group }) => {
     const mapping = input.map((leg) => {
       const key = legIdentity(leg);let index = indices.get(key);
-      if (index === undefined) { index=BigInt(legs.length);indices.set(key,index);legs.push(leg); }return index;
+      if (index === undefined) { index = BigInt(legs.length);indices.set(key, index);legs.push(leg); } return index;
     });
     return { ...group, nodes: group.nodes.map((node) => ({ ...node, leg: mapping[Number(node.leg)] })) };
   }) };
