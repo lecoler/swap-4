@@ -122,9 +122,16 @@ export function createTransactionRecordsClient(
   };
 }
 
-let defaultClient: TransactionRecordsClient | undefined;
+// 后端迁移期间停用页面 HTTP 查询；迁移完成后在此恢复远程客户端。
+const defaultClient: TransactionRecordsClient = {
+  async getStatistics() {
+    return { quantity: '', rank: '' };
+  },
+  async getPage() {
+    return { total: 0, rows: [] };
+  },
+};
 
 export function getDefaultTransactionRecordsClient(): TransactionRecordsClient {
-  defaultClient ??= createTransactionRecordsClient();
   return defaultClient;
 }

@@ -236,7 +236,7 @@ describe('transaction records client', () => {
     await expect(client.getPage({ chainId: 56, address: '0xabc', page: 1 })).rejects.toThrow();
   });
 
-  it('lazily reuses the default client', () => {
+  it('reuses the default client', () => {
     expect(getDefaultTransactionRecordsClient()).toBe(getDefaultTransactionRecordsClient());
   });
 });

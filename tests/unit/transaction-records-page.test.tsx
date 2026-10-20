@@ -79,6 +79,33 @@ afterEach(() => {
 });
 
 describe('TransactionRecordsPage', () => {
+  it('defaults to empty data without HTTP during migration, including wallet and chain changes', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('HTTP must remain paused'));
+    const onConnectWallet = vi.fn();
+    const view = render(<TransactionRecordsPage chainId={56} onConnectWallet={onConnectWallet} />);
+    expect(screen.getByRole('button', { name: 'Connect Wallet' })).toBeTruthy();
+
+    for (const props of [
+      { chainId: 56, walletAddress: '0xabc' },
+      { chainId: 56, walletAddress: '0xdef' },
+      { chainId: -1, walletAddress: 'solana-wallet' },
+    ]) {
+      await act(async () => {
+        view.rerender(<TransactionRecordsPage {...props} onConnectWallet={onConnectWallet} />);
+      });
+      expect(await screen.findByText('No transaction records')).toBeTruthy();
+      const overview = document.querySelector('.transaction-records-overview') as HTMLElement;
+      expect(within(overview).getAllByText('--')).toHaveLength(2);
+      expect(screen.getByText('Page 1 of 1')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole('status', { name: 'Loading statistics' })).toBeNull();
+      expect(screen.queryByRole('status', { name: 'Loading transaction records' })).toBeNull();
+      expect(screen.queryByText('Failed to load points and ranking.')).toBeNull();
+      expect(screen.queryByText('Failed to load transaction records.')).toBeNull();
+      expect(fetcher).not.toHaveBeenCalled();
+    }
+  });
+
   it('prompts a disconnected user without requesting private records', () => {
     const getStatistics = vi.fn<TransactionRecordsClient['getStatistics']>();
     const getPage = vi.fn<TransactionRecordsClient['getPage']>();

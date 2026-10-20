@@ -84,6 +84,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | Banner 加载 | `components/swap/use-banner-content.ts`；调用方决定缓存读取与后台刷新时机 |
 | 节目单 | `token-ranking/use-token-ranking-content.ts` 共用缓存回显、后台刷新及切链/币表隔离；`TokenRankingLoading.tsx` 提供品牌占位，`TokenRankingPanel.tsx` 完整展示列表并在刷新时保留内容，随页面自然滚动 |
 | 第三方 HTTP | `shared/http/source-http.ts` 管理缓存/在途共享；`source-transport.ts` 管理来源隔离、冷却及有限重试；`market-source-options.ts` 为 DEX/Gecko 配置直连失败回退，规则见池来源文档 |
+| 交易记录页 | `shared/transaction-records/` 供 EVM/Solana 共用。后端迁移期间，`client.ts` 默认返回空记录与空积分/排名，不发送 HTTP；远程客户端保留，迁移完成后由此恢复接入。交易提交后的本地历史及回执跟踪仍归各生态 |
 | K 线数据 | `shared/market/gecko-kline-client.ts` 复用公共 HTTP；`use-kline-request.ts` 管理页面请求生命周期。生态保留地址、网络和池解析，分别创建传输状态实例 |
 | Solana 轻量展示 | `solana/components/solana-token-view.tsx`；`domains/risk-cache.ts` 在风险请求完成后生成摘要，`domains/mint-program-observer.ts` 按选中代币延迟探测，首屏不静态加载这些实现 |
 | 钱包按钮 | [WalletActionButton.tsx](../../src/shared/components/wallet/WalletActionButton.tsx)，只共享呈现 |
