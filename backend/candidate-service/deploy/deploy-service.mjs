@@ -13,7 +13,7 @@ const hosts = { app: 'root@119.8.120.179', data: 'root@119.8.61.95' };
 const pem = 'C:/Users/WINDOWS/Downloads/mi/muskKey.pem';
 const options = ['-F', process.platform === 'win32' ? 'NUL' : '/dev/null', '-i', pem, '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none',
   '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${path.join(directory, 'deploy/known_hosts')}`, '-o', 'ConnectTimeout=10'];
-const publicFiles = ['package.json', 'package-lock.json', 'schema.sql', 'dist/server.mjs', 'dist/compute-worker.mjs', 'dist/verify-service.mjs', 'dist/subgraphs.conf',
+const publicFiles = ['package.json', 'package-lock.json', 'schema.sql', 'dist/server.mjs', 'dist/compute-worker.mjs', 'dist/verify-service.mjs', 'dist/subgraphs.conf', 'dist/quote-probe.json',
   ...['prepare-data.sh', 'prepare-app.sh', 'activate-app.sh', 'provision-data.py', 'provision-app.py', 'candidate.service', 'mysql.service', 'mysql.cnf',
     'redis.service', 'data-firewall.service', 'data-firewall.sh', 'launch.mjs'].map((f) => `deploy/${f}`)];
 

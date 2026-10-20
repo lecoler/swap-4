@@ -81,6 +81,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
     discoveryRevision?: string | ((chainId: number) => string);
     candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => AsyncIterable<CandidateStage>;
+    serverQuotes?: (chainId: number) => boolean;
     discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
@@ -104,9 +105,10 @@ export class AggregatorQuoteSource implements QuoteSource {
       options.onPrepared?.();
       const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision(context.chainId) : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
       const failureScope = { ...failedLegContextScope(context, deployment), recipient: prepare.context.recipient };
-      const exclusions = failedLegRevision(failureScope);
+      const serverQuote = this.dependencies.serverQuotes?.(context.chainId) ?? false;
+      const exclusions = serverQuote ? '' : failedLegRevision(failureScope);
       const generation = beginAggregatorRouteRequest(identity);
-      const current = () => generation.current() && !options.signal?.aborted && failedLegRevision(failureScope) === exclusions;
+      const current = () => generation.current() && !options.signal?.aborted && (serverQuote || failedLegRevision(failureScope) === exclusions);
       const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
       const client = this.dependencies.client?.(deployment) ?? new AggregatorClient(deployment);
       const eo = context.quoteSide === 'exactOut';
@@ -114,7 +116,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
       prepare.allowLeg = exclusions ? (leg) => !isBlockedLeg(leg, failureScope) : undefined;
       prepare.excludedLegRevision = exclusions;
-      const planAllowed = (plan: RouteQuote['plan']) => !hasBlockedPlan(plan, failureScope);
+      const planAllowed = (plan: RouteQuote['plan']) => serverQuote || !hasBlockedPlan(plan, failureScope);
       active();
       const pricingKey = stableHash([identity, amount, eo, exclusions, prepare.context, prepare.account, prepare.boundaries,
         context.feeMode, context.feeConfigVersion]);
@@ -125,7 +127,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
         const routeHash = stableHash(planStructure(quote.plan));
         const request = aggregatorSwapRequest(context, quote, prepare.context.recipient);
-        const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', deployment, context, quoteContext: prepare.context, quote, request,
+        const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', serverQuote, deployment, context, quoteContext: prepare.context, quote, request,
           createdAt, routeHash, approvalSpender: prepare.presentation?.approvalSpender, ...diagnostics };
         this.lastAmountQuote = { pricingKey, raw };
         const inputAmount = quote.amountIn.toString();
@@ -272,7 +274,9 @@ export class AggregatorQuoteSource implements QuoteSource {
             }
             active();
             processed = { quote: found.quote, quotedAt: found.quotedAt, prepared, priced, pricedAt };
-            if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
+            // An older stream result cannot replace a fresher fixed refresh of
+            // that route. A different route still competes after freshness checks.
+            if (!best || sameRoute && pricedAt >= bestQuotedAt || !sameRoute && better(priced, best)) accept(priced, diagnostic(found), pricedAt);
             else persist(0, amount.toString());
           };
           let found: TimedSearchResult;
@@ -333,7 +337,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               }
               const fingerprint = stableHash([candidates.pools, 'currencyPaths' in candidates ? candidates.currencyPaths : undefined, candidates.first, candidates.last,
                 'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map((g) => [g.id, g.revision]) : undefined,
-                'kind' in candidates && candidates.kind === 'fast-quote' ? candidates.result.quote.plan : undefined,
+                'kind' in candidates && candidates.kind === 'fast-quote' ? [candidates.result.quote, candidates.quotedAt] : undefined,
                 'kind' in candidates ? candidates.kind : [candidates.depths, candidates.depthStates, candidates.snapshots]]);
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
               previous = fingerprint;

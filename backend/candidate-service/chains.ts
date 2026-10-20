@@ -8,6 +8,7 @@ import { robinhoodSourceProfile, ROBINHOOD_DISCOVERY_POLICY } from '../../src/ec
 import { xlayerSourceProfile, XLAYER_DISCOVERY_POLICY } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/xlayer';
 import { ROBINHOOD_TOKEN_PROFILE, ROBINHOOD_HOT_TOKENS } from '../../src/ecosystems/evm/config/profiles/robinhood/tokens';
 import type { HookFormulaRules } from './formula';
+import { CANDIDATE_SERVICES } from '../../src/ecosystems/evm/domains/swap-aggregator/deployments/candidate-services';
 // Only reviewed swap-callback rules belong here; no active callback profiles
 // have been established yet. Passive Hooks are identified from their permissions.
 const hookFormulaRules:Readonly<Record<number, HookFormulaRules>> = {};
@@ -38,3 +39,8 @@ export function candidateChain(chainId:number) {
   return { profile: getAggregatorProfile(chainId), source, policy: entry[1], deployment, hookFormulaRules: hookFormulaRules[chainId] ?? {} };
 }
 export type CandidateChain = ReturnType<typeof candidateChain>;
+export function quoteDeployment(chainId:number) {
+  const deployment=candidateChain(chainId).deployment,quoter=CANDIDATE_SERVICES[chainId]?.quoter;
+  if(!quoter)throw Error('LAYERED_QUOTER_NOT_CONFIGURED');
+  return {...deployment,contracts:{...deployment.contracts,LayeredPathQuoter:quoter}};
+}

@@ -20,9 +20,11 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 | CANDIDATE_UNISWAP_API_KEY | 可选，服务端 Uniswap Quote 认证；未配置不请求此来源，不进入前端、日志或报告 |
 | CANDIDATE_HOST / CANDIDATE_PORT | 默认本机 127.0.0.1:18066，未对外发布 |
 
-本目录运行 `npm ci`、`npm run check`、`npm test`；测试自动构建主程序及计算线程，单独构建使用 `npm run build`。启动用 `npm start`，由进程管理器注入环境。产物 `dist/server.mjs` 与 `dist/compute-worker.mjs` 必须一同部署；不上传本机环境文件。数据库连接失败仅输出分类。
+本目录运行 `npm ci`、`npm run check`、`npm test`；测试自动构建主程序、计算线程及只读报价运行时，单独构建使用 `npm run build`。启动用 `npm start`，由进程管理器注入环境。产物 `dist/server.mjs`、`dist/compute-worker.mjs` 与 `dist/quote-probe.json` 必须一同部署；不上传本机环境文件。数据库连接失败仅输出分类。
 
 接口为 POST /v2/candidates，只采集池和组装候选。前端启用需要同链已核验的新 LayeredPathQuoter 地址；上述六链均已部署核验并配置。
+
+当前开发分支新增 `POST /v2/quote`：后端按真实金额选路、执行本轮单腿探测，逐次返回胜出 plan；前端继续固定路线刷新及交易编码。新接口及 Nginx 路径尚未部署，生产配置未启用 `quoteEndpoint`，旧候选接口继续使用。只读探测通过 RPC `stateOverride` 运行，不广播合约部署；节点须支持此能力。字段、未知结果边界及切换方式统一见[流式报价设计](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#下一版后端流式寻优与前端固定路线刷新)。
 
 Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
@@ -70,6 +72,7 @@ Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains
 - `node deploy/verify-edge.mjs --public`：部署验收，向公网发送少量无效候选 POST，核验 TLS、来源、429/CORS、恢复及其他站点，不触发来源/RPC；`--local-tls` 只在应用服务器运行，补验真实不同回环 IP 和 443/9999 共用额度。CDN 拓扑变化时还须核对候选访问日志的客户端与 `peer`，不能仅凭收到 429 判定真实 IP 正确。
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
 - 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v2-pathquoter-本地验证)。
+- 新报价路径对照：本目录以程序正常加载后端配置后，运行 `node --import tsx benchmark-service.mjs --quote-local --output=../../.tmp/backend-candidates-validation/stream-quote-five.json`；再用 `--quote-replay --input=<前述报告> --output=<另一个报告>` 比较同候选、同区块的公式报价与执行探测。默认使用五个 BSC 样本、10 USDT EI、两个计算线程及 5 秒缓存；本地空内存目录不代表线上 MySQL/Redis/CDN 性能。无余额或授权的测试账户会产生未知探测结果，实际失败腿过滤由有资金/授权的合约夹具单独验证。
 - 多链整流验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测同参数本地缓存请求，记录首批 P50/P95、CPU、事件循环和 RPC；压力选项不向正式候选接口发压测。`--deployed` 使用已核验的真实查询合约，仅注入 Gas 测量器；再加 `--endpoint https://api.muskswap.ai/v2/candidates` 验证正式候选流及前端报价客户端。只读代码覆盖与正式部署验证分别记录。
 
 按用户要求，不搭建本地数据库；已在服务器核验真实存储，六链正式候选流通过前端报价客户端只读联调。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求、关闭计算线程并处理待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。候选入口单独关闭缓冲；本次新配置与线上现状分开核验。

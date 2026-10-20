@@ -50,7 +50,7 @@ export type QuoteLeg = RoutesRequest['routes'][number][number];
 export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths' | 'commonTokens'>;
 export type KnownPoolRoutes = RouteGraph & { kind: 'known-pools' };
 /** An already verified quote; never submit its plan to PathQuoter a second time. */
-export type FastQuoteStage = RouteGraph & { kind: 'fast-quote'; result: SearchResult; quotedAt: number };
+export type FastQuoteStage = RouteGraph & { kind: 'fast-quote'; result: SearchResult; quotedAt: number; serverQuote?: boolean };
 export type CandidateStage = Candidates | KnownPoolRoutes | FastQuoteStage | import('./layered-types').LayeredCandidates;
 export type RouteSearchRequest = Omit<SearchRequest, 'candidates'> & { candidates: RouteGraph; allowLeg?: (leg: QuoteLeg) => boolean };
 export type SwapResult = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'payable', 'swapExactInput'>;
@@ -108,6 +108,8 @@ export interface CandidateSelection {
 }
 
 export interface RawAggregatorQuote {
+  /** Server owns discovery/search/probing; the browser only refreshes its fixed plan. */
+  serverQuote?: boolean;
   kind: 'swap-aggregator-v1';
   deployment: AggregatorDeployment;
   context: QuoteRequestContext;

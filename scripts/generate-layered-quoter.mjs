@@ -4,16 +4,27 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { keccak256, toHex } from 'viem';
 import { frontendAbi } from '../ca/swap/shared/frontend-abi.mjs';
-export async function compileLayeredQuoter() {
-const root = 'ca/swap/robinhood/', sources = {};
-for (const name of ['LayeredPathQuoter.sol', 'SwapTypes.sol', 'SwapMath.sol', 'SwapErrors.sol'])sources[name] = { content: await fs.readFile(root + name, 'utf8') };
-const input = { language: 'Solidity', sources, settings: { optimizer: { enabled: true, runs: 200 }, viaIR: true, evmVersion: 'cancun', metadata: { appendCBOR: false }, outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } } } };
+export async function compileLayeredQuoter({probe=false}={}) {
+const root = fileURLToPath(new URL('../ca/swap/robinhood/',import.meta.url)), sources = {};
+for (const name of ['LayeredPathQuoter.sol', 'SwapTypes.sol', 'SwapMath.sol', 'SwapErrors.sol',...probe?['LegProbeQuoter.sol','SwapAssets.sol','SwapExecutor.sol']:[]])
+  sources[name] = { content: await fs.readFile(root + name, 'utf8') };
+const input = { language: 'Solidity', sources, settings: { optimizer: { enabled: true, runs: 200 }, viaIR: true, evmVersion: 'cancun', metadata: { appendCBOR: false }, outputSelection: { '*': { '*': ['abi', 'storageLayout', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } } } };
 const out = JSON.parse(solc.compile(JSON.stringify(input)));
 const errors = out.errors?.filter((e) => e.severity === 'error') ?? [];if (errors.length) throw Error(errors.map((e) => e.formattedMessage).join('\n'));
 const contract = out.contracts['LayeredPathQuoter.sol'].LayeredPathQuoter, bytes = contract.evm.deployedBytecode.object.length / 2;
 if (bytes > 24576) throw Error(`Runtime too large: ${bytes}`);
+let overlay;
+if(probe){
+  const main=out.contracts['SwapExecutor.sol'].SwapExecutor.storageLayout;
+  const config=main.storage.find(row=>row.label==='config'),layout=main.types[config?.type];
+  if(config?.slot!=='2'||config.offset!==0||JSON.stringify(layout?.members.map(m=>[m.label,m.slot,m.offset]))!==
+      JSON.stringify([['recipient','0',0],['bps','1',0],['tokens','2',0]]))throw Error('PROBE_EXECUTOR_LAYOUT_MISMATCH');
+  const p=out.contracts['LegProbeQuoter.sol'].LegProbeQuoter;
+  overlay={abi:p.abi,bytecode:`0x${p.evm.bytecode.object}`,runtime:`0x${p.evm.deployedBytecode.object}`};
+  if(overlay.runtime.length/2-1>24576)throw Error('PROBE_RUNTIME_TOO_LARGE');
+}
 return { name: 'LayeredPathQuoter', abi: contract.abi, bytecode: `0x${contract.evm.bytecode.object}`, runtime: `0x${contract.evm.deployedBytecode.object}`,
-  runtimeBytes: bytes, compiler: solc.version(), sourceHash: keccak256(toHex(JSON.stringify(input))) };
+  runtimeBytes: bytes, compiler: solc.version(), sourceHash: keccak256(toHex(JSON.stringify(input))),...(overlay?{overlay}:{}) };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const artifact = await compileLayeredQuoter();

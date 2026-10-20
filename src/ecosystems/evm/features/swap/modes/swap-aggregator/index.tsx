@@ -22,7 +22,7 @@ export async function submit(context: TradeExecutionContext) {
       remove: (chain, wallet, id) => removePendingOnchainSubmission('swap-aggregator', chain, wallet, id),
     } });
   } catch (error) {
-    if (error instanceof OnchainSubmitPrecheckError && error.stage === 'estimate-gas'
+    if (!context.quote.raw.serverQuote && error instanceof OnchainSubmitPrecheckError && error.stage === 'estimate-gas'
       && error.transaction?.to.toLowerCase() === context.quote.raw.deployment.contracts.SwapExecutor.toLowerCase()
       && !isUserRejectedError(error) && recordFailedLeg(error, context.quote.raw)) throw new FailedLegRecoveryError(context.quote.raw, error);
     throw error;

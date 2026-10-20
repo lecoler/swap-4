@@ -1,5 +1,5 @@
 import { candidateApp } from './app';
-import { candidateChain } from './chains';
+import { candidateChain,quoteDeployment } from './chains';
 import { CandidateService } from './service';
 import { PoolState,candidateRpc } from './pool-state';
 import { MysqlRedisPoolStore } from './storage';
@@ -7,12 +7,17 @@ import { SharedWork } from './work';
 import { configuredSubgraphs } from './subgraph-config';
 import { ComputePool } from './compute-pool';
 import { closeSourceConnections } from './sources';
+import { QuoteService } from './quote-service';
+import { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { readFile } from 'node:fs/promises';
+import type { ProbeArtifacts } from './probe-client';
 // Credentials are loaded by the process only, never logged or returned to callers.
 const mysql=process.env.CANDIDATE_MYSQL_URL,redis=process.env.CANDIDATE_REDIS_URL;
 if(!mysql||!redis)throw Error('CANDIDATE_DATABASE_CONFIGURATION_REQUIRED');
 const background=await configuredSubgraphs(code=>console.error(code));
 const store=await MysqlRedisPoolStore.connect(mysql,redis,code=>console.error(code),process.env.CANDIDATE_MYSQL_CA);
 const work=new SharedWork(undefined,code=>console.error(code)),services=new Map<number,CandidateService>();
+const probeArtifacts=JSON.parse(await readFile(new URL('./quote-probe.json',import.meta.url),'utf8')) as ProbeArtifacts;
 const computer=new ComputePool(2,undefined,256,()=>{
   console.error('COMPUTE_POOL_FAILED');
   // Exhausted worker recovery is a service failure. Let systemd restart the
@@ -20,13 +25,20 @@ const computer=new ComputePool(2,undefined,256,()=>{
   setTimeout(()=>process.exit(1),5000).unref();
   void app.close().finally(()=>process.exit(1));
 });
-const app=candidateApp(chainId=>{
+const resolve=(chainId:number)=>{
   let service=services.get(chainId);if(service)return service;
   const chain=candidateChain(chainId),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
   const state=new PoolState(chain,candidateRpc(chainId,url,work));
   service=new CandidateService(chain,state,store,work,undefined,code=>console.error(code),
     input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)),computer);
   services.set(chainId,service);return service;
+};
+const quotes=new Map<number,QuoteService>();
+const app=candidateApp(resolve,chainId=>{
+  let service=quotes.get(chainId);if(service)return service;
+  const candidates=resolve(chainId);
+  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts);
+  quotes.set(chainId,service);return service;
 });
 app.addHook('onClose',async()=>{
   await background.close();

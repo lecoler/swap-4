@@ -65,3 +65,19 @@ test('an unfinished group resumes only when its completed probes can be reused',
   await searchLayered(client,c,2000n,true,{context},()=>true);
   assert.equal(calls[2].memo,'0x');assert.equal(calls[2].blockNumber,undefined);
 });
+
+test('private same-block memo preserves original time across batches and expires after five seconds',async()=>{
+ const client=new AggregatorClient({...chain.deployment,contracts:{...chain.deployment.contracts,LayeredPathQuoter:a}}),calls:any[]=[];
+ const session={memo:'0x' as `0x${string}`,observedAt:0,blockNumber:undefined as bigint|undefined};
+ client.call=(async(_to:any,_abi:any,_fn:any,args:any[],_account:any,_value:any,_gas:any,blockNumber:any)=>{
+  calls.push({memo:args[6],blockNumber});
+  return {status:0,evaluationComplete:true,nextGroup:BigInt(args[0].groups.length),winningGroup:0n,probes:1n,memo:'0x1234',blockNumber:blockNumber??123n,
+   quote:{amountIn:1000n,amountOut:100n,plan:{segments:[],feeNode:0n}},groups:args[0].groups.map((g:any)=>({valid:true,path:[g.nodes[0].leg],error:'0x'}))};
+ }) as typeof client.call;
+ const first=await searchLayered(client,selection(),1000n,false,{context,layeredSession:session},()=>true);
+ const second=await searchLayered(client,selection(),1000n,false,{context,layeredSession:session},()=>true);
+ assert.deepEqual(calls[1],{memo:'0x1234',blockNumber:123n});assert.equal(second.quotedAt,first.quotedAt);
+ session.observedAt=Date.now()-5000;
+ await searchLayered(client,selection(),1000n,false,{context,layeredSession:session},()=>true);
+ assert.deepEqual(calls[2],{memo:'0x',blockNumber:undefined});
+});

@@ -25,7 +25,7 @@ export interface LayeredCandidates {
   kind: 'layered'; tokenIn: Address; tokenOut: Address; wrappedNative: Address; maxHops: bigint;
   first: Boundary; last: Boundary; pools: readonly Pool[]; groups: readonly CandidateQuoteGroup[]; sourcesComplete: boolean;
 }
-export interface CandidateServiceConfig { endpoint: string; quoter: Address; revision: string }
+export interface CandidateServiceConfig { endpoint: string; quoter: Address; revision: string; quoteEndpoint?: string }
 export const legIdentity = (leg: QuoteLeg) => [leg.tokenIn,leg.tokenOut,leg.adapter,leg.protocol,leg.data,leg.context].join(':').toLowerCase();
 export const stringifyCandidates = (value: unknown) => JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? { $uint: item.toString() } : item);
 export const parseCandidates = (text: string): unknown => JSON.parse(text, (_key, item) => {

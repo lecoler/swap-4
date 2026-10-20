@@ -3,12 +3,13 @@ import test from 'node:test';
 import { decodeErrorResult, encodeAbiParameters, parseAbiParameters } from 'viem';
 import { compileBsc } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, MAX } from '../../robinhood/test/vm.mjs';
+import { createAddressFromString, hexToBytes } from '@ethereumjs/util';
 
 export const v2FundingBuild = compileBsc({ tests: true, transformInput(input) {
   // FastPathMocks belongs to its standalone compiler/source root, not this adapter fixture.
   delete input.sources['shared/test/FastPathMocks.sol'];
   input.settings.outputSelection = { '*': Object.fromEntries(['MockWrapped', 'MockToken', 'MockFactory', 'MockPair',
-    'SwapExecutor', 'PancakeV2Adapter', 'V2ReserveMovingToken', 'FixedRouteQuoter'].map(name => [name,
+    'SwapExecutor', 'PancakeV2Adapter', 'V2ReserveMovingToken', 'FixedRouteQuoter', 'LayeredPathQuoter', 'LegProbeQuoter'].map(name => [name,
     ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object', 'evm.deployedBytecode.immutableReferences', 'storageLayout']])) };
   return input;
 } });
@@ -33,8 +34,60 @@ async function setup() {
   await e.call(input, 'configure', [pool.address, increase, 400]);
   const path = [{ tokenIn: input.address, tokenOut: output.address, adapter: adapter.address, protocol: 0,
     data: encode('address', [pool.address]), context: '0x' }];
-  return { ...e, artifacts, main, adapter, input, output, quoter, factory, pool, pair, path };
+  return { ...e, artifacts, main, wrapped, adapter, input, output, quoter, factory, pool, pair, path };
 }
+
+for (const eo of [false,true]) for(const middle of [false,true]) test(`batch execution overlay ${eo?'EO':'EI'} ${middle?'middle':'first'} leg skips a formula winner and rolls back every item`,async()=>{
+  const e=await setup();await e.call(e.input,'configure',[e.pool.address,0n,0]);
+  await e.call(e.main,'setFeeConfig',[{recipient:OTHER,bps:80n,tokens:[e.input.address]}]);
+  await e.call(e.output,'mint',[e.pool.address,reserve]);await e.call(e.pool,'sync');
+  await e.call(e.output,'setRestrictedSender',[e.pool.address]);
+  const factory=await e.deploy('MockFactory'),adapter=await e.deploy('PancakeV2Adapter',[e.main.address,factory.address]);
+  const alternative=e.at('MockPair',await e.call(factory,'createPair',[e.input.address,e.output.address]));
+  for(const token of [e.input,e.output])await e.call(token,'mint',[alternative.address,reserve]);
+  await e.call(alternative,'setFeeBps',[25]);await e.call(alternative,'sync');
+  const fundingPool=await e.pair(e.wrapped,e.input);
+  const layered=await e.deploy('LayeredPathQuoter');
+  const bad=e.path[0],good={...bad,adapter:adapter.address,data:encode('address',[alternative.address])};
+  const request={tokenIn:bad.tokenIn,tokenOut:bad.tokenOut,maxHops:4n,legs:[bad,good],
+    groups:[{currencies:[bad.tokenIn,bad.tokenOut],roots:[0n,1n],nodes:[{leg:0n,next:[]},{leg:1n,next:[]}]}],
+    amount:eo?amount/10n:amount,context};
+  if(middle){
+    await e.call(e.wrapped,'mint',[USER,1000n*amount]);await e.call(e.wrapped,'approve',[e.main.address,MAX]);
+    request.tokenIn=e.wrapped.address;
+    request.legs.push({...bad,tokenIn:e.wrapped.address,tokenOut:e.input.address,data:encode('address',[fundingPool.address])});
+    request.groups=[{currencies:[e.wrapped.address,bad.tokenIn,bad.tokenOut],
+      roots:eo?[0n,1n]:[0n],nodes:eo?[{leg:0n,next:[2n]},{leg:1n,next:[2n]},{leg:2n,next:[]}]:
+        [{leg:2n,next:[1n,2n]},{leg:0n,next:[]},{leg:1n,next:[]}]}];
+  }
+  const ordinary=await e.call(layered,'quote',[request,e.quoter.address,e.main.address,4000000n,eo,0n,'0x']);
+  assert.equal(ordinary.status,0);assert.equal(ordinary.quote.plan.segments[0].segment.adapter,e.adapter.address);
+  const wrappedLeg={tokenIn:'0x0000000000000000000000000000000000000000',tokenOut:e.wrapped.address,adapter:'0x0000000000000000000000000000000000000000',protocol:0,data:'0x',context:'0x'};
+  const funding=encode('(address token,(address tokenIn,address tokenOut,address adapter,bytes data,bytes context,uint8 protocol)[] path)[]',
+    [[{token:e.input.address,path:[wrappedLeg,{...bad,tokenIn:e.wrapped.address,tokenOut:e.input.address,data:encode('address',[fundingPool.address])}]}]]);
+  const before=await Promise.all([e.pool,alternative,fundingPool].map(p=>e.call(p,'getReserves')));
+  const payerBefore=await e.call(e.input,'balanceOf',[USER]),recipientBefore=await e.call(e.output,'balanceOf',[OTHER]);
+  const mainAddress=createAddressFromString(e.main.address),account=await e.vm.stateManager.getAccount(mainAddress);
+  account.balance=10n**24n;await e.vm.stateManager.putAccount(mainAddress,account);
+  await e.vm.stateManager.putCode(mainAddress,hexToBytes(e.artifacts.LegProbeQuoter.runtime));
+  const overlay=e.at('LegProbeQuoter',e.main.address);
+  const checked=await e.call(overlay,'quote',[request,e.quoter.address,layered.address,e.wrapped.address,4000000n,eo,0n,'0x',funding]);
+  assert.equal(checked.status,0);assert.equal(checked.evaluationComplete,true);assert.ok(checked.failures>0n);
+  assert.equal(checked.quote.plan.segments.at(-1).segment.adapter,adapter.address);
+  assert.deepEqual(await Promise.all([e.pool,alternative,fundingPool].map(p=>e.call(p,'getReserves'))),before);
+  assert.equal(await e.call(e.input,'balanceOf',[USER]),payerBefore);
+  assert.equal(await e.call(e.output,'balanceOf',[OTHER]),recipientBefore);
+  assert.equal(await e.call(e.input,'balanceOf',[e.main.address]),0n);
+  // A different request cannot inherit the prior failure memo.
+  await e.call(e.output,'setRestrictedSender',['0x0000000000000000000000000000000000000000']);
+  const next=await e.call(overlay,'quote',[request,e.quoter.address,layered.address,e.wrapped.address,4000000n,eo,0n,'0x',funding]);
+  assert.equal(next.quote.plan.segments[0].segment.adapter,e.adapter.address);
+  await e.call(e.output,'setRestrictedSender',[e.pool.address]);
+  const unknown=await e.call(overlay,'quote',[request,e.quoter.address,layered.address,e.wrapped.address,4000000n,eo,0n,'0x',
+    encode('(address token,(address tokenIn,address tokenOut,address adapter,bytes data,bytes context,uint8 protocol)[] path)[]',[[]])],{from:OTHER});
+  assert.equal(unknown.quote.plan.segments[0].segment.adapter,e.adapter.address);
+  await assert.rejects(()=>e.call(overlay,'run',[bad,amount,eo,amount,OTHER,funding]));
+});
 const request = (e, quote, eo = false, limit = 1n) => ({ tokenIn: e.path[0].tokenIn, tokenOut: e.path.at(-1).tokenOut,
   recipient: OTHER, amount: eo ? quote.amountOut : amount, limit, plan: quote.plan });
 

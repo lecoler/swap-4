@@ -26,7 +26,7 @@ export function aggregatorSwapTx(raw: RawAggregatorQuote, recipient: Address = r
 export async function buildAggregatorFinalQuote(input: BuildTradeInput): Promise<FinalQuote> {
   if (input.quote.sourceId !== AGGREGATOR_SOURCE_ID || !isAggregatorQuote(input.quote.raw)) throw new Error('AGGREGATOR_QUOTE_REQUIRED');
   let raw = input.quote.raw;
-  if (hasBlockedPlan(raw.request.plan, failedLegScope(raw))) throw new FailedLegRecoveryError(raw);
+  if (!raw.serverQuote && hasBlockedPlan(raw.request.plan, failedLegScope(raw))) throw new FailedLegRecoveryError(raw);
   if (input.chainId !== raw.deployment.chainId || input.inputToken.chainId !== input.chainId || input.outputToken.chainId !== input.chainId
     || input.inputToken.address.toLowerCase() !== raw.request.tokenIn.toLowerCase() || input.outputToken.address.toLowerCase() !== raw.request.tokenOut.toLowerCase()
     || input.account.toLowerCase() !== raw.context.account?.toLowerCase()) throw new Error('AGGREGATOR_QUOTE_CONTEXT_CHANGED');

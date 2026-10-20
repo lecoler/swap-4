@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { stringifyCandidates,type CandidateStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { candidateWireEncoder } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
+import type { QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 
 // The current CDN retains the last ~4 KiB until the next origin write. Keep the
 // completed NDJSON line before that tail; JSON whitespace carries no event or
@@ -26,9 +27,11 @@ export class CandidateStream extends Readable {
     if(waiting){clearTimeout(waiting.timer);waiting.reject(error??Error('CANDIDATE_STREAM_CLOSED'));}
     callback(error);
   }
-  async send(event:CandidateStreamEvent){
+  async send(event:CandidateStreamEvent | QuoteStreamEvent){
     if(this.destroyed||this.signal.aborted)throw Error('CANDIDATE_STREAM_CLOSED');
-    const line=(this.compact?JSON.stringify(this.encode(event)):stringifyCandidates(event))+'\n'+(event.type==='candidates'?deliveryTail:'');
+    const quoteEvent=event.type==='quote'||event.type==='error'||'sourcesComplete' in event;
+    const flush=event.type==='candidates'||event.type==='quote';
+    const line=(quoteEvent?JSON.stringify(event):this.compact?JSON.stringify(this.encode(event as CandidateStreamEvent)):stringifyCandidates(event))+'\n'+(flush?deliveryTail:'');
     if(this.readableLength+Buffer.byteLength(line)>this.maxBytes){
       const error=Error('CANDIDATE_STREAM_TOO_LARGE');this.destroy(error);throw error;
     }
@@ -37,6 +40,6 @@ export class CandidateStream extends Readable {
       this.demand={resolve,reject,timer};
     });
     // Resolved Promises keep draining microtasks; let the HTTP socket flush.
-    if(event.type==='candidates')await yieldToIO();
+    if(flush)await yieldToIO();
   }
 }

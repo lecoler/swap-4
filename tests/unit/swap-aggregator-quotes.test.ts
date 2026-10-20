@@ -457,6 +457,24 @@ describe('aggregator ordinary background path refresh', () => {
     expect(client.search).toHaveBeenCalledOnce();expect(client.requote).not.toHaveBeenCalled();
     expect(final.inputAmount).toBe(improved.amountIn.toString());expect(final.outputAmount).toBe(improved.amountOut.toString());
   });
+  it('uses server winners without path RPC while retaining client fixed-route refresh', async () => {
+    const { client } = fixture();
+    const candidateStages = vi.fn(async function* () {
+      yield { ...emptyCandidates, kind: 'fast-quote' as const, serverQuote: true, quotedAt: Date.now(), result };
+    });
+    const source = new AggregatorQuoteSource({ candidateStages, serverQuotes: () => true,
+      deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    const first = await source.quote(context, { requestKey: 'server-first' });
+    expect((first.raw as RawAggregatorQuote).serverQuote).toBe(true);
+    expect(client.search).not.toHaveBeenCalled();expect(client.requote).not.toHaveBeenCalled();
+    const now = vi.spyOn(Date, 'now').mockReturnValue((first.raw as RawAggregatorQuote).createdAt + getSwapRefreshIntervalMs(4663, 'quote'));
+    try {
+      const refreshed = await source.quote(context, { requestKey: 'server-fixed' });
+      expect((refreshed.raw as RawAggregatorQuote).serverQuote).toBe(true);
+    } finally { now.mockRestore(); }
+    expect(candidateStages).toHaveBeenCalledOnce();expect(client.requote).toHaveBeenCalledOnce();
+    expect(client.search).not.toHaveBeenCalled();
+  });
   it('does not hold a completed fast quote behind an earlier full PathQuoter RPC', async () => {
     const { client } = fixture();let release!: () => void, publishFast!: () => Promise<void>;
     const gate = new Promise<void>((resolve) => { release = resolve; });

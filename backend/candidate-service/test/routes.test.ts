@@ -68,6 +68,17 @@ test('V3 keeps the better formula result without a separate lowest-fee quota',()
  }
 });
 
+test('execution-aware groups retain every formula alternative for EI/EO without changing the old endpoint',()=>{
+ const x=setup([pool(1,0),pool(2,1,500),pool(3,2,100),pool(4,2,500,a(77))],[snap(),snap(),snap(),snap()]);
+ for(const eo of [false,true]){
+  x.input.exactOutput=eo;
+  const old=buildGroups(x.request,x.c,x.input,{[a(9)]:2500},1,100);
+  const all=buildGroups(x.request,x.c,x.input,{[a(9)]:2500},1,100,{},true,()=>{},true);
+  assert.equal(all.length,old.length);assert.equal(all[0].legs.length,4);
+  assert.ok(old[0].legs.every(l=>all[0].legs.some(p=>p.adapter===l.adapter&&p.data===l.data)));
+ }
+});
+
 test('V2/V3/V4 share one pair winner for EI/EO, and a larger amount may change it',()=>{
  const unit=10n**18n,x=setup([pool(1,0),pool(2,1,500),pool(3,2,100)],
    [snap(1000000n*unit),snap(100000n*unit),snap(10000n*unit)]),fees={[a(9)]:2500};

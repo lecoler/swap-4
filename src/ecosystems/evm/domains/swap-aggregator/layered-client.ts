@@ -15,11 +15,14 @@ export async function searchLayered(client:AggregatorClient,selection:LayeredCan
   packed.legs=packed.legs.map(l=>({...l,context:prepare.legContext?.(l)??l.context}));
   const request={tokenIn:selection.tokenIn,tokenOut:selection.tokenOut,maxHops:selection.maxHops,...packed,amount,context:prepare.context};
   let cursor=0n,winner:RouteQuote|undefined,quotedAt:number|undefined,last!:Result;
-  let memo:Hex='0x',blockNumber:bigint|undefined;
-  const startedAt=Date.now();
+  const session=prepare.layeredSession;
+  const reuse=session&&Date.now()>=session.observedAt&&Date.now()-session.observedAt<5000;
+  let memo:Hex=reuse?session.memo:'0x',blockNumber:bigint|undefined=reuse?session.blockNumber:undefined;
+  const startedAt=reuse?session.observedAt:Date.now();
+  let winnerBlock:bigint|undefined;
   let incumbent:(typeof packed.groups)[number]|undefined;
   const failures:TimedSearchResult['failures'][number][]=[];
-  const output=(complete:boolean):TimedSearchResult=>({status:winner?0:last.status,quote:winner??last.quote,quotedAt,
+  const output=(complete:boolean):TimedSearchResult=>({status:winner?0:last.status,quote:winner??last.quote,quotedAt,blockNumber:winnerBlock,
     prunedByK:false,liquidityFiltered:false,depthFiltered:true,evaluationComplete:complete,failures});
   for(;;){
     if(!current())throw new DOMException('Quote superseded','AbortError');
@@ -29,10 +32,11 @@ export async function searchLayered(client:AggregatorClient,selection:LayeredCan
     last=await client.call<Result>(target,LAYERED_QUOTER_ABI,'quote',
       [{...request,groups},client.deployment.contracts.FixedRouteQuoter,client.deployment.contracts.SwapExecutor,4000000n,eo,0n,memo],prepare.account,0n,50000000n,blockNumber);
     if(!current())throw new DOMException('Quote superseded','AbortError');
+    if(session){session.memo=last.memo;session.blockNumber=last.blockNumber;session.observedAt=startedAt;}
     if(last.nextGroup>BigInt(groups.length))throw Error('LAYERED_CURSOR_INVALID');
     if(prefix){winner=undefined;incumbent=undefined;}
     if(last.status===0&&(!winner||betterRouteQuote(last.quote,winner,eo))){
-      winner=last.quote;quotedAt=startedAt;
+      winner=last.quote;quotedAt=startedAt;winnerBlock=last.blockNumber;
       const at=Number(last.winningGroup),path=[...last.groups[at].path];if(eo)path.reverse();
       incumbent={currencies:groups[at].currencies,roots:[0n],nodes:path.map((leg,i)=>({leg,next:i+1<path.length?[BigInt(i+1)]:[]}))};
       await publish?.(output(false));

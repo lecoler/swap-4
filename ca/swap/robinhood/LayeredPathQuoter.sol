@@ -8,6 +8,9 @@ interface ILayeredFixedQuoter {
     function quotePath(T.QuoteLeg[] calldata,uint256,bool,uint256,T.QuoteContext calldata)
         external returns(T.RouteQuote memory);
 }
+interface ILayeredExecutionProbe {
+    function probeLeg(T.QuoteLeg calldata,uint256,bool,uint256,address,bytes calldata) external returns(uint8);
+}
 
 /// @notice Grouped quotes with shared single-leg probes and complete-route verification.
 /// @dev A directional trie preserves the caller's allowed combinations. Greedy selection
@@ -48,7 +51,7 @@ contract LayeredPathQuoter {
         uint256 blockNumber; bytes memo;
     }
     struct Cache { bytes32[] keys; uint256[] values; bool[] valid; uint256 count; uint256 hits; uint256 failures; bool exhausted; Trace[] traces; uint256 traceCount; uint256 boundedSkips; uint256 fullChecks; uint256[] slots; }
-    struct Session { address fixedQuoter; address executor; address wrapped; bool eo; uint256 probeGas; T.FeeConfig fees; }
+    struct Session { address fixedQuoter; address executor; address wrapped; bool eo; uint256 probeGas; T.FeeConfig fees; bool checked; bytes funding; }
     struct Walk { uint256 step; uint256 amount; uint256 feeEdge; uint256 limit; bool independent; }
     struct Choice { GroupResult result; T.RouteQuote quote; }
     struct Tree { uint256[] path; bytes32[] tails; Session session; Cache cache; bytes32[] rejected; }
@@ -56,12 +59,20 @@ contract LayeredPathQuoter {
 
     function quote(Request calldata r,address fixedQuoter,address executor,uint256 probeGas,bool eo,uint256 startGroup,bytes calldata memo)
         external returns(Result memory result)
+    { return _quote(r,fixedQuoter,executor,probeGas,eo,startGroup,memo,false,""); }
+
+    function quoteChecked(Request calldata r,address fixedQuoter,address executor,uint256 probeGas,bool eo,uint256 startGroup,bytes calldata memo,bytes calldata funding)
+        external returns(Result memory result)
+    { return _quote(r,fixedQuoter,executor,probeGas,eo,startGroup,memo,true,funding); }
+
+    function _quote(Request calldata r,address fixedQuoter,address executor,uint256 probeGas,bool eo,uint256 startGroup,bytes calldata memo,bool checked,bytes memory funding)
+        private returns(Result memory result)
     {
         if(r.amount==0||r.tokenIn==r.tokenOut||r.maxHops==0||probeGas==0||
             r.context.finalTransferBps>=10_000||r.context.feeCollectionBps>=10_000||r.context.feePayoutBps>=10_000||startGroup>r.groups.length)
             revert InvalidRequest();
         Session memory s=Session(fixedQuoter,executor,ISwapFunding(executor).wrappedNative(),eo,probeGas,
-            ISwapFunding(executor).getFeeConfig());
+            ISwapFunding(executor).getFeeConfig(),checked,funding);
         uint256 capacity;
         for(uint256 g;g<r.groups.length;++g)capacity+=r.groups[g].nodes.length;
         Cache memory cache=Cache(new bytes32[](capacity),new uint256[](capacity),new bool[](capacity),0,0,0,false,
@@ -100,7 +111,7 @@ contract LayeredPathQuoter {
         result.status=result.winningGroup!=NONE?T.QuoteStatus.SUCCESS:cache.exhausted?T.QuoteStatus.INCOMPLETE:
             r.groups.length==0?T.QuoteStatus.NO_ROUTE:T.QuoteStatus.ALL_QUOTES_FAILED;
         result.blockNumber=block.number;
-        if(cache.exhausted){
+        if(cache.exhausted||checked){
             bytes32[] memory keys=cache.keys;uint256[] memory values=cache.values;bool[] memory valid=cache.valid;uint256 count=cache.count;
             assembly("memory-safe"){mstore(keys,count) mstore(values,count) mstore(valid,count)}
             result.memo=abi.encode(block.number,keys,values,valid);
@@ -112,7 +123,7 @@ contract LayeredPathQuoter {
     {
         uint256 hops=group.currencies.length-1;
         uint256[] memory path=new uint256[](hops);
-        if(group.nodes.length==hops){
+        if(group.nodes.length==hops&&!s.checked){
             uint256 n=group.roots[0];
             for(uint256 step;step<hops;++step){
                 uint256 h=s.eo?hops-1-step:step;
@@ -406,7 +417,7 @@ contract LayeredPathQuoter {
         private returns(bool ok,uint256 value)
     {
         if(leg.adapter==address(0))return(true,amount);
-        bytes32 key=keccak256(abi.encode(leg,amount,s.eo,recipient));
+        bytes32 key=keccak256(abi.encode(leg,amount,s.eo,recipient,s.checked,keccak256(s.funding)));
         uint256 slot=_cacheSlot(c,key);uint256 found=c.slots[slot];
         if(found!=0){++c.hits;return(c.valid[found-1],c.values[found-1]);}
         address[] memory tokens=new address[](2);tokens[0]=leg.tokenIn;tokens[1]=leg.tokenOut;
@@ -421,6 +432,14 @@ contract LayeredPathQuoter {
             managerEO&&s.probeGas<EO_GAS?EO_GAS:s.probeGas,c);
         if(c.exhausted)return(false,0); // Partial attempts are never cached as pool failures.
         if(ok){T.SegmentAmounts memory q=abi.decode(data,(T.SegmentAmounts));ok=!s.eo||q.amountOutReceived>=amount;value=s.eo?q.amountInSpent:q.amountOutReceived;}
+        if(ok&&value!=0&&s.checked){
+            // Each probe rolls back independently. Unknown preparation/RPC/gas
+            // outcomes leave the quoted alternative available to this request.
+            uint256 available=gasleft()>RETURN_GAS?gasleft()-RETURN_GAS:0;
+            (bool executed,bytes memory outcome)=_call(s.executor,abi.encodeCall(ILayeredExecutionProbe.probeLeg,
+                (leg,amount,s.eo,value,recipient,s.funding)),available<s.probeGas?available:s.probeGas);
+            if(executed&&outcome.length==32&&abi.decode(outcome,(uint256))==2)ok=false;
+        }
         if(c.count==c.keys.length){
             uint256 capacity=c.count==0?8:c.count*2;
             bytes32[] memory keys=new bytes32[](capacity);uint256[] memory values=new uint256[](capacity);bool[] memory valid=new bool[](capacity);

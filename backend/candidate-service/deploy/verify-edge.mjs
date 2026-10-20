@@ -91,8 +91,10 @@ try{
     const origins=['https://muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
-      const response=await request({ip:`127.0.1.${i+1}`,headers:{origin}});
-      assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
+      for(const route of ['/v2/candidates','/v2/quote']){
+        const response=await request({ip:`127.0.1.${i+1}`,route,headers:{origin}});
+        assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
+      }
     }
     for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
       assert.equal((await request({headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
@@ -112,7 +114,7 @@ try{
     assert.ok(after.every(r=>r.status===200));
   });
   await check('同 IP 超限、跨端口共享、429 可读及伪造转发头不能绕过',async()=>{
-    const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.3.1',target:i%2?port:alternate,
+    const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.3.1',target:i%2?port:alternate,route:i%3?'/v2/candidates':'/v2/quote',
       headers:{origin:i%2?'https://muskswap.club':'https://muskswap.ai','x-forwarded-for':`192.0.2.${i+1}`,'x-real-ip':`198.51.100.${i+1}`}})));
     assert.ok(rows.every(r=>[200,429].includes(r.status)));
     const rejected=rows.filter(r=>r.status===429),accepted=rows.length-rejected.length;

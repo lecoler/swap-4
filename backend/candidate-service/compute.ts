@@ -9,7 +9,7 @@ import { buildGroups } from './routes';
 export interface ComputeTask {
   request:RouteSearchRequest;candidates:Candidates;input:CandidateStreamRequest;
   v2Fees:Readonly<Record<string,number>>;observedAt:number;expiresAt:number;
-  hookRules:HookFormulaRules;allowZeroLiquidityFallback:boolean;
+  hookRules:HookFormulaRules;allowZeroLiquidityFallback:boolean;retainAlternatives?:boolean;
 }
 export interface CandidateComputer {
   compute(key:string,task:ComputeTask,signal:AbortSignal):Promise<CandidateGroup[]>;
@@ -26,5 +26,5 @@ export function computeScope(task:ScopeTask,check:()=>void=()=>{}):ScopeResult{
 export function computeGroups(task:ComputeTask,check:()=>void=()=>{}){
   check();
   return buildGroups(task.request,task.candidates,task.input,task.v2Fees,task.observedAt,task.expiresAt,
-    task.hookRules,task.allowZeroLiquidityFallback,check);
+    task.hookRules,task.allowZeroLiquidityFallback,check,task.retainAlternatives);
 }

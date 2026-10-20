@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { QuoteService } from '../quote-service';
+import { candidateChain } from '../chains';
+import { AggregatorClient } from '../../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { encodeQuote, decodeQuote, type QuoteStreamEvent } from '../../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
+import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import type { CandidateStreamRequest, CandidateStreamEvent, CandidateQuoteGroup } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { RouteQuote } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { CandidateService } from '../service';
+import { rpcPriority } from '../work';
+import { candidateApp } from '../app';
+import { stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2],zero=EMPTY_BOUNDARY.adapter;
+const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
+const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
+  context,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],tokenDecimals:{},children:[]};
+const group=(id:number):CandidateQuoteGroup=>({id:String(id),revision:'1',
+  legs:[{tokenIn:a,tokenOut:b,adapter:zero,protocol:0,data:`0x${id.toString().padStart(2,'0')}`,context:'0x'}],
+  group:{currencies:[a,b],roots:[0n],nodes:[{leg:0n,next:[]}]}});
+const quote=(amount=200n):RouteQuote=>({amountIn:1000n,amountOut:amount,feeToken:a,feeAmount:0n,plan:{feeNode:(1n<<256n)-1n,
+  segments:[{segment:{adapter:zero,params:{tokens:[a,b],hopData:['0x'],context:'0x',recipient:a}},fundingAmount:1000n,amountInMax:1000n,amountOut:amount}]}});
+function deferred(){let resolve!:()=>void;return {promise:new Promise<void>(r=>resolve=r),resolve:()=>resolve()};}
+const found=(q=quote(),at=Date.now())=>({status:0,quote:q,quotedAt:at,evaluationComplete:true,prunedByK:false,liquidityFiltered:false,depthFiltered:true,failures:[]});
+const event=(groups:CandidateQuoteGroup[]):CandidateStreamEvent=>({version:1,requestId:'round',sequence:1,type:'candidates',groups,pools:[]});
+function service(stream:CandidateService['stream'],search:AggregatorClient['search']){
+  const client=new AggregatorClient(chain.deployment);client.search=search;
+  class MockQuoteService extends QuoteService {protected createClient(){return client;}}
+  return new MockQuoteService({stream},client);
+}
+test('decimal wire retains uint256 values and rejects lossy/noncanonical input',()=>{
+  const q=quote((1n<<256n)-1n);assert.deepEqual(decodeQuote(JSON.parse(JSON.stringify(encodeQuote(q)))),q);
+  for(const value of ['01','-1','1e18',123,((1n<<256n)).toString()])
+    assert.throws(()=>decodeQuote({...encodeQuote(q),amountOut:value as string}));
+});
+test('first quote precedes slow sources; revised unquoted branches survive; only improved plans are sent',async()=>{
+  const first=deferred(),tail=deferred(),quoting=deferred(),releaseQuote=deferred();let calls=0;
+  const s=service(async(_r,send)=>{
+    await send(event([group(1)]));await quoting.promise;
+    await send(event([group(2)]));await send(event([group(1),group(3)]));
+    releaseQuote.resolve();await tail.promise;await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+  },async(selection,_amount,_eo,_prepare,_current,publish)=>{
+    calls++;if(calls===1){quoting.resolve();await releaseQuote.promise;}
+    assert.equal(rpcPriority.getStore()?.urgent,calls===1);
+    assert.ok('groups' in selection);
+    if(calls===2)assert.equal(selection.groups.length,2);
+    const r=found(quote(BigInt(100+calls)));await publish?.(r);return r;
+  });
+  const out:QuoteStreamEvent[]=[];
+  const running=s.stream(input,async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
+  await first.promise;assert.equal(out.some(e=>e.type==='end'),false);tail.resolve();await running;
+  assert.equal(calls,2);assert.equal(out.filter(e=>e.type==='quote').length,2);
+  assert.deepEqual(out.map(e=>e.sequence),[1,2,3]);assert.equal(out.at(-1)?.type,'end');
+  const end=out.at(-1);assert.ok(end?.type==='end'&&end.complete);
+  for(const e of out)if(e.type==='quote')assert.equal(e.expiresAt-e.quotedAt,5000);
+});
+test('one source failure keeps the quote and reports incomplete without exposing upstream errors',async()=>{
+  const ready=deferred();
+  const s=service(async(_r,send)=>{await send(event([group(1)]));await ready.promise;throw Error('PRIVATE_UPSTREAM_DETAIL');},
+    async()=>found());
+  const out:QuoteStreamEvent[]=[];
+  await s.stream(input,async e=>{out.push(e);if(e.type==='quote')ready.resolve();},new AbortController().signal);
+  assert.equal(out[0].type,'quote');assert.equal(out.at(-1)?.type,'end');
+  assert.ok(out.at(-1)?.type==='end'&&!(out.at(-1) as any).complete);
+  assert.equal(JSON.stringify(out).includes('PRIVATE_UPSTREAM_DETAIL'),false);
+});
+test('disconnect cancels private search and cannot publish a late winner',async()=>{
+  const started=deferred(),release=deferred(),controller=new AbortController(),out:QuoteStreamEvent[]=[];
+  const s=service(async(_r,send)=>{await send(event([group(1)]));},async()=>{started.resolve();await release.promise;return found();});
+  const running=s.stream(input,async e=>{out.push(e);},controller.signal);
+  await started.promise;controller.abort();release.resolve();await running;assert.equal(out.length,0);
+});
+
+test('quote HTTP streams the compact winner and rejects an unconfigured internal adapter',async()=>{
+  let calls=0;
+  const s=service(async(_r,send)=>{
+    await send(event([group(1)]));
+    await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+  },async()=>{calls++;return found();});
+  const app=candidateApp(()=>{throw Error('LEGACY_ROUTE_NOT_USED');},()=>s);
+  try{
+    const response=await app.inject({method:'POST',url:'/v2/quote',headers:{'content-type':'application/json'},
+      payload:stringifyCandidates(input)});
+    assert.equal(response.statusCode,200);
+    assert.match(String(response.headers['content-type']),/application\/x-ndjson/);
+    assert.equal(response.headers['cache-control'],'no-store');
+    assert.equal(response.headers['x-accel-buffering'],'no');
+    const lines=response.body.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l));
+    assert.deepEqual(lines.map(e=>e.type),['quote','end']);
+    assert.equal(lines[0].quote.amountIn,'1000');
+    assert.ok(!('pools' in lines[0])&&!('groups' in lines[0]));
+    assert.equal(lines[1].complete,true);
+    const invalid=await app.inject({method:'POST',url:'/v2/quote',headers:{'content-type':'application/json'},
+      payload:stringifyCandidates({...input,first:{...EMPTY_BOUNDARY,enabled:true,internalMarket:true,
+        tokenIn:a,tokenOut:b,adapter:'0x0000000000000000000000000000000000000001'}})});
+    assert.equal(invalid.statusCode,400);
+    assert.equal(calls,1);
+  }finally{await app.close();}
+});

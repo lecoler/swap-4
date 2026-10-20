@@ -57,6 +57,22 @@ const knownPools = (pool = addr(30)): KnownPoolRoutes => ({
 beforeEach(() => { clearFailedLegsForTests(); clearAggregatorRouteMemoryForTests(); });
 afterEach(() => { vi.useRealTimers();setLocale('en-US'); });
 
+it('server quote precheck errors do not create a failed-leg exclusion or trigger recovery', async () => {
+  const r={...raw(),serverQuote:true},error=precheck(),execute=vi.fn().mockRejectedValue(error);
+  await expect(submit({quote:{sourceId:AGGREGATOR_SOURCE_ID,raw:r},execute} as unknown as TradeExecutionContext)).rejects.toBe(error);
+  expect(execute).toHaveBeenCalledOnce();
+  expect(hasBlockedPlan(r.request.plan,failedLegScope(r))).toBe(false);
+  expect(describeError(error).message).not.toContain('Looking for another');
+});
+
+it('server quote precheck errors do not create a failed-leg exclusion or trigger recovery', async () => {
+  const r={...raw(),serverQuote:true},error=precheck(),execute=vi.fn().mockRejectedValue(error);
+  await expect(submit({quote:{sourceId:AGGREGATOR_SOURCE_ID,raw:r},execute} as unknown as TradeExecutionContext)).rejects.toBe(error);
+  expect(execute).toHaveBeenCalledOnce();
+  expect(hasBlockedPlan(r.request.plan,failedLegScope(r))).toBe(false);
+  expect(describeError(error).message).not.toContain('Looking for another');
+});
+
 it('scopes a confirmed failure to its exact pool/direction, account, recipient, amount and deployment, then expires', () => {
   vi.useFakeTimers();
   const r = raw(), scope = failedLegScope(r);

@@ -41,7 +41,7 @@ EVM 引擎归属核对日期：2026-10-15。
 | 独立快报 | [FastPathQuoter](trading/swap-aggregator/fast-path-quoter.md) 六链已部署核验，除 BSC 外五链继续使用一次 RPC 快报；保留完整报价后续比较，PGP、主入口和公共 UI 不变；静态前端尚未发布 |
 | 后端 v2 扩链 | [候选服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，当前分支已启用六链候选流；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池；静态前端尚未发布 |
 | 后端 v2 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署核验；IP/来源规则仅限候选接口，已按实测 CDN 回源节点恢复真实客户端 IP；前端客户端改动尚未发布，信任名单边界见服务器说明 |
-| 后端 v2 流式报价 | [下一版开发方案](trading/swap-aggregator/backend-candidate-service-plan.md#下一版后端流式寻优与前端固定路线刷新)已确认，含批量单腿执行检测及接管后移除前端失败恢复重报；尚未实现或部署，当前运行职责仍以下述候选流为准 |
+| 后端 v2 流式报价 | [新流程与接入边界](trading/swap-aggregator/backend-candidate-service-plan.md#下一版后端流式寻优与前端固定路线刷新)已实现独立 `/v2/quote`、本轮批量单腿执行探测及前端消费入口；尚未部署，`quoteEndpoint` 未启用的链继续候选流。新链路关闭前端失败恢复重报，固定路线刷新/编码保留；生产时延仍需发布环境验收 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |
 | PGP 迁移 | [PGP 新模式](trading/swap-aggregator/pgp.md)：九个合约已部署核验；仅 PGPSwap V2，候选合约一次读取池身份与储备，不请求 Worker 池来源 API |
 

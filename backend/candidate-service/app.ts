@@ -3,6 +3,8 @@ import { parseCandidates,type CandidateStreamRequest } from '../../src/ecosystem
 import type { CandidateService } from './service';
 import { CandidateStream } from './candidate-stream';
 import { CANDIDATE_COMPACT_MEDIA } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
+import type { QuoteService } from './quote-service';
+import { quoteDeployment } from './chains';
 const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
@@ -25,7 +27,7 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
   if(r.first.enabled&&r.first.tokenIn.toLowerCase()!==r.tokenIn.toLowerCase()||r.last.enabled&&r.last.tokenOut.toLowerCase()!==r.tokenOut.toLowerCase())throw Error('BOUNDARY_ENDPOINT_MISMATCH');
   return r;
 }
-export function candidateApp(resolve:(chainId:number)=>CandidateService){
+export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQuote?:(chainId:number)=>QuoteService){
   const app=Fastify({logger:false,bodyLimit:256*1024});
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});
@@ -41,5 +43,25 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService){
       .then(()=>{if(!stream.destroyed)stream.push(null);},()=>stream.destroy(Error('CANDIDATE_PREPARATION_FAILED')))
       .finally(()=>reply.raw.removeListener('close',cancel));
     return reply.send(stream);
-  });return app;
+  });
+  if(resolveQuote)app.post('/v2/quote',async(request,reply)=>{
+    let input:CandidateStreamRequest,service:QuoteService;
+    try{
+      input=validateRequest(request.body);
+      const deployment=quoteDeployment(input.chainId),adapters=new Set([
+        ...Object.entries(deployment.contracts).flatMap(([name,value])=>name.endsWith('Adapter')&&value?[value.toLowerCase()]:[]),
+        ...Object.values(deployment.sourceAdapters??{}).map(a=>a.toLowerCase()),...(deployment.routerMarkets??[]).map(m=>m.adapter.toLowerCase())]);
+      for(const boundary of [input.first,input.last])if(boundary.enabled&&boundary.internalMarket&&!adapters.has(boundary.adapter.toLowerCase()))throw Error('UNSUPPORTED_BOUNDARY');
+      service=resolveQuote(input.chainId);
+    }catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
+    const controller=new AbortController(),stream=new CandidateStream(controller.signal);
+    stream.once('error',()=>controller.abort());
+    const cancel=()=>{if(!reply.raw.writableEnded)controller.abort();};reply.raw.on('close',cancel);
+    reply.header('content-type','application/x-ndjson; charset=utf-8').header('cache-control','no-store').header('x-accel-buffering','no');
+    void service.stream(input,event=>stream.send(event),controller.signal)
+      .then(()=>{if(!stream.destroyed)stream.push(null);},()=>stream.destroy(Error('QUOTE_STREAM_FAILED')))
+      .finally(()=>reply.raw.removeListener('close',cancel));
+    return reply.send(stream);
+  });
+  return app;
 }

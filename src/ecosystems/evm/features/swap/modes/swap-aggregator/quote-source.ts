@@ -57,6 +57,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
   const discoveryRevision = (selectedChain: number) => `backend-candidates-v11:${stableHash(chains.filter((c) => c.chainId === selectedChain)
     .map(({ chainId, localOnly, fastRoutes, candidateService, revision }) => [chainId, localOnly, !!fastRoutes, candidateService, revision]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
+    serverQuotes: chainId => !!chains.find(c => c.chainId === chainId)?.candidateService?.quoteEndpoint,
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
       const taxSimulator = getTaxSimulatorDeployment(deployment);
@@ -157,6 +158,13 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
           options.tokens.map((token) => [token.address.toLowerCase(), token.v2Routing])]);
         // Snapshot before starting fast: never hold or restart an HTTP request for its result.
         const known = mergePools([...options.discoveryPools ?? [], ...fastPools.get(poolScope) ?? []]);
+        if (configured.candidateService.quoteEndpoint) {
+          const { backendQuotes } = await import('./backend-quotes');
+          const child = await prepareChildRouting(options.tokens, getAggregatorProfile(client.deployment.chainId));
+          yield* backendQuotes(request, client, options, configured.candidateService.quoteEndpoint,
+            mergePools([...child?.discoveryPools ?? [], ...known]));
+          return;
+        }
         let fast = configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false
           ? configured.fastRoutes(request, client, options).then((stage) => {
             if (stage?.pools.length && options.current() && !options.signal?.aborted) {
@@ -192,5 +200,6 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
     context.outputToken.address.toLowerCase(), context.outputToken.decimals, context.outputToken.v2Routing,
     context.account?.toLowerCase(), (context.recipient ?? context.account)?.toLowerCase(), context.quoteSide, context.feeMode, context.feeConfigVersion,
     getMarketClient(context.chainId)?.routingRevision(context.inputToken.address, context.outputToken.address),
-    getAggregatorDeployment(context.chainId) && failedLegRevision(failedLegContextScope(context, getAggregatorDeployment(context.chainId)!))]));
+    !chains.find(c => c.chainId === context.chainId)?.candidateService?.quoteEndpoint &&
+      getAggregatorDeployment(context.chainId) && failedLegRevision(failedLegContextScope(context, getAggregatorDeployment(context.chainId)!))]));
 }

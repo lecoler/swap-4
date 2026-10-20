@@ -35,7 +35,7 @@ export class CandidateService {
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
     private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:(code:string)=>void=()=>{},
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=new SourceDiscovery(work);}
-  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal){
+  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false){
     this.background?.(input);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
     let sequence=0,complete=true,hints:SourcePool[]=[],version=0,dirty=false,publishing:Promise<void>|undefined,ended=false,sending=Promise.resolve();
@@ -152,11 +152,11 @@ export class CandidateService {
       const at=Math.min(Date.now(),...active.map(r=>r.observedAt));
       // Cache a filtered graph only for this exact amount, context, deployment and state.
       // Missing/expired ordinary state does not trigger a second lookup.
-      const ttl=at+timing.depthMs-Date.now(),key=stableHash([CANDIDATE_CACHE_REVISION,GROUP_FILTER_REVISION,allowZeroLiquidityFallback,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]);
+      const ttl=at+timing.depthMs-Date.now(),key=stableHash([CANDIDATE_CACHE_REVISION,GROUP_FILTER_REVISION,allowZeroLiquidityFallback,retainAlternatives,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]);
       let groups:CandidateGroup[]|undefined;
       if(ttl>0)groups=await this.memory.candidates(key);
       if(!groups){
-        const task={request,candidates:c,input,v2Fees:this.chain.profile.v2FeePips,observedAt:at,expiresAt:at+timing.depthMs,hookRules:this.chain.hookFormulaRules,allowZeroLiquidityFallback};
+        const task={request,candidates:c,input,v2Fees:this.chain.profile.v2FeePips,observedAt:at,expiresAt:at+timing.depthMs,hookRules:this.chain.hookFormulaRules,allowZeroLiquidityFallback,retainAlternatives};
         const cached=new AbortController(),computeSignal=AbortSignal.any([current,cached.signal]);
         const calculation=this.computer?this.computer.compute(key,task,computeSignal):this.work.run(`compute:${key}`,async()=>computeGroups(task));
         // A slow/missing Redis candidate entry must not hold a graph whose

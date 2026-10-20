@@ -37,6 +37,8 @@ export interface InfinityIdentityQuery { protocol: 4 | 5; manager: Address; id: 
 export interface PoolIdentityQuery { protocol: 0 | 1 | 2; source: Address; reader: Address; id: Hex }
 export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['key']; snapshot: PoolSnapshot; readAt: number }
 export interface QuotePreparation {
+  /** Private, same-block continuation owned by one server quote request. */
+  layeredSession?: { memo: Hex; blockNumber?: bigint; observedAt: number };
   allowLeg?: (leg: QuoteLeg) => boolean;
   /** Binds route cursors to the current temporary execution exclusions. */
   excludedLegRevision?: string;
@@ -84,7 +86,7 @@ export function planStructure(plan: ExecutionPlan): ExecutionPlan {
 const ROUTE_CURSOR = parseAbiParameters('bytes32,uint256,bytes32');
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
 export const ROUTE_BATCH_POLICY = { initialRouteGas: 4_000_000n, maximumRouteGas: 32_000_000n } as const;
-export type TimedSearchResult = SearchResult & { quotedAt?: number };
+export type TimedSearchResult = SearchResult & { quotedAt?: number; blockNumber?: bigint };
 const ALL_ROUTES = (1n << 256n) - 1n;
 const PLAN_PARAM = FIXED_QUOTER_ABI.find((entry) => entry.type === 'function' && entry.name === 'requoteFixedExactInput')!.inputs[0];
 const planHash = (plan: ExecutionPlan) => keccak256(encodeAbiParameters([PLAN_PARAM], [plan]));

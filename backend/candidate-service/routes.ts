@@ -64,7 +64,7 @@ export function connectedSequences(request:RouteSearchRequest,c:Candidates,input
 }
 
 export function buildGroups(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,
-  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={},allowZeroLiquidityFallback=true,check:()=>void=()=>{}):CandidateGroup[]{
+  v2Fees:Readonly<Record<string,number>>,observedAt:number,expiresAt:number,hookRules:HookFormulaRules={},allowZeroLiquidityFallback=true,check:()=>void=()=>{},retainAlternatives=false):CandidateGroup[]{
   const sequences=connectedSequences(request,c,input,check);
   // Prefer complete legal sequences without zero-active-liquidity pools. A
   // disconnected positive edge is not a route; wraps and internal fixed edges
@@ -79,7 +79,7 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
     check();
     const key=options.map(e=>legIdentity(e.leg)).sort().join('|');
     let selected=shortlist.get(key);
-    if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules);shortlist.set(key,selected);}
+    if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules,retainAlternatives);shortlist.set(key,selected);}
     return selected;
   };
   const result=selected.map(s=>packGroup(s.columns.map(select),s.currencies,input.exactOutput,observedAt,expiresAt));
@@ -89,7 +89,7 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
 }
 
 function selectLegPools(options:RouteEdge[],c:Candidates,input:CandidateStreamRequest,amounts:Map<string,bigint>,
-  v2Fees:Readonly<Record<string,number>>,hookRules:HookFormulaRules):RouteEdge[]{
+  v2Fees:Readonly<Record<string,number>>,hookRules:HookFormulaRules,retainAlternatives=false):RouteEdge[]{
   const eo=input.exactOutput;
   const unknownContext=input.context.finalTransferBps!==0||input.context.feeCollectionBps!==0||input.context.feePayoutBps!==0;
   const values=options.map(edge=>{
@@ -99,6 +99,10 @@ function selectLegPools(options:RouteEdge[],c:Candidates,input:CandidateStreamRe
       formulaAmount(p,c.snapshots?.[edge.poolIndex!],edge.leg.tokenIn,amount,eo,v2Fees[p.source.toLowerCase()],hookRules):undefined;
     return {edge,value:value===0n?undefined:value};
   });
+  // The execution-aware consumer must be able to replace a formula winner.
+  // Sorting is a priority hint, never a cap on the remaining valid pools.
+  if(retainAlternatives)return values.sort((a,b)=>a.value===undefined?b.value===undefined?0:1:b.value===undefined?-1:
+    a.value===b.value?0:(eo?a.value<b.value:a.value>b.value)?-1:1).map(v=>v.edge);
   // All modelled protocols/fees compete in this directed pair's currency units.
   // Equal integer estimates select a stable identity, not another pool branch.
   let winner:typeof values[number]|undefined;

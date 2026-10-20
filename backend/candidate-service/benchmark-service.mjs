@@ -170,4 +170,130 @@ async function main(){
  }
  }finally{await app.close();await background.close();await computer.close();await store.close();}
 }
-main().catch(e=>{console.error(JSON.stringify({auditError:safeError(e)}));process.exitCode=1;});
+async function quoteLocal(){
+ const [{candidateChain,quoteDeployment},{CandidateService},{QuoteService},{PoolState,candidateRpc},{MemoryPoolStore},{SharedWork,rpcPriority},{ComputePool},{candidateApp},
+   {AggregatorClient},{createDiscoveryRequest},{backendCandidates},{backendQuotes},{closeSourceConnections}]=await Promise.all([
+   import('./chains.ts'),import('./service.ts'),import('./quote-service.ts'),import('./pool-state.ts'),import('./storage.ts'),import('./work.ts'),
+   import('./compute-pool.ts'),import('./app.ts'),import('../../src/ecosystems/evm/domains/swap-aggregator/client.ts'),
+   import('../../src/ecosystems/evm/domains/swap-aggregator/candidate-request.ts'),
+   import('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates.ts'),
+   import('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-quotes.ts'),import('./sources.ts')]);
+ const url=process.env.CANDIDATE_RPC_56??process.env.CANDIDATE_RPC_URLS_56;
+ if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
+ const artifacts=JSON.parse(await readFile(new URL('./dist/quote-probe.json',import.meta.url),'utf8'));
+ const chain=candidateChain(56),deployment=quoteDeployment(56),inputToken='0x55d398326f99059ff775485246999027b3197955';
+ const tokens=option('tokens','0x46f2564e0fa8248d15125e7e54173cfbdef91be7,0xd89b7dd376e671c124352267516bef1c2cc231a3,0xaa242a47f4cc074e59cbc7d65309b1f21202aaa3,0xc12efb9e4a1a753e7f6523482c569793c2271dbb,0x904567252d8f48555b7447c67dca23f0372e16be').split(',');
+ if(!tokens.every(t=>/^0x[\da-f]{40}$/i.test(t)))throw Error('INVALID_TOKEN');
+ const report={at:new Date().toISOString(),scope:'Local loopback, live BSC RPC and sources; empty in-memory catalog; no SQL/Redis or CDN; candidate lane only (no separate frontend fast lane)',
+   amount:'10000000000000000000',cacheMs:5000,computeThreads:2,rows:[]};
+ const output=option('output','.tmp/backend-candidates-validation/stream-quote-live.json');
+ const fs=await import('node:fs/promises'),path=await import('node:path');
+ if(!path.resolve(output).includes(`${path.sep}.tmp${path.sep}`))throw Error('REPORT_PATH_REQUIRED');
+ await fs.mkdir(path.dirname(output),{recursive:true});
+ const computer=new ComputePool(2,new URL('./dist/compute-worker.mjs',import.meta.url));
+ try{
+ for(const token of tokens)for(const mode of tokens.indexOf(token)%2?['quote','candidates']:['candidates','quote']){
+  const events=[],work=new SharedWork(undefined,code=>events.push({code})),base=candidateRpc(56,url,work),rpcs=[],requests=new Map();
+  const quota=work.quota.bind(work);
+  work.quota=(scope,deadline,run,priority)=>{const t=performance.now(),row=ctx.getStore()?.rpc;return quota(scope,deadline,signal=>{
+    if(row)row.queueMs=ms(performance.now()-t);return run(signal);},priority);};
+  const metered=base=>({...base,call:async(tx)=>{const start=performance.now(),phase=tx.to?.toLowerCase()===chain.deployment.contracts.CandidatePools.toLowerCase()?'depth':tx.stateOverride?'probeQuote':'quote';
+    const row={phase,start,owner:ctx.getStore()?.row?.round,urgent:!!rpcPriority.getStore()?.urgent,requestBytes:Buffer.byteLength(JSON.stringify(tx,(_k,v)=>typeof v==='bigint'?v.toString():v))};
+    rpcs.push(row);try{return await ctx.run({...ctx.getStore(),rpc:row},()=>base.call(tx));}catch(e){row.error=safeError(e);throw e;}finally{row.ms=ms(performance.now()-start);}}});
+  const rpc=metered(base),frontRpc=metered(candidateRpc(56,url,new SharedWork()));
+  const state=new PoolState(chain,rpc),store=new MemoryPoolStore();
+  const service=new CandidateService(chain,state,store,work,undefined,code=>events.push({code}),undefined,computer);
+  const qs=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts);
+  const produce=service.stream.bind(service);
+  service.stream=(input,send,...rest)=>{
+    const measurement=requests.get(input.requestId);
+    return ctx.run({row:measurement},()=>produce(input,async e=>{
+      if(measurement&&e.type==='candidates'){
+        if(e.groups.length)measurement.firstPreparedMs??=ms(performance.now()-measurement.start);
+        for(const p of e.pools)measurement.ids.add(`${p.source}:${p.pool}:${JSON.stringify(p.key)}`);
+        measurement.serverGroups+=e.groups.length;measurement.capture.push(e);
+      }return send(e);
+    },...rest));
+  };
+  const quoteStream=qs.stream.bind(qs);
+  qs.stream=(input,send,signal)=>ctx.run({row:requests.get(input.requestId)},()=>quoteStream(input,e=>{
+    const measurement=requests.get(input.requestId);
+    if(measurement&&e.type==='quote')measurement.firstSentMs??=ms(performance.now()-measurement.start);
+    return send(e);
+  },signal));
+  const app=candidateApp(()=>service,()=>qs),endpoint=await app.listen({host:'127.0.0.1',port:0});
+  const request=createDiscoveryRequest(56,inputToken,token),recipient='0x1111111111111111111111111111111111111111';
+  const context={recipient,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
+  let warm;const warmReady=()=>{warm??=run('warm');};
+  async function run(round){
+   const start=performance.now(),controller=new AbortController(),row={token,mode,round,firstQuoteMs:null,firstCandidateMs:null,bytes:0,quotes:0,pools:0,groups:0,complete:false,rpcs:[]};
+   const timer=setTimeout(()=>controller.abort(),40000),client=new AggregatorClient(deployment,frontRpc),ids=new Set();
+   const measurement={start,round,ids,serverGroups:0,capture:[]};
+   const options={amount:BigInt(report.amount),exactOutput:false,context,account:recipient,current:()=>!controller.signal.aborted,signal:controller.signal,
+     tokens:[{chainId:56,address:inputToken,decimals:18},{chainId:56,address:token,decimals:18}],tokenDecimals:{[inputToken]:18,[token]:18},onCoverage:v=>row.complete=v};
+   const fetcher=async(...args)=>{const posted=JSON.parse(args[1].body);requests.set(posted.requestId,measurement);
+     const response=await fetch(...args);if(!response.body)return response;const reader=response.body.getReader();
+     return new Response(new ReadableStream({async pull(c){const n=await reader.read();if(n.done)c.close();else{row.bytes+=n.value.length;c.enqueue(n.value);}},cancel(){return reader.cancel();}}),
+       {status:response.status,headers:response.headers});};
+   const publish=r=>{if(r.status!==0)return;row.quotes++;row.amountOut=r.quote.amountOut.toString();
+     if(row.firstQuoteMs===null){row.firstQuoteMs=ms(performance.now()-start);console.log(JSON.stringify({token,mode,round,firstQuoteMs:row.firstQuoteMs,amountOut:row.amountOut}));
+       if(round==='cold')warmReady();}};
+   try{
+    if(mode==='quote'){
+      for await(const stage of backendQuotes(request,client,options,endpoint+'/v2/quote',[],fetcher))publish(stage.result);
+    }else for await(const stage of backendCandidates(request,client,options,{endpoint:endpoint+'/v2/candidates',quoter:deployment.contracts.LayeredPathQuoter,revision:'benchmark'},undefined,fetcher)){
+      row.firstCandidateMs??=ms(performance.now()-start);row.groups+=stage.groups?.length??0;
+      for(const p of stage.pools)ids.add(`${p.source}:${p.pool}:${JSON.stringify(p.key)}`);
+      const result=await ctx.run({row:measurement},()=>client.search(stage,options.amount,false,{context,account:recipient},options.current,publish));publish(result);
+    }
+   }catch(e){row.error=safeError(e);}
+   finally{clearTimeout(timer);controller.abort();row.totalMs=ms(performance.now()-start);row.pools=ids.size;
+     Object.assign(row,{serverGroups:measurement.serverGroups,firstPreparedMs:measurement.firstPreparedMs,firstSentMs:measurement.firstSentMs});
+     row.rpcs=rpcs.filter(r=>r.owner===round).map(({start:t,...r})=>({...r,atMs:ms(t-start)}));
+     if(mode==='quote'&&round==='cold')await fs.writeFile(output.replace(/\.json$/,`-${token}-candidates.json`),
+       JSON.stringify({input:{...request,amount:report.amount,context},events:measurement.capture},(_k,v)=>typeof v==='bigint'?{$uint:v.toString()}:v));
+     report.rows.push(row);await fs.writeFile(output,JSON.stringify(report,null,2));}
+  }
+  try{await run('cold');if(warm)await warm;}
+  finally{await app.close();await service.flush();}
+  report.rows.filter(r=>r.token===token&&r.mode===mode).forEach(r=>{r.sourceReports=events;});
+  await fs.writeFile(output,JSON.stringify(report,null,2));
+ }
+ }finally{await computer.close();closeSourceConnections();}
+ console.log(JSON.stringify({report:output,rows:report.rows.map(({token,mode,round,firstQuoteMs,totalMs,bytes,error,complete})=>({token,mode,round,firstQuoteMs,totalMs,bytes,error,complete}))}));
+}
+async function quoteReplay(){
+ const [{candidateChain,quoteDeployment},{ProbeClient},{candidateRpc},{SharedWork},{AggregatorClient},
+  {parseCandidates},{uniqueCandidateGroups},{EMPTY_BOUNDARY}]=await Promise.all([
+  import('./chains.ts'),import('./probe-client.ts'),import('./pool-state.ts'),import('./work.ts'),
+  import('../../src/ecosystems/evm/domains/swap-aggregator/client.ts'),import('../../src/ecosystems/evm/domains/swap-aggregator/layered-types.ts'),
+  import('../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity.ts'),import('../../src/ecosystems/evm/domains/swap-aggregator/candidate-request.ts')]);
+ const input=option('input',''),output=option('output',''),path=await import('node:path');
+ if(!path.resolve(input).includes(`${path.sep}.tmp${path.sep}`)||!path.resolve(output).includes(`${path.sep}.tmp${path.sep}`))throw Error('REPORT_PATH_REQUIRED');
+ const cases=JSON.parse(await readFile(input,'utf8')).rows.filter(r=>r.mode==='quote'&&r.round==='cold');
+ const rpc=candidateRpc(56,process.env.CANDIDATE_RPC_56??process.env.CANDIDATE_RPC_URLS_56,new SharedWork());
+ const artifacts=JSON.parse(await readFile(new URL('./dist/quote-probe.json',import.meta.url),'utf8')),deployment=quoteDeployment(56),rows=[];
+ for(const sample of cases){
+  const saved=parseCandidates(await readFile(input.replace(/\.json$/,`-${sample.token}-candidates.json`),'utf8'));
+  const groups=uniqueCandidateGroups(saved.events.flatMap(e=>e.groups),new Set()),pools=[...new Map(saved.events.flatMap(e=>e.pools).map(p=>[`${p.source}:${p.pool}:${JSON.stringify(p.key)}`,p])).values()];
+  const selection={kind:'layered',tokenIn:saved.input.tokenIn,tokenOut:saved.input.tokenOut,wrappedNative:candidateChain(56).profile.wrappedNative,
+    maxHops:4n,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,pools,groups,sourcesComplete:true};
+  const block=BigInt(await rpc.request({method:'eth_blockNumber'})),row={token:sample.token,block:block.toString(),pools:pools.length,groups:groups.length,versions:[]};
+  for(const version of cases.indexOf(sample)%2?['checked','ordinary']:['ordinary','checked']){
+   const calls=[],pinned={...rpc,call:async(tx)=>{const start=performance.now();
+    const call={requestBytes:Buffer.byteLength(JSON.stringify(tx,(_k,v)=>typeof v==='bigint'?v.toString():v))};calls.push(call);
+    try{return await rpc.call({...tx,blockTag:undefined,blockNumber:block});}finally{call.ms=ms(performance.now()-start);}}};
+   const client=version==='checked'?new ProbeClient(deployment,pinned,artifacts):new AggregatorClient(deployment,pinned);
+   const start=performance.now();let first;
+   try{
+    const result=await client.search(selection,10000000000000000000n,false,{context:saved.input.context,account:saved.input.context.recipient},()=>true,()=>{first??=ms(performance.now()-start);});
+    row.versions.push({version,firstMs:first,totalMs:ms(performance.now()-start),status:result.status,complete:result.evaluationComplete,
+     amountOut:result.quote.amountOut.toString(),feeAmount:result.quote.feeAmount.toString(),failures:result.failures.length,calls});
+   }catch(e){row.versions.push({version,error:safeError(e),calls});}
+  }
+  rows.push(row);await writeFile(output,JSON.stringify({at:new Date().toISOString(),scope:'same candidate DAG, same block, 10 USDT EI; actual eth_call, no source timing or CDN',rows},null,2));
+  console.log(JSON.stringify(row));
+ }
+}
+(process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
+ .catch(e=>{console.error(JSON.stringify({auditError:safeError(e)}));process.exitCode=1;});

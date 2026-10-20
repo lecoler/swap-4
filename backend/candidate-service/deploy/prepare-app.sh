@@ -13,7 +13,7 @@ install -d -o root -g muskcandidate -m 750 /etc/muskswap-candidate
 release=/opt/muskswap-candidate/releases/${stage##*/}
 install -d -m 755 "$release/dist" "$release/deploy"
 install -m 644 "$stage/package.json" "$stage/package-lock.json" "$stage/schema.sql" "$release/"
-install -m 644 "$stage/dist/server.mjs" "$stage/dist/compute-worker.mjs" "$stage/dist/verify-service.mjs" "$stage/dist/subgraphs.conf" "$release/dist/"
+install -m 644 "$stage/dist/server.mjs" "$stage/dist/compute-worker.mjs" "$stage/dist/verify-service.mjs" "$stage/dist/subgraphs.conf" "$stage/dist/quote-probe.json" "$release/dist/"
 install -m 644 "$stage/deploy/launch.mjs" "$release/deploy/"
 cd "$release"
 PATH=/opt/muskswap-runtime/node/bin:$PATH npm ci --omit=dev --ignore-scripts --no-audit --no-fund
