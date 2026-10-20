@@ -1,0 +1,27 @@
+{
+  "1": {
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "quoter": "0x81fe675356604698d9E87EAd504C722f0Aab65f2",
+    "revision": "ethereum-candidates-69abb8a0b72e"
+  },
+  "196": {
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "quoter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+    "revision": "xlayer-candidates-69abb8a0b72e"
+  },
+  "4663": {
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "quoter": "0x82257cddB1Ca0C603e10A055C1179Db12E3175b7",
+    "revision": "robinhood-candidates-69abb8a0b72e"
+  },
+  "8453": {
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "quoter": "0xa270A777C2E834719b3311f929eDA4160F4AA7F8",
+    "revision": "base-candidates-69abb8a0b72e"
+  },
+  "42161": {
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "quoter": "0x394CD0f51F9E4351bADE4fF023E003F930195938",
+    "revision": "arbitrum-candidates-69abb8a0b72e"
+  }
+}

@@ -30,7 +30,7 @@ import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains
 import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
 import { prepareChildRouting } from './child-routing';
 import { ROUTE_POLICY_REVISION } from '../../../../domains/swap-aggregator/route-policy';
-import { BSC_CANDIDATE_SERVICE } from '../../../../domains/swap-aggregator/deployments/bsc-candidates';
+import { CANDIDATE_SERVICES } from '../../../../domains/swap-aggregator/deployments/candidate-services';
 
 export interface AggregatorSourceChain {
   chainId: number;
@@ -47,7 +47,7 @@ const bscFastRoutes: NonNullable<AggregatorSourceChain['fastRoutes']> = async (r
 const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 196, policy: XLAYER_DISCOVERY_POLICY, sourceProfile: xlayerSourceProfile }, { chainId: 42161, policy: ARBITRUM_DISCOVERY_POLICY, sourceProfile: arbitrumSourceProfile }, { chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile, fastRoutes: bscFastRoutes }, { chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }, { chainId: 1, policy: ETHEREUM_DISCOVERY_POLICY, sourceProfile: ethereumSourceProfile }, { chainId: 8453, policy: BASE_DISCOVERY_POLICY, sourceProfile: baseSourceProfile }];
 let sharedService: PoolSourceService | undefined;
 const LOCAL_CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 860621, localOnly: true, policy: PGP_DISCOVERY_POLICY, sourceProfile: pgpSourceProfile }];
-const ALL_CHAINS = [...CHAINS.map(chain => chain.chainId === 56 ? { ...chain, candidateService: BSC_CANDIDATE_SERVICE } : chain), ...LOCAL_CHAINS];
+const ALL_CHAINS = [...CHAINS.map((chain) => ({ ...chain, candidateService: CANDIDATE_SERVICES[chain.chainId] })), ...LOCAL_CHAINS];
 
 export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourceChain[] = ALL_CHAINS, suppliedService?: PoolSourceService) {
   const profiles = new Map(chains.map((c) => [c.chainId, c.sourceProfile]));
@@ -135,9 +135,9 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
     },
     selectCandidates: selectAmountAwareCandidates,
     client: (deployment) => {
-      const service=chains.find(c=>c.chainId===deployment.chainId)?.candidateService;
-      return new AggregatorClient(service?{...deployment,contracts:{...deployment.contracts,LayeredPathQuoter:service.quoter}}:deployment,
-        undefined,createAmountRouteSelector(getAggregatorProfile(deployment.chainId).v2FeePips));
+      const service = chains.find((c) => c.chainId === deployment.chainId)?.candidateService;
+      return new AggregatorClient(service ? { ...deployment, contracts: { ...deployment.contracts, LayeredPathQuoter: service.quoter } } : deployment,
+        undefined, createAmountRouteSelector(getAggregatorProfile(deployment.chainId).v2FeePips));
     },
     discoveryRevision,
     async *candidateStages(request, client, options) {
@@ -146,11 +146,11 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
           { ...options.boundaries, knownAddressPools: options.discoveryPools, current: options.current });
         return;
       }
-      const configured=chains.find(c=>c.chainId===client.deployment.chainId);
-      if(configured?.candidateService){
-        const {backendCandidates}=await import('./backend-candidates');
-        yield* backendCandidates(request,client,options,configured.candidateService,
-          configured.fastRoutes&&!options.fullOnly&&options.needsRecovery?.()!==false?configured.fastRoutes(request,client,options):undefined);
+      const configured = chains.find((c) => c.chainId === client.deployment.chainId);
+      if (configured?.candidateService) {
+        const { backendCandidates } = await import('./backend-candidates');
+        yield* backendCandidates(request, client, options, configured.candidateService,
+          configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false ? configured.fastRoutes(request, client, options) : undefined);
         return;
       }
       const discover = discoveries.get(client.deployment.chainId);
