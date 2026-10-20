@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { decodeFunctionData, encodeFunctionResult, parseAbi, type Address, type Hex } from 'viem';
 import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { POOL_SNAPSHOT_PAGE_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshotPage';
-import { POOL_IDENTITY_PAGE_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolIdentityPage';
+import { CANDIDATES_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 import type { AggregatorDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
+const POOL_SNAPSHOT_PAGE_ABI = CANDIDATES_ABI.filter((entry) => entry.type === 'function' && entry.name === 'readSnapshotPage');
+const POOL_IDENTITY_PAGE_ABI = CANDIDATES_ABI.filter((entry) => entry.type === 'function' && entry.name === 'readPoolPage');
 const deployment: AggregatorDeployment = { chainId: 4663, revision: 'pages', snapshotPages: true, contracts: {
   SwapExecutor: a(1), CandidatePools: a(2), PathQuoter: a(3), FixedRouteQuoter: a(4),
   UniswapV2Adapter: a(5), UniswapV3Adapter: a(6), UniswapV4Adapter: a(7),

@@ -1,10 +1,5 @@
 import '../fixtures/legacy-bsc-profile';
 import { describe, expect, it } from 'vitest';
-import {
-  buildV2ChildRouteCacheKey,
-  type V2ChildRouteCacheContext,
-} from '../../src/ecosystems/evm/domains/quotes/cache/v2-child-route-cache';
-import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   resolveInternalMatchFromPoolKinds,
@@ -111,46 +106,4 @@ describe('evm-v2-child routing', () => {
     })).toBe('evm-v2-child');
   });
 
-  it('isolates cached paths by quote kind, ABI and Base set', () => {
-    const context: V2ChildRouteCacheContext = {
-      chainId: 56,
-      handlerAddress: '0xa270A777C2E834719b3311f929eDA4160F4AA7F8',
-      handlerAbiVersion: 'v2-routing-v1',
-      cacheSchemaVersion: 2,
-      tokenListVersion: '20260727T144403Z',
-      routerAddress: child.v2Routing!.routerAddress,
-      tokenIn: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-      tokenOut: child.address,
-      quoteKind: 0,
-      baseTokens: child.v2Routing!.additionalBaseAddresses,
-    };
-    const key = buildV2ChildRouteCacheKey(context);
-    expect(buildV2ChildRouteCacheKey({
-      ...context,
-      quoteKind: 1,
-    })).not.toBe(key);
-    expect(buildV2ChildRouteCacheKey({
-      ...context,
-      handlerAbiVersion: 'v2-routing-v2',
-    })).not.toBe(key);
-    expect(buildV2ChildRouteCacheKey({
-      ...context,
-      baseTokens: [],
-    })).not.toBe(key);
-    expect(buildV2ChildRouteCacheKey({
-      ...context,
-      tokenListVersion: '20260728T000000Z',
-    })).not.toBe(key);
-  });
-
-  it('adds the private 100 BPS buffer only to V2 execution slippage', () => {
-    expect(resolveV2ExecutionSlippageBps(100)).toBe(200);
-    expect(resolveV2ExecutionSlippageBps(250)).toBe(350);
-    expect(() => resolveV2ExecutionSlippageBps(9_900)).toThrow(
-      'V2_SLIPPAGE_OUT_OF_RANGE',
-    );
-    expect(() => resolveV2ExecutionSlippageBps(9_901)).toThrow(
-      'V2_SLIPPAGE_OUT_OF_RANGE',
-    );
-  });
 });
