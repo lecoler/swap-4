@@ -1,6 +1,6 @@
 # 后端 v2 候选服务与前端逐腿报价
 
-状态：候选服务、独立子图后台补池、MySQL/Redis 已部署至新服务器；BSC LayeredPathQuoter 已部署核验，当前分支已启用候选流，静态前端尚未发布。公式预筛按每币对统一参考金额，跨协议、跨 fee 选择一个公式赢家；常用币连接段只允许主币/包装主币中转。小集合验证达到一次深度加一次报价 RPC，但较宽候选仍需要游标续报，不能保证任意规模一次完成。后端在 `backend/candidate-service`；新查询合约为 `ca/swap/robinhood/LayeredPathQuoter.sol`。其他链保留 [Worker 池来源](pool-sources.md) 流程。
+状态：候选服务、Uniswap 来源、独立子图后台补池、MySQL/Redis 已部署；BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 的 LayeredPathQuoter 均已部署核验，当前分支已启用六链候选流，静态前端尚未发布。PGP 保持本地 V2。公式预筛按每币对统一参考金额，跨协议、跨 fee 选择一个公式赢家；常用币连接段只允许主币/包装主币中转。小集合验证达到一次深度加一次报价 RPC，但较宽候选仍需要游标续报，不能保证任意规模一次完成。后端在 `backend/candidate-service`；新查询合约为 `ca/swap/robinhood/LayeredPathQuoter.sol`。
 
 ## 职责与流程
 
@@ -44,19 +44,65 @@ flowchart TD
 
 事件带版本、请求 ID 和递增序号；旧流不得覆盖新链、币对或金额。一条请求维持一条流，读流与链上报价并行；报价串行，期间同组更新合并为最新版。修订未变不新增报价。结束后排空尾批，不等待最慢来源才开始报价。来源名称、逐源状态和错误不返回前端，仅在后端记录分类诊断；单源失败保留其他候选，以 `end.complete` 表示整体是否完整。候选组缓存时间留在后端，不进入响应。池身份里的 `source` 是协议工厂/管理器地址，用于报价校验，不是第三方来源名称。
 
-前端链级 `candidateService: { endpoint, quoter, revision }` 配置存在时才启用；quoter 必须是该链实际部署并核验的新 LayeredPathQuoter。配置参与路线缓存身份。当前仅 BSC 配置并启用，不用旧 PathQuoter 地址冒充。
+前端链级 `candidateService: { endpoint, quoter, revision }` 配置存在时才启用；quoter 必须是该链实际部署并核验的新 LayeredPathQuoter。配置参与路线缓存身份。六链配置已由部署核验生成，不用旧 PathQuoter 地址冒充。
 
 ## 来源与共享任务
 
 | 类型 | 来源 | 处理 |
 | --- | --- | --- |
-| 双输出 | Transit | 同次原始响应输出池身份和有序完整路线 |
+| 双输出 | Transit；Uniswap Quote | 同次原始响应输出池身份和有序完整路线 |
 | 路线 | TokenPocket | 保存有序路线及池身份，不独立扩展发现分支 |
 | 池 | Pancake、DEX Screener、GeckoTerminal、GoPlus、Robinhood Pools | 合并池身份，按链支持范围读取 |
 | 内部 | 进程内存、Redis、MySQL | 跨用户/金额共享身份和有效状态，同样进入筛选 |
 | 后台补充 | 子图 | 独立后台任务只补持久池目录，不加入本轮来源等待或报价推送 |
 
-不纳入 Honeypot；子图仅按下节后台规则接入。Transit/TokenPocket 保留 path_array/pool_array/factory_array 顺序，不采用上游数量、服务费、拆单比例或 calldata。不拆本金，上游每条路线独立作为候选。身份及结构合法的完整路线可直接报价，不强制先读深度；身份不足本轮跳过，不额外查询补齐。
+不纳入 Honeypot；子图仅按下节后台规则接入。Transit/TokenPocket 保留 path_array/pool_array/factory_array 顺序，Uniswap 保留 `quote.route` 内各分支的有序池腿；不采用上游数量、服务费、拆单比例或 calldata。不拆本金，上游每条合法分支独立作为候选，并以本次完整金额重新报价。身份及结构合法的完整路线可直接报价，不强制先读深度；身份不足本轮跳过。GoPlus V2/V3 地址提示已接入同批身份及深度读取，不新增独立补查请求。
+
+### 其他 EVM 链的来源复用边界
+
+扩链先核对实际响应字段及本链已部署适配器，接口能报价不等于能提供可用候选。下表已落实到服务端 `chains.ts` 并发布。服务端能力表与浏览器来源表独立，避免浏览器代理/地区限制误关已验证的服务端来源；`跳过` 不作永久不支持的断言。
+
+| 链 | Uniswap Quote | Transit | TokenPocket | Pancake | DEX Screener | GeckoTerminal | GoPlus | Robinhood Pools |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BSC | V2/V3/V4 双输出 | 保留 | 保留 | 保留，含 Infinity | 保留 | 保留 | 同批身份读取 | 跳过 |
+| Ethereum | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
+| Base | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
+| Arbitrum | V2/V3/V4 双输出 | 跳过：样本缺完整池明细 | 跳过：样本缺完整池明细 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
+| X Layer | V2/V3/V4 双输出 | 跳过：样本缺完整池明细 | 跳过：样本缺完整池明细 | 跳过：没有 Pancake 适配器 | 暂跳过：多样本为空 | 保留 | 风险 API 支持，池数据未验证，暂跳过 | 跳过 |
+| Robinhood | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 保留 | 保留 | 同批身份读取 | 保留；502 时独立失败 |
+
+- Transit/TokenPocket 的 V2/V3 零地址端点按本链 wrappedNative 归一，V4 保留真实零地址币种；必要转换由现有路线边处理，不放宽 Factory/PoolKey 校验或增加 RPC。Arbitrum/X Layer 的跳过来自响应缺完整池明细，不等于其上游完全不能报价。
+- GoPlus 的 V2/V3 地址提示与已知池深度合并到现有 `readPoolPage`，返回后核验查询币、Factory、地址推导和 Adapter；已知身份直接复用。不新增查币、fee、Factory 或 PoolKey 的独立请求。GoPlus V4 不自动套用此规则，仍须提供或已有可核验 PoolKey。
+- Pancake 的 Ethereum/Arbitrum V2/V3 请求可以返回池；但非 BSC 链当前未配置对应 Pancake 适配器，不为增加来源顺便部署新协议。X Layer 的 DEX Screener/GoPlus 空样本不能作为永久不支持的断言。
+- GeckoTerminal 部分本地样本超过实时来源预算，沿用既有截止时间、独立失败与冷却，不延长前台等待。来源支持核验不等于端到端报价性能验收，也不保证任意币都有路线。
+- 子图继续只在后台补目录，PGP 继续前端本地 V2；不恢复子图前台等待、不修改公共 UI。
+
+### Uniswap Quote 接入契约
+
+- 本次核验地址为 `POST https://entry-gateway.backend-prod.api.uniswap.org/quote`，通过用户授权的 `x-api-key` 只读认证；不是匿名接口。认证值只由服务端配置加载，不写源码、文档、报告或返回前端。官方对外开发者入口为 `https://trade-api.gateway.uniswap.org/v1/quote`，本次未验证授权 Key 能用于该地址，不能无测试切换。官网入口的长期配额未确认，不套用另一入口的默认限额。
+- 六条链均取得 V2/V3/V4 和 EI/EO 成功样本；本地重算 V2/V3 地址、V4 PoolId 并匹配当前 Factory/Manager/Adapter。X Layer 的 V4 使用 OKB→USDT0、Robinhood 使用 ETH→USDG 验证通过；个别其他币对无路线或上游超时不触发同参数密集重试。已补充 LayeredPathQuoter 同区块代码覆盖对照；只读验证不代表真实成交。
+- 请求仅选择 `V2/V3/V4`，不请求 UniswapX、跨链或签名执行。只需币对、链、EI/EO、最小单位金额及所需报价参数；无需钱包能力列表。金额是本轮真实输入/目标输出，与已有 Transit 的采样金额职责分开。固定内盘/子母币边界先按既有普通段请求映射处理，EI 固定首腿、EO 固定末腿导致普通段金额未知时跳过本来源，其他来源和缓存仍参与，不伪造段金额。
+- 同次响应输出两类数据：`quote.route` 中所有分支的池信息去重合并，以及保持每个分支顺序的完整候选。上游拆单的每个分支以**完整本次金额**交新 PathQuoter 重新比较，不采用上游分配金额、百分比或执行载荷。路线不符合当前中转、跳数、固定腿规则时不直接加入，池身份仍可保留，由现有连接筛选判断用途。
+- V2 消费池地址、两端币、精度、`reserve0/reserve1`；V3 消费池地址、两端币、fee、`sqrtRatioX96/liquidity/tickCurrent`；V4 消费两端币、fee、tickSpacing、hooks，使用本链已配置 Manager 重算并核对完整 PoolId。样本无需额外补身份 RPC。协议、链、地址、方向、精度按返回实际字段核验，不按 symbol 判断币种。
+- `quote.route` 含原生币零地址、包装主币和 Hook 池时，保留真实 PoolKey；必要的包装/解包沿本链 wrappedNative 生成。不能把所有零地址统一改成 W 主币，也不能因某段看起来等价于包装就删除真实 Hook 池。样本确有活跃 L=0 的包装 Hook 池；是否进入池图预筛沿既定零流动性规则，身份合法的上游完整路线仍按原路径通道核验。
+- V4 fee 为 `8388608` 表示动态费率标志，不能解释为 838.8608% 实际手续费。上游 `routeString` 仅作诊断；使用结构化字段。动态费率及不能可靠估算的 Hook 仍走既定逐腿报价，不能把 PoolKey fee 当作实际费率做公式赢家筛选。响应未提供任意 Hook 的 hookData，沿当前链已有适配器/Hook 参数机制；本次未证明任意 Hook 可执行。
+- 池状态与路线缓存分开：完整且有效的 V2/V3 快照按首次抓取时间记录观测，服务缓存重发不续期；不增加区块时间查询，也不声明能验证上游未标明的缓存年龄。V4 当前未接通来源快照复用，仍合并已有批量深度读取。上游价格影响、税率和输出数量不写入本项目最终报价或公共 UI。
+- 来源按链/币对/金额/方向/协议及影响返回结果的上下文合并在途请求，遵循现有实时预算和共享冷却；来源级 401/403/429 失败独立处理，保留其他来源与已返回池。不能让新来源阻塞整个 stream 或让纯来源更新重复触发相同路径报价。
+
+### 扩链实现与发布边界
+
+1. 独立 `uniswap.ts`、服务端按链能力表、Transit 原生币边界、GoPlus 同批身份读取已本地实现。来源解析拒绝错误链、Factory、Manager 和 PoolId，不采用上游授权、签名或交易载荷。
+2. 前端 `deployments/candidate-services.ts` 统一按链读取；其他链已核验配置写入 `candidate-services.json`，当前为空。没有本链配置时保留现有 Worker；BSC 保留已部署配置与 QuoteFacade 快报，PGP 仅本地 V2，公共 UI 不变。
+3. 五条扩展链需要各部署一个 LayeredPathQuoter，主入口、适配器、授权地址不改。后端同步来源代码及可选 `CANDIDATE_UNISWAP_API_KEY`，未配置该变量不请求 Uniswap；无数据库 schema 变更。
+4. 预览入口为 `node --env-file=ca/.env ca/swap/shared/deploy-layered-quoter.mjs --chain <chainId>`。确认后才加 `--execute --preview-hash <已确认哈希>`；核验回执与运行时代码后生成前端配置。仅预览不广播或切配置。BSC 旧脚本入口保留包装调用，升级仍显式指定版本。
+
+只读整流工具：`node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`。复用已审核 API 身份样本，重新读同块状态；`--live` 实际调用来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后缓存复用。认证只经标准输入或服务端环境注入，不写报告。合约使用代码覆盖，原整路报价为同池同块基线；不把源码覆盖当已部署，不把来源耗时与纯链上耗时混算。
+
+来源覆盖限制：X Layer X、Robinhood VOLT 的冷启动 EO 样本曾缺有效来源路线，而新旧合约对已知池均可报价；复用 EI 保存身份后 EO 可完成。BSC YSDAO 的同池 EO 在新旧合约均失败。不能把缓存结果写成冷启动通过，也不能承诺任意代币首次都有报价。详细样本、Gas、RPC 和预览输出由工具保留在 `.tmp`，不追加到本开发文档。
+
+只读验证工具：`node scripts/dev/validate-uniswap-source.mjs --chains 56,1,8453,42161,196,4663`。通过标准输入或 `UNISWAP_SOURCE_TEST_API_KEY` 加载授权认证值；不读取环境文件、不访问数据库、不发送链 RPC，报告输出至 `.tmp/backend-source-compatibility`。可按协议、原生币/普通币样本缩小核验范围；EO 用前一笔 EI 输出作为目标，不是同区块数量对比。
+
+### 来源缓存与调度
 
 - 来源按实际查询参数缓存及合并在途请求；元数据不因改金额重查，金额相关来源按实际参数隔离。
 - 各上游及每链 RPC 分别串行调度、共享冷却；429 遵循 Retry-After，缺失时 5 秒，其他失败 3 秒，不密集重试。RPC 包装错误也识别内部 HTTP 429。
@@ -212,22 +258,24 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 
 候选流同时携带已读池状态及原观测时间，模式接入既有市价池缓存，不再因缺少这份状态另探测池子，也不按接收时间续期。报价过程中继续读流、合并待处理组；相同组版本不重复报价，结束消息后排空尾批。较宽的动态 Hook 候选仍可能需要多次游标 RPC，不能把服务器候选返回时间当完整报价时间或宣称稳定一次完成。
 
-已部署：专用 MySQL 两张表、Redis 缓存、独立候选服务及子图后台补池。配置由程序从 backend/.env 加载，AI 不查看内容，不上传整个环境文件。首次 schema 用于空库，不作为旧候选表的自动迁移脚本。各链 RPC 支持逗号分隔多个节点，正常单节点调用，失败独立冷却与顺序切换，无额外测速请求。
+已部署：专用 MySQL 两张表、Redis 缓存、独立候选服务及子图后台补池。后续代码发布使用 `--apply-code`，沿用服务器运行配置；新增 Uniswap 认证项使用 `--sync-uniswap-key` 单项合并。程序正常加载配置，AI 不查看内容，不上传整个环境文件。首次 schema 用于空库，不作为旧候选表的自动迁移脚本。各链 RPC 支持逗号分隔多个节点，正常单节点调用，失败独立冷却与顺序切换，无额外测速请求。
 
 ### 前端切换与发布
 
 | 项目 | 当前状态 |
 | --- | --- |
-| 首批验收链 | BSC（56）；其他已配置链待分别验证后启用，PGP 不接入 |
+| 启用链 | BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood；PGP 不接入 |
 | candidateService.endpoint | `https://api.muskswap.ai/v2/candidates` |
 | candidateService.quoter | BSC `0xD2bCB5984f036fa1bAE19f1C82078C6E426ca551`（v3）；回执与运行时代码已核验 |
 | candidateService.revision | 由核验过的合约源码哈希生成，隔离旧候选与路线缓存 |
 | 流程 | 保留 BSC 独立快速报价；候选流交前端逐腿报价，固定路径数量按原周期刷新 |
 
-前端启用配置为 `deployments/bsc-candidates.ts`，由部署工具核验后生成；当前部署事实源为 [BSC 查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v3.json)。使用 `node --env-file=ca/.env ca/swap/bsc/scripts/deploy-layered-quoter.mjs --version <新版本>` 生成预览；取得用户确认后，加 `--execute --preview-hash <已确认哈希>` 部署并核验。`--verify` 复核指定版本的已记录交易并恢复生成配置。工具复用现有签名前核验、交易日志及运行时代码校验；仅使用 PRIVATE_KEY，无储备充值，不修改主入口、适配器或授权地址。前端配置启用不代表静态站点已发布。
+BSC 配置为 `deployments/bsc-candidates.ts`；其他链配置为 `deployments/candidate-services.json`，统一由 `candidate-services.ts` 读取，部署工具核验后生成；当前部署事实源为 [BSC 查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v3.json)。使用 `node --env-file=ca/.env ca/swap/bsc/scripts/deploy-layered-quoter.mjs --version <新版本>` 生成预览；取得用户确认后，加 `--execute --preview-hash <已确认哈希>` 部署并核验。`--verify` 复核指定版本的已记录交易并恢复生成配置。工具复用现有签名前核验、交易日志及运行时代码校验；仅使用 PRIVATE_KEY，无储备充值，不修改主入口、适配器或授权地址。前端配置启用不代表静态站点已发布。
 
-升级预览、执行和复核须使用同一 `--version`。当前启用版本为 `v3`，独立保存预览和部署记录，保留旧版已部署事实；未指定版本仍使用 v1，复核当前部署须显式使用 `--version v3`。仅生成预览不会写部署记录或切换前端。
+升级预览、执行和复核须使用同一 `--version`。BSC 当前启用 `v3`，其余五链当前为 `v1`。多链入口为 `ca/swap/shared/deploy-layered-quoter.mjs --chain <chainId>`，复核 BSC 须显式使用 `--version v3`。仅生成预览不会写部署记录或切换前端。
 
 v3 已用真实部署地址与更新后的候选服务完成太空狗、妖蝶和普通 WBNB 的 EI/EO 前端只读联调，收到的候选均完成比较；后端构建文件与线上运行文件哈希一致。全单路线组共享失败腿、前后端同路径去重已启用。实测每批报价均完成，没有预算续报；实时来源的不同增量批次仍可产生多次 PathQuoter 调用，不代表整条来源流只调用一次。
 
-其他链保持现有来源，PGP 保持纯本地流程。公共 UI 与旧后端不改。首次接入代码不是已经切换的证据，以核验生成的配置与链上运行时代码为准。
+其余五链部署记录分别为 `ca/swap/{ethereum,base,arbitrum,xlayer,robinhood}/deployments/{链名}-layered-v1.json`，记录交易、区块、实际费用和运行时代码哈希；前端事实源为 `deployments/candidate-services.json`。实际部署地址已完成 V2/V3/V4 买入及反向卖出 EI/EO 同块对照，正式接口已完成六链前端报价客户端联调。单批完成不代表整条增量流只报价一次，来源超时仍可能影响完整覆盖和耗时。
+
+主入口与用户授权地址不变，PGP 保持纯本地流程；公共 UI 与旧后端不改。前端配置已更新，静态站点发布单独执行。

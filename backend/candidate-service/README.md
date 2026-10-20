@@ -1,6 +1,6 @@
 # 候选服务
 
-独立后端 v2，已部署至 `api.muskswap.ai`，当前分支已启用 BSC 前端接入，静态站点尚未发布。职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。
+独立后端 v2，已部署至 `api.muskswap.ai`，当前分支已启用 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 前端接入，静态站点尚未发布。PGP 保持本地 V2。职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。
 
 需要 Node.js ≥22、MySQL 8.0.37、Redis。先在专用数据库执行 schema.sql，再通过进程环境注入配置；不要打印配置或连接串。
 
@@ -15,11 +15,14 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 | CANDIDATE_MYSQL_CA | MySQL 服务端 CA 文件，部署时自动安装并启用 TLS 校验 |
 | GRAPH_API_KEYS | 复用服务端 Graph Key 管理，禁止进入前端或日志 |
 | CANDIDATE_RPC_<chainId> | 启用链的 HTTP(S) RPC，多个用英文逗号分隔；支持 1、56、8453、42161、4663、196，不支持 PGP |
+| CANDIDATE_UNISWAP_API_KEY | 可选，服务端 Uniswap Quote 认证；未配置不请求此来源，不进入前端、日志或报告 |
 | CANDIDATE_HOST / CANDIDATE_PORT | 默认本机 127.0.0.1:18066，未对外发布 |
 
 本目录运行 `npm ci`、`npm run check`、`npm test`、`npm run build`；启动用 `npm start`，由进程管理器注入环境。产物 dist/server.mjs；不上传本机环境文件。数据库连接失败仅输出分类。
 
-接口为 POST /v2/candidates，只采集池和组装候选。前端启用需要同链已核验的新 LayeredPathQuoter 地址；当前仅 BSC 已部署核验并配置。
+接口为 POST /v2/candidates，只采集池和组装候选。前端启用需要同链已核验的新 LayeredPathQuoter 地址；上述六链均已部署核验并配置。
+
+Uniswap 双输出来源和六链 v2 适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
 ## 子图后台补池
 
@@ -31,7 +34,7 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 先运行 `node backend/candidate-service/deploy/deploy-service.mjs --package` 本地构建；显式文件白名单打包，不读取 `.env`。
 
-到部署阶段，用户在 `backend/.env` 配置以下变量；不复制整个环境文件到服务器：
+首次安装时，用户在 `backend/.env` 配置以下变量；不复制整个环境文件到服务器。已有服务器只更新代码时用 `--apply-code`，无需在本机重配这些变量：
 
 | 本地变量 | 要求 |
 | --- | --- |
@@ -40,10 +43,11 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 | GRAPH_API_KEYS | 已有配置可复用，多个 Key 用英文逗号分隔 |
 | CANDIDATE_RPC_56 | BSC RPC URL 列表，英文逗号分隔，首批服务核验必需 |
 | CANDIDATE_RPC_1 / _8453 / _42161 / _4663 / _196 | 按本次要启用的其他链选填；不支持 PGP |
+| CANDIDATE_UNISWAP_API_KEY | Uniswap 来源认证，可选；只传至应用进程配置，不复制整个环境文件 |
 
 程序加载变量，`--check-config` 只报告是否通过；`--apply` 经 SSH 标准输入分别传给数据库/应用安装器，值不进入 argv、日志或部署包。业务账号允许应用内网地址及数据库本机访问，连接方式与权限见[服务器说明](server.md#主机与网络)；MySQL 管理员密码由数据库服务器生成并存于 root 私密配置。安装器不读取/上传本机 PEM，只供 SSH 使用。
 
-后续只更新应用用 `--apply-app`，保留既有数据库账户与 CA。各链共用 RPC 列表解析，去重后按配置顺序调用；正常只访问一个节点，不启动排名/测速。失败时顺序切换，429 冷却只作用于该节点，不重复整轮重试。
+后续只更新应用用 `--apply-code`，完整保留服务器现有运行配置、数据库账户及 CA，不加载本机环境文件。确需由本机重新生成运行配置时才用 `--apply-app`。只新增 Uniswap 认证项时，在本机配置 `CANDIDATE_UNISWAP_API_KEY` 后运行 `--sync-uniswap-key`；程序只经 SSH 标准输入同步该项、保留其余配置，随后应用启动生效。各链共用 RPC 列表解析，去重后按配置顺序调用；正常只访问一个节点，不启动排名/测速。失败时顺序切换，429 冷却只作用于该节点，不重复整轮重试。
 
 数据库所有者的 Navicat 全权限账号与应用 `candidate` 分离；账号、SSH 隧道和凭据轮换入口见[服务器说明](server.md#navicat-管理账号)。换密使用独立维护工具，无需重新构建或发布业务代码；管理账号凭据只保留在本机私密配置，不传给应用。
 
@@ -58,5 +62,6 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 - npm test：无外网的来源隔离、状态/缓存、公式、流/游标和接口校验。
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
 - 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v2-pathquoter-本地验证)。
+- 多链整流验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--deployed` 使用已核验的真实查询合约，仅注入 Gas 测量器；再加 `--endpoint https://api.muskswap.ai/v2/candidates` 验证正式候选流及前端报价客户端。只读代码覆盖与正式部署验证分别记录。
 
-按用户要求，不搭建本地数据库；已在新服务器核验真实存储与普通 BSC EI/EO 候选流。多实例压力、反向卖出/内盘/子母币前端完整流尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求和待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。新域名代理复用现有合法 Origin/CORS 和容量规则，本入口单独关闭缓冲；旧服务器配置不变。
+按用户要求，不搭建本地数据库；已在服务器核验真实存储，六链正式候选流通过前端报价客户端只读联调。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求和待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。新域名代理复用现有合法 Origin/CORS 和容量规则，本入口单独关闭缓冲；旧服务器配置不变。

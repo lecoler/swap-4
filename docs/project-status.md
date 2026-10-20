@@ -37,6 +37,7 @@ EVM 引擎归属核对日期：2026-10-15。
 | Robinhood | Swap 使用新聚合来源。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
 | Arbitrum 迁移 | [接入说明](trading/swap-aggregator/arbitrum.md)：11 个合约已部署核验，Uniswap V2/V3/V4、Worker/子图及辅助功能已在当前分支启用，并通过已部署合约模拟；V4 子图超时边界见链级文档 |
 | BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；旧 QuoteFacade 提供快报路线提示，当前分支完整报价已启用后端 v2 候选流和已部署的 LayeredPathQuoter；静态前端尚未发布 |
+| 后端 v2 扩链 | [候选服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，当前分支已启用六链候选流；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池；静态前端尚未发布 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |
 | PGP 迁移 | [PGP 新模式](trading/swap-aggregator/pgp.md)：九个合约已部署核验；仅 PGPSwap V2，候选合约一次读取池身份与储备，不请求 Worker 池来源 API |
 

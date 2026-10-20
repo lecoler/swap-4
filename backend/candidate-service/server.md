@@ -1,6 +1,6 @@
 # 候选服务服务器
 
-核验日期：2026-10-18。Nginx/HTTPS、候选应用、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。BSC EI/EO 候选流和持久化已验证；BSC LayeredPathQuoter 已部署核验，当前分支已启用前端接入，静态站点尚未发布。
+应用核验日期：2026-10-20。Nginx/HTTPS、候选应用、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。六链 EI/EO 候选流与实际 LayeredPathQuoter 已验证，当前分支已启用前端接入，静态站点尚未发布。Uniswap 来源认证已启用；PGP 不接入。数据库及主机配置沿用现有值。
 
 ## 主机与网络
 
@@ -72,6 +72,6 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 
 运维检查：`nginx -t`、`systemctl status certbot.timer`、`certbot renew --dry-run --cert-name api.muskswap.ai`；不输出完整 Nginx 配置或私密环境文件。
 
-数据库及应用安装使用 [deploy-service.mjs](deploy/deploy-service.mjs)；具体参数见[运行说明](README.md#安装与发布)。应用目录 `/opt/muskswap-candidate/current`，数据库数据目录 `/var/lib/muskswap-mysql`；运行配置仅在服务器私密目录中由程序读取。`--apply-app` 只发布应用及其运行配置，不重配数据库。
+数据库及应用安装使用 [deploy-service.mjs](deploy/deploy-service.mjs)；具体参数见[运行说明](README.md#安装与发布)。应用目录 `/opt/muskswap-candidate/current`，数据库数据目录 `/var/lib/muskswap-mysql`；运行配置仅在服务器私密目录中由程序读取。`--apply-code` 仅发布构建产物并保留现有配置；需要重新生成应用配置时才用 `--apply-app`，均不重配数据库。
 
-各链 RPC 变量支持英文逗号分隔，按顺序使用，正常调用不额外探测；故障节点独立冷却并切换。已配置 1、56、8453、42161、4663、196；本次实际候选验收范围为 BSC，不能据此认定其他链已完成前端验收。
+各链 RPC 变量支持英文逗号分隔，按顺序使用，正常调用不额外探测；故障节点独立冷却并切换。已配置 1、56、8453、42161、4663、196；上述六链正式候选流与前端报价客户端已完成只读联调，不能等同于静态站点已发布或任意代币已验证成交。
