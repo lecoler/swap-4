@@ -275,9 +275,21 @@ export class AggregatorQuoteSource implements QuoteSource {
             if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
             else persist(0, amount.toString());
           };
-          const found = 'kind' in selected && selected.kind === 'fast-quote'
-            ? { ...selected.result, quotedAt: selected.quotedAt }
-            : await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
+          let found: TimedSearchResult;
+          if ('kind' in selected && selected.kind === 'fast-quote') found = { ...selected.result, quotedAt: selected.quotedAt };
+          else {
+            try {
+              found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
+            } catch (error) {
+              active();
+              // Locally excluded/disconnected pools are an empty stage, not an RPC failure.
+              // Continue later sources; only their final coverage can establish no alternative.
+              if (error instanceof Error && error.message === 'AGGREGATOR_NO_SOURCE_ROUTE') {
+                return 'kind' in selected || selected.discoveryComplete;
+              }
+              throw error;
+            }
+          }
           if ('kind' in selected && selected.kind === 'layered' && !found.evaluationComplete)layeredComplete = false;
           await publish(found);
           if ('kind' in selected && selected.kind === 'fast-quote') publishedFast.add(selected);

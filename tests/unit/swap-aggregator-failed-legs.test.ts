@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { encodeAbiParameters, encodeErrorResult, getAddress, parseAbi, parseAbiParameters, type Address } from 'viem';
+import { encodeAbiParameters, encodeErrorResult, encodeFunctionResult, getAddress, parseAbi, parseAbiParameters, type Address } from 'viem';
 import { FAILED_LEG_ABI, FAILED_LEG_TTL_MS, FailedLegNoRouteError, FailedLegRecoveryError, clearFailedLegsForTests, excludeFailedLegs,
   failedLegScope, hasBlockedPlan, isBlockedLeg, recordFailedLeg } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
 import { AggregatorQuoteSource } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
-import type { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
+import { PATH_QUOTER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { clearAggregatorRouteMemoryForTests } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
 import { resolveAggregatorContractError } from '../../src/ecosystems/evm/domains/swap-aggregator/contract-error';
 import { buildAggregatorFinalQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/final-quote';
@@ -11,7 +13,7 @@ import { submit, describeError } from '../../src/ecosystems/evm/features/swap/mo
 import type { TradeExecutionContext } from '../../src/ecosystems/evm/features/swap/modes/execution';
 import { OnchainSubmitPrecheckError } from '../../src/ecosystems/evm/domains/wallet/onchain-submit-precheck';
 import type { CandidateQuoteGroup, LayeredCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import { AGGREGATOR_SOURCE_ID, type AggregatorDeployment, type QuoteLeg, type RawAggregatorQuote, type RouteQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { AGGREGATOR_SOURCE_ID, type AggregatorDeployment, type KnownPoolRoutes, type QuoteLeg, type RawAggregatorQuote, type RouteQuote, type RoutesResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import type { BuildTradeInput } from '../../src/ecosystems/evm/domains/trading/trade-adapter';
@@ -46,6 +48,12 @@ const failure = (pool = addr(30), reason = original) => ({ data: encodeErrorResu
 const precheck = () => new OnchainSubmitPrecheckError('estimate-gas', 'EVM_ESTIMATE_GAS_FAILED', failure(), { to: deployment.contracts.SwapExecutor, data: '0x1234' });
 const group: CandidateQuoteGroup = { id: 'pair', revision: '1', legs: [leg, alternative],
   group: { currencies: [leg.tokenIn, leg.tokenOut], roots: [0n, 1n], nodes: [{ leg: 0n, next: [] }, { leg: 1n, next: [] }] } };
+const knownPools = (pool = addr(30)): KnownPoolRoutes => ({
+  kind: 'known-pools', tokenIn: leg.tokenIn, tokenOut: leg.tokenOut, wrappedNative: addr(40),
+  maxHops: 4n, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY,
+  pools: [{ protocol: 0, pool, source: getAggregatorProfile(56).sources.v2Sources[0].factory, reader: addr(0), sourceIndex: 0n,
+    key: { currency0: leg.tokenIn, currency1: leg.tokenOut, fee: 0, tickSpacing: 0, hooks: addr(0) } }],
+});
 beforeEach(() => { clearFailedLegsForTests(); clearAggregatorRouteMemoryForTests(); });
 afterEach(() => { vi.useRealTimers();setLocale('en-US'); });
 
@@ -204,6 +212,56 @@ it.each([true, false])('does not quote an empty graph and distinguishes complete
   expect(describeError(error)).toMatchObject({ recovery: 'none', message: complete
     ? '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。' : '预览报价暂不可用，请重试。' });
   expect(search).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['exactIn', true], ['exactOut', true], ['exactIn', false], ['exactOut', false],
+] as const)('handles a fully excluded fast pool graph in %s with source completion=%s', async (quoteSide, complete) => {
+  const c = { ...context, quoteSide, receiveAmount: quoteSide === 'exactOut' ? '20' : '' };
+  const r = raw();r.context = c;r.request = { ...r.request, amount: quoteSide === 'exactOut' ? quote.amountOut : amount };
+  recordFailedLeg(precheck(), r);
+  const call = vi.fn(), request = vi.fn();
+  const client = new AggregatorClient(deployment, { call, request } as unknown as AggregatorRpc);
+  const source = new AggregatorQuoteSource({ deployment: () => deployment, selectCandidates: vi.fn(), client: () => client,
+    candidateStages: async function* (_request, _client, options) {
+      yield knownPools();options.onCoverage?.(complete);
+    } });
+  const onProgress = vi.fn(), error = await source.quote(c, { requestKey: 'empty-fast-pools', onProgress }).catch((error) => error);
+  setLocaleMessagesForTests('zh-CN', zhCNEvm);setLocale('zh-CN');
+  expect(describeError(error)).toMatchObject({ recovery: 'none', message: complete
+    ? '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。' : '预览报价暂不可用，请重试。' });
+  expect(onProgress).not.toHaveBeenCalled();expect(call).not.toHaveBeenCalled();expect(request).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('preserves an alternative RPC failure when excluded fast pools arrive first=%s', async (emptyFirst) => {
+  recordFailedLeg(precheck(), raw());
+  const timeout = Error('RPC timeout'), call = vi.fn().mockRejectedValue(timeout);
+  const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
+  const source = new AggregatorQuoteSource({ deployment: () => deployment, selectCandidates: vi.fn(), client: () => client,
+    candidateStages: async function* (_request, _client, options) {
+      for (const pool of emptyFirst ? [30, 31] : [31, 30]) yield knownPools(addr(pool));
+      options.onCoverage?.(true);
+    } });
+  await expect(source.quote(context, { requestKey: 'empty-fast-and-rpc-failure' })).rejects.toBe(timeout);
+  expect(call).toHaveBeenCalledOnce();
+});
+
+it('quotes a later usable pool after an excluded fast pool without retaining an incomplete-search error', async () => {
+  recordFailedLeg(precheck(), raw());
+  const result: RoutesResult = { result: { quote: { ...quote, plan: plan(alternative) }, status: 0, failures: [],
+    evaluationComplete: true, prunedByK: false, liquidityFiltered: false, depthFiltered: false },
+    evaluated: 1n, done: true, retryRequired: false, gasUsed: 500_000n, feeConfigHash: `0x${'0'.repeat(64)}` };
+  const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: PATH_QUOTER_ABI, functionName: 'quoteRoutesExactInput', result }) });
+  const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
+  const source = new AggregatorQuoteSource({ deployment: () => deployment, selectCandidates: vi.fn(), client: () => client,
+    candidateStages: async function* (_request, _client, options) {
+      yield knownPools();yield knownPools(addr(31));options.onCoverage?.(true);
+    } });
+  const onProgress = vi.fn(), found = await source.quote(context, { requestKey: 'fast-pool-alternative', onProgress });
+  expect((found.raw as RawAggregatorQuote).quote.plan).toEqual(plan(alternative));
+  expect((found.raw as RawAggregatorQuote).evaluationComplete).toBe(true);
+  for (const [progress] of onProgress.mock.calls) expect((progress.raw as RawAggregatorQuote).quote.plan).toEqual(plan(alternative));
+  expect(call).toHaveBeenCalledOnce();
 });
 
 it('keeps searching while a later alternative is pending instead of reporting no route or republishing the failed plan', async () => {
