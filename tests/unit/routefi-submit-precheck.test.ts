@@ -42,14 +42,14 @@ describe('RouteFi submit precheck', () => {
   it('rejects a missing or invalid configured gas price before estimation', async () => {
     const client = fakeClient();
     await expect(prepareOnchainTransaction({ client, account, tx, gasPriceWei: '' }))
-      .rejects.toMatchObject({ stage: 'gas-price', message: 'ROUTEFI_GAS_PRICE_UNAVAILABLE' });
+      .rejects.toMatchObject({ stage: 'gas-price', message: 'EVM_GAS_PRICE_UNAVAILABLE' });
     expect(client.estimateGas).not.toHaveBeenCalled();
   });
 
   it('does not return a sendable payload after estimateGas failure', async () => {
     const client = fakeClient(new Error('cannot estimate'));
     await expect(prepareOnchainTransaction({ client, account, tx, gasPriceWei: '50000000' }))
-      .rejects.toMatchObject({ stage: 'estimate-gas', message: 'ROUTEFI_ESTIMATE_GAS_FAILED' });
+      .rejects.toMatchObject({ stage: 'estimate-gas', message: 'EVM_ESTIMATE_GAS_FAILED' });
     expect(client.estimateGas).toHaveBeenCalledOnce();
   });
 

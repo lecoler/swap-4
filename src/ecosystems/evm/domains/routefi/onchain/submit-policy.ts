@@ -25,7 +25,7 @@ export function routeHasFstSwapVenue(route: RouteFiOnchainRoute): boolean {
 export function resolveRouteFiSubmitSlippageBps(route: RouteFiOnchainRoute, userSlippageBps: number): number {
   const resolved = userSlippageBps + (routeHasFstSwapVenue(route) ? FST_SWAP_SUBMIT_EXTRA_SLIPPAGE_BPS : 0);
   if (!Number.isSafeInteger(resolved) || resolved < 0 || resolved >= Number(BPS_DENOMINATOR)) {
-    throw new Error('ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH');
+    throw new Error('EVM_SUBMIT_SLIPPAGE_TOO_HIGH');
   }
   return resolved;
 }
@@ -75,7 +75,7 @@ export function resolveRouteFiSubmissionBounds(input: {
     };
   }
 
-  if (input.baseSlippageBps === undefined) throw new Error('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+  if (input.baseSlippageBps === undefined) throw new Error('EVM_SUBMIT_SLIPPAGE_REQUIRED');
   const amountOutMin = computeExactInputAmountOutMin(
     input.quote.amountOut,
     resolveRouteFiSubmitSlippageBps(input.quote.route, input.baseSlippageBps),

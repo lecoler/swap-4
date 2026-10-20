@@ -1,54 +1,27 @@
-// Wallet execution still emits historical ROUTEFI_* codes. Decode them here without a protocol ABI dependency.
+// Shared EVM wallet failures, independent of any trading protocol ABI.
 import { t } from '../../../../shared/i18n';
 
-export type EvmExecutionErrorCode =
-  | 'NO_ROUTE'
-  | 'QUOTE_FAILED'
-  | 'TOKEN_TO_TOKEN_NOT_ALLOWED'
-  | 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'
-  | 'REQUOTE_BELOW_MIN_OUT'
-  | 'INSUFFICIENT_OUTPUT'
-  | 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
-  | 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'
-  | 'ROUTEFI_ALLOWANCE_CHANGED'
-  | 'ROUTEFI_ALLOWANCE_NOT_READY'
-  | 'ROUTEFI_ESTIMATE_GAS_FAILED'
-  | 'ROUTEFI_GAS_PRICE_UNAVAILABLE'
-  | 'ROUTEFI_APPROVE_REVERTED'
-  | 'ROUTEFI_APPROVE_STATUS_UNKNOWN'
-  | 'ROUTEFI_ATOMIC_BATCH_FAILED'
-  | 'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE'
-  | 'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH'
-  | 'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED'
-  | 'ROUTEFI_SUBMIT_CONTEXT_CHANGED'
-  | 'ROUTEFI_SOURCE_CHANGED'
-  | 'ONCHAIN_ACCOUNT_PROTECTION_STALE'
-  | 'ROUTEFI_FINAL_QUOTE_INVALID';
-
-const ERROR_CODES: EvmExecutionErrorCode[] = [
+const ERROR_CODES = [
   'NO_ROUTE',
   'QUOTE_FAILED',
   'TOKEN_TO_TOKEN_NOT_ALLOWED',
-  'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
-  'REQUOTE_BELOW_MIN_OUT',
   'INSUFFICIENT_OUTPUT',
-  'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE',
-  'ROUTEFI_INSUFFICIENT_GAS_BALANCE',
-  'ROUTEFI_ALLOWANCE_CHANGED',
-  'ROUTEFI_ALLOWANCE_NOT_READY',
-  'ROUTEFI_ESTIMATE_GAS_FAILED',
-  'ROUTEFI_GAS_PRICE_UNAVAILABLE',
-  'ROUTEFI_APPROVE_REVERTED',
-  'ROUTEFI_APPROVE_STATUS_UNKNOWN',
-  'ROUTEFI_ATOMIC_BATCH_FAILED',
-  'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE',
-  'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH',
-  'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED',
-  'ROUTEFI_SUBMIT_CONTEXT_CHANGED',
-  'ROUTEFI_SOURCE_CHANGED',
+  'EVM_INSUFFICIENT_TOKEN_BALANCE',
+  'EVM_INSUFFICIENT_GAS_BALANCE',
+  'EVM_ALLOWANCE_CHANGED',
+  'EVM_ALLOWANCE_NOT_READY',
+  'EVM_ESTIMATE_GAS_FAILED',
+  'EVM_GAS_PRICE_UNAVAILABLE',
+  'EVM_APPROVE_REVERTED',
+  'EVM_APPROVE_STATUS_UNKNOWN',
+  'EVM_ATOMIC_BATCH_FAILED',
+  'EVM_ATOMIC_BATCH_UNAVAILABLE',
+  'EVM_SUBMIT_SLIPPAGE_TOO_HIGH',
+  'EVM_SUBMIT_SLIPPAGE_REQUIRED',
+  'EVM_SUBMIT_CONTEXT_CHANGED',
   'ONCHAIN_ACCOUNT_PROTECTION_STALE',
-  'ROUTEFI_FINAL_QUOTE_INVALID',
-];
+] as const;
+export type EvmExecutionErrorCode = typeof ERROR_CODES[number];
 
 function isEvmExecutionErrorCode(value: string): value is EvmExecutionErrorCode {
   return ERROR_CODES.includes(value as EvmExecutionErrorCode);
@@ -57,23 +30,21 @@ function isEvmExecutionErrorCode(value: string): value is EvmExecutionErrorCode 
 function getEvmExecutionErrorCodeAtDepth(
   error: unknown,
   depth: number,
-  decodeReason?: (reason: string) => string | undefined,
 ): EvmExecutionErrorCode | undefined {
   if (depth > 6) return undefined;
   if (typeof error === 'string') {
-    const decoded = decodeReason?.(error);
-    return decoded && isEvmExecutionErrorCode(decoded) ? decoded : findCodeInText(error);
+    return findCodeInText(error);
   }
   if (!error || typeof error !== 'object') return undefined;
 
   const value = error as Record<string, unknown>;
   if (typeof value.code === 'string' && isEvmExecutionErrorCode(value.code)) return value.code;
   if (typeof value.reason === 'string') {
-    const decoded = decodeReason?.(value.reason);
-    if (decoded && isEvmExecutionErrorCode(decoded)) return decoded;
+    const code = findCodeInText(value.reason);
+    if (code) return code;
   }
   for (const key of ['cause', 'error'] as const) {
-    const nested = getEvmExecutionErrorCodeAtDepth(value[key], depth + 1, decodeReason);
+    const nested = getEvmExecutionErrorCodeAtDepth(value[key], depth + 1);
     if (nested) return nested;
   }
   for (const key of ['message', 'shortMessage', 'details'] as const) {
@@ -84,8 +55,8 @@ function getEvmExecutionErrorCodeAtDepth(
   return undefined;
 }
 
-export function getEvmExecutionErrorCode(error: unknown, decodeReason?: (reason: string) => string | undefined): EvmExecutionErrorCode | undefined {
-  return getEvmExecutionErrorCodeAtDepth(error, 0, decodeReason);
+export function getEvmExecutionErrorCode(error: unknown): EvmExecutionErrorCode | undefined {
+  return getEvmExecutionErrorCodeAtDepth(error, 0);
 }
 
 function collectErrorText(error: unknown, depth = 0): string {
@@ -124,7 +95,7 @@ function findSafeRpcDetail(error: unknown, depth = 0): string | undefined {
     const firstLine = value[key]
       .split(/\r?\n|Request Arguments:|Contract Call:|URL:|Body:|Version:/iu, 1)[0]
       ?.trim();
-    if (!firstLine || firstLine === 'ROUTEFI_ESTIMATE_GAS_FAILED') continue;
+    if (!firstLine || firstLine === 'EVM_ESTIMATE_GAS_FAILED') continue;
     if (
       /^gas estimation failed\.?$|^execution reverted\.?$|cannot estimate gas; transaction may fail/iu.test(
         firstLine,
@@ -186,7 +157,7 @@ function formatEstimateGasFailure(error: unknown): string {
 
 export function formatEvmExecutionError(error: unknown, code = getEvmExecutionErrorCode(error)): string | undefined {
   if (!code) return undefined;
-  if (code === 'ROUTEFI_ESTIMATE_GAS_FAILED') return formatEstimateGasFailure(error);
+  if (code === 'EVM_ESTIMATE_GAS_FAILED') return formatEstimateGasFailure(error);
   switch (code) {
     case 'NO_ROUTE':
       return t('No usable liquidity is available.');
@@ -194,38 +165,31 @@ export function formatEvmExecutionError(error: unknown, code = getEvmExecutionEr
       return t('Quote failed. Try again later.');
     case 'TOKEN_TO_TOKEN_NOT_ALLOWED':
       return t('At least one side of the trading pair must be a common token.');
-    case 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL':
-      return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
-    case 'REQUOTE_BELOW_MIN_OUT':
-      return t('Price changed. Request a fresh quote.');
     case 'INSUFFICIENT_OUTPUT':
       return t('The actual output is below the protected minimum. Increase slippage appropriately or request a fresh quote.');
-    case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
+    case 'EVM_INSUFFICIENT_TOKEN_BALANCE':
       return t('Insufficient token balance. Try again.');
-    case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':
+    case 'EVM_INSUFFICIENT_GAS_BALANCE':
       return t('Insufficient native token balance for the value and gas. Try again.');
-    case 'ROUTEFI_ALLOWANCE_CHANGED':
+    case 'EVM_ALLOWANCE_CHANGED':
       return t('Allowance changed. Approve the token again.');
-    case 'ROUTEFI_ALLOWANCE_NOT_READY':
+    case 'EVM_ALLOWANCE_NOT_READY':
       return t('Checking allowance');
-    case 'ROUTEFI_GAS_PRICE_UNAVAILABLE':
+    case 'EVM_GAS_PRICE_UNAVAILABLE':
       return t('Gas price is unavailable. Try again.');
-    case 'ROUTEFI_APPROVE_REVERTED':
+    case 'EVM_APPROVE_REVERTED':
       return t('The approval transaction reverted.');
-    case 'ROUTEFI_APPROVE_STATUS_UNKNOWN':
+    case 'EVM_APPROVE_STATUS_UNKNOWN':
       return t('The approval was submitted and is still pending.');
-    case 'ROUTEFI_ATOMIC_BATCH_FAILED':
-    case 'ROUTEFI_ATOMIC_BATCH_UNAVAILABLE':
+    case 'EVM_ATOMIC_BATCH_FAILED':
+    case 'EVM_ATOMIC_BATCH_UNAVAILABLE':
       return t('The wallet could not complete the atomic batch.');
-    case 'ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH':
-    case 'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED':
+    case 'EVM_SUBMIT_SLIPPAGE_TOO_HIGH':
+    case 'EVM_SUBMIT_SLIPPAGE_REQUIRED':
       return t('Slippage is too high to submit this trade.');
-    case 'ROUTEFI_SUBMIT_CONTEXT_CHANGED':
-    case 'ROUTEFI_SOURCE_CHANGED':
+    case 'EVM_SUBMIT_CONTEXT_CHANGED':
     case 'ONCHAIN_ACCOUNT_PROTECTION_STALE':
       return t('The latest quote was updated. Try again.');
-    case 'ROUTEFI_FINAL_QUOTE_INVALID':
-      return t('The final quote is invalid. Request a fresh quote.');
   }
 }
 
@@ -235,27 +199,27 @@ function findCodeInText(text: string): EvmExecutionErrorCode | undefined {
   const normalized = text.toLowerCase();
   if (normalized.includes('insufficient output')) return 'INSUFFICIENT_OUTPUT';
   if (/gas required exceeds allowance|gas cap|exceeds block gas limit|out of gas/.test(normalized)) {
-    return 'ROUTEFI_ESTIMATE_GAS_FAILED';
+    return 'EVM_ESTIMATE_GAS_FAILED';
   }
   if (
     normalized.includes('transfer amount exceeds allowance') ||
     normalized.includes('insufficient allowance') ||
     normalized.includes('allowance exceeded')
   ) {
-    return 'ROUTEFI_ALLOWANCE_CHANGED';
+    return 'EVM_ALLOWANCE_CHANGED';
   }
   if (
     normalized.includes('transfer amount exceeds balance') ||
     normalized.includes('insufficient token balance')
   ) {
-    return 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE';
+    return 'EVM_INSUFFICIENT_TOKEN_BALANCE';
   }
   if (
     /insufficient funds|insufficient balance|funds for gas|balance.*(?:gas|value)|value.*(?:exceeds|greater than).*balance/.test(
       normalized,
     )
   ) {
-    return 'ROUTEFI_INSUFFICIENT_GAS_BALANCE';
+    return 'EVM_INSUFFICIENT_GAS_BALANCE';
   }
   return undefined;
 }

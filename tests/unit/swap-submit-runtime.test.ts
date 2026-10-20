@@ -745,7 +745,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      message: 'EVM_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
     });
 
@@ -780,7 +780,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      message: 'EVM_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
     });
 
@@ -813,7 +813,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const invalidateExecution = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      message: 'EVM_ESTIMATE_GAS_FAILED',
       cause: {
         name: 'RpcRequestError',
         message: 'RPC Request failed.',
@@ -934,7 +934,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const setError = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      message: 'EVM_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
     });
 
@@ -961,7 +961,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const setError = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      message: 'EVM_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: ERC20: insufficient allowance' },
     });
 

@@ -221,7 +221,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       baseSlippageBps: 100,
       publicClient: client,
       allowanceMode: 'cache-only',
-    })).rejects.toThrow('ROUTEFI_ALLOWANCE_NOT_READY');
+    })).rejects.toThrow('EVM_ALLOWANCE_NOT_READY');
     expect(client.readContract).not.toHaveBeenCalled();
   });
 
@@ -674,7 +674,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       account,
       publicClient: publicClient(0n),
       now: () => nowMs,
-    })).rejects.toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+    })).rejects.toThrow('EVM_SUBMIT_SLIPPAGE_REQUIRED');
   });
 
   it('does not build a transaction when the quote has no route legs', async () => {

@@ -104,9 +104,9 @@ describe('RouteFi atomic batch submission', () => {
   it('rejects a final quote without a required approval call', async () => {
     const request = vi.fn();
     await expect(submitOnchainAtomicBatch(wallet(request), finalQuote({ approveTx: undefined })))
-      .rejects.toThrow('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
+      .rejects.toThrow('EVM_ATOMIC_APPROVAL_REQUIRED');
     await expect(submitOnchainAtomicBatch(wallet(request), finalQuote({ needApprove: false })))
-      .rejects.toThrow('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
+      .rejects.toThrow('EVM_ATOMIC_APPROVAL_REQUIRED');
     expect(request).not.toHaveBeenCalled();
   });
 

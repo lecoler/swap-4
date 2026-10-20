@@ -94,7 +94,7 @@ async function readAllowance(
   }
   if (mode === 'cache-only') {
     const snapshot = getSwapAllowanceSnapshot(context);
-    if (snapshot.status !== 'ready') throw new Error('ROUTEFI_ALLOWANCE_NOT_READY');
+    if (snapshot.status !== 'ready') throw new Error('EVM_ALLOWANCE_NOT_READY');
     return snapshot;
   }
   const read = mode === 'force' ? refreshSwapAllowanceSnapshot : ensureSwapAllowanceSnapshot;
@@ -126,7 +126,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     options.publicClient,
     options.allowanceMode,
   );
-  if (allowanceSnapshot.status !== 'ready') throw new Error('ROUTEFI_ALLOWANCE_NOT_READY');
+  if (allowanceSnapshot.status !== 'ready') throw new Error('EVM_ALLOWANCE_NOT_READY');
   const approvalPlan = resolveSwapApprovalPlan({
     chainId: options.chainId,
     token: options.inputToken.address,

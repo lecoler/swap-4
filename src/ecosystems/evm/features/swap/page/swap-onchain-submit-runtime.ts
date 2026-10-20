@@ -79,7 +79,7 @@ export async function runOnchainSubmitRuntime({
   tracking,
 }: OnchainSubmitDependencies & { tracking: TradeSubmissionTracking; }): Promise<void> {
   if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
-  if (input.onchainRecipientRequired && !input.onchainRecipient) throw new Error('ROUTEFI_RECIPIENT_INVALID');
+  if (input.onchainRecipientRequired && !input.onchainRecipient) throw new Error('EVM_RECIPIENT_INVALID');
   const submitRecipient = input.onchainRecipient;
   const inputToken = input.tokenIn;
   const outputToken = input.tokenOut;
@@ -92,7 +92,7 @@ export async function runOnchainSubmitRuntime({
   });
   const assertCurrentOnchainContext = () => {
     if (!sameSwapAsyncContext(submitContext, input.latestSwapAsyncContextRef.current)) {
-      throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
+      throw new Error('EVM_SUBMIT_CONTEXT_CHANGED');
     }
     if (!isSwapAccountProtectionCurrent(input)) {
       throw new Error('ONCHAIN_ACCOUNT_PROTECTION_STALE');
@@ -140,7 +140,7 @@ export async function runOnchainSubmitRuntime({
 
     if (resolvedFinalQuote.needApprove && resolvedFinalQuote.approveTx) {
       if (submitIntent === 'swap' && input.batchGasSavingEnabled && !input.atomicBatchSupported) {
-        throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
+        throw new Error('EVM_ATOMIC_BATCH_UNAVAILABLE');
       }
       if (submitIntent === 'swap' && input.batchGasSavingEnabled && input.atomicBatchSupported) {
         assertCurrentOnchainContext();
@@ -218,7 +218,7 @@ export async function runOnchainSubmitRuntime({
           notifyTxFailed(id, result.txHash ? { txHash: result.txHash } : {});
           input.onTradeRecorded?.({ ...record, status: 'failed', txHash: result.txHash });
           tracking.remove(input.chainId, activeWallet.account, id);
-          throw new HandledOnchainSubmitError('ROUTEFI_ATOMIC_BATCH_FAILED', 'error');
+          throw new HandledOnchainSubmitError('EVM_ATOMIC_BATCH_FAILED', 'error');
         }
         if (result.state === 'success') {
           notifyTxSuccess(id, { txHash: result.txHash });
@@ -289,7 +289,7 @@ export async function runOnchainSubmitRuntime({
                 activeWallet.account,
                 existingGenericApproval.txHash,
               );
-              throw new HandledOnchainSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
+              throw new HandledOnchainSubmitError('EVM_APPROVE_REVERTED', 'error');
             }
             await refreshPostApprovalAllowance({
               wallet: activeWallet,
@@ -303,7 +303,7 @@ export async function runOnchainSubmitRuntime({
             await rebuildAfterApproval();
           } catch (error) {
             if (error instanceof HandledOnchainSubmitError) throw error;
-            throw new HandledOnchainSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
+            throw new HandledOnchainSubmitError('EVM_APPROVE_STATUS_UNKNOWN', 'approvalPending');
           }
           return;
         }
@@ -334,7 +334,7 @@ export async function runOnchainSubmitRuntime({
             notifyTxFailed(existingApproval.id);
             input.onTradeRecorded?.({ ...existingApproval.record, status: 'failed' });
             tracking.remove(input.chainId, activeWallet.account, existingApproval.id);
-            throw new HandledOnchainSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
+            throw new HandledOnchainSubmitError('EVM_APPROVE_REVERTED', 'error');
           }
           notifyTxSuccess(existingApproval.id);
           input.onTradeRecorded?.({ ...existingApproval.record, status: 'success' });
@@ -439,7 +439,7 @@ export async function runOnchainSubmitRuntime({
               notifyTxFailed(id);
               input.onTradeRecorded?.({ ...record, status: 'failed' });
               removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
-              throw new HandledOnchainSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
+              throw new HandledOnchainSubmitError('EVM_APPROVE_REVERTED', 'error');
             }
             notifyTxSuccess(id);
             input.onTradeRecorded?.({ ...record, status: 'success' });
@@ -450,7 +450,7 @@ export async function runOnchainSubmitRuntime({
             removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
           } catch (receiptError) {
             if (receiptError instanceof HandledOnchainSubmitError) throw receiptError;
-            throw new HandledOnchainSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
+            throw new HandledOnchainSubmitError('EVM_APPROVE_STATUS_UNKNOWN', 'approvalPending');
           }
         });
       }

@@ -46,7 +46,7 @@
 - Handler 只读价格为 indicative display，不是可信 Oracle；不能用于清算、借贷或替代交易 minOut。
 - 各链 direct-reverse / independent-route 能力由 Profile/Handler 决定；independent-route 测税不能成为用户交易重新寻路入口。
 - rebasing/reflection、不可信 returndata 和第三方来源失败等残余风险见 [长期安全边界](../../security/contract-boundaries.md)。
-- RouteFi 合约错误通过 [contract-errors.json](references/contract-errors.json) 对照，具体原因沿共用 ErrorBanner 展示。错误表被测试引用，不能随文档清理删除。
+- 旧 RouteFi 专属错误解码器与错误表已移除；当前交易使用新聚合合约解码。共用钱包错误统一为 `EVM_*`，由公共钱包层处理，与旧合约 ABI 无关。
 
-回归入口为 routefi-errors、quote/refresh、exact-output-compat、allowance、submit 相关测试和对应链 E2E。
+当前错误回归入口为 `evm-contract-errors`；剩余历史回归包括 quote/refresh、exact-output-compat、allowance、submit 相关测试。
 链上脚本结果是日期/区块快照，不能当成永久事实。

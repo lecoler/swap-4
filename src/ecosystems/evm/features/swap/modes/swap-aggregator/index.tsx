@@ -6,6 +6,7 @@ import { executionFailure } from '../failure';
 import type { TradeExecutionContext } from '../execution';
 import { t } from '../../../../../../shared/i18n';
 import { PoolDirectoryError } from './pool-directory';
+import { isUserRejectedError } from '../../../../../../shared/errors/onchain-error';
 export { protection } from './protection';
 
 export function TradeButton(props: SwapSubmitActionProps) { return <SwapSubmitAction {...props} />; }
@@ -20,6 +21,7 @@ export async function submit(context: TradeExecutionContext) {
 }
 export function describeError(error: unknown) {
   const generic = executionFailure(error);
+  if (isUserRejectedError(error)) return generic;
   let cause: unknown = error;
   for (let i = 0; i < 8 && cause && typeof cause === 'object'; i++) {
     if (cause instanceof PoolDirectoryError) return { ...generic, message: t('Quote preview is unavailable. Please try again.'),

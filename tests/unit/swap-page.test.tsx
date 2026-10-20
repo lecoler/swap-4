@@ -14,7 +14,6 @@ import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import {
-  AggregateReadItemError,
   executeAggregateReadPlan,
 } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
@@ -95,56 +94,11 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
 
-    expect(screen.getByText('RPC 节点暂时不可用，正在切换节点并重试。')).toBeTruthy();
+    expect(screen.getByText('RPC Request failed.')).toBeTruthy();
     const button = screen.getByRole('button', { name: '正在寻找最优交易路径' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(document.body.textContent).not.toContain('https://rpc.example');
     expect(document.body.textContent).not.toContain('eth_call');
-  });
-
-  it('replaces an empty RouteFi quote revert with a localized unavailable-route message', async () => {
-    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new AggregateReadItemError({
-      itemId: 'routefi.quote',
-      target: '0x1111111111111111111111111111111111111111',
-      returnData: '0x',
-    }));
-    vi.stubGlobal('fetch', createFetchMock());
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-
-    const button = screen.getByRole('button', { name: '暂无报价' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('alert').textContent).toBe('当前交易对暂无可用交易路径。');
-    expect(document.body.textContent).not.toContain('Multicall3 item reverted');
-  });
-
-  it('prints TOKEN_TO_TOKEN_NOT_ALLOWED contract quote failures through the error logger', async () => {
-    const contractError = new Error(
-      'Execution reverted with reason: TOKEN_TO_TOKEN_NOT_ALLOWED',
-    );
-    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(contractError);
-    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    vi.stubGlobal('fetch', createFetchMock());
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-
-    expect(errorLog).toHaveBeenCalledWith(
-      '[w-debug:quote]',
-      'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED',
-      expect.objectContaining({
-        code: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
-        chainId: 56,
-        tokenIn: ZERO_ADDRESS,
-        tokenOut: usdt.address,
-        message: '交易对至少需要一侧为常用代币。',
-      }),
-    );
   });
 
   it('disables the main swap button while waiting for the first quote preview', async () => {

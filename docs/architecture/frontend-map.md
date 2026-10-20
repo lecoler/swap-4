@@ -53,7 +53,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | --- | --- |
 | 生产引擎选择 | [默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts)：新聚合 Swap 与 Native Wrap；[链注册](../../src/ecosystems/evm/config/registrations/) 提供选币与市价能力 |
 | BSC 新聚合部署与辅助合约 | [swap-aggregator/deployments/bsc.ts](../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc.ts)、[接入边界](../trading/swap-aggregator/bsc.md)；旧 Unified 配置保留历史兼容 |
-| BSC 旧 QuoteFacade 与历史兼容 | [unified/versions/single-plan-v7](../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)；新模式通过 `modes/swap-aggregator/bsc-legacy-fast-routes.ts` 获取快速路线提示，旧交易入口已移除 |
+| BSC 快速路线与历史兼容 | `modes/swap-aggregator/bsc-fast-routes/` 为独立只读模块；最小 ABI 与配置不加载旧执行器、授权或测税。`unified/versions/single-plan-v7/` 仅供剩余历史消费者与对照工具 |
 | 通用报价源、时序、估算、缓存 | [domains/quotes](../../src/ecosystems/evm/domains/quotes/)；不能反向 import 页面 |
 | RouteFi 查询与历史工具 | [routefi/onchain](../../src/ecosystems/evm/domains/routefi/onchain/)；只保留仍有消费者的工具、ABI 与回归资料，不注册生产交易入口 |
 | 钱包与授权、Gas、批量、hash | [domains/wallet](../../src/ecosystems/evm/domains/wallet/) |
@@ -61,7 +61,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 链配置与 capability | [config](../../src/ecosystems/evm/config/)、[orchestration](../../src/ecosystems/evm/features/swap/orchestration/) |
 | 授权管理 | [features/approval-management](../../src/ecosystems/evm/features/approval-management/)；`use-approval-management.ts` 控制扫描与撤销，`ApprovalRecordList` / `ApprovalRevokeConfirmation` 负责展示 |
 | V2/V3 Liquidity | [features/liquidity](../../src/ecosystems/evm/features/liquidity/)；`use-liquidity-v2-amount-link` 控制配比，`use-liquidity-v3-range` 拥有区间草稿、解析及编辑动作，`v3-amount-actions` 控制预算联动；添加表单分为 `AddLiquidityPanel`、`LiquidityDepositFields`、`LiquidityRangeFields` |
-| 协议错误解释 | `domains/trading/contract-error.ts` 提供通用解码工厂；RouteFi 与 Unified 的 `contract-error.ts` 分别维护协议目录；`modes/*/failure.ts` 返回统一恢复动作 |
+| 协议错误解释 | `domains/trading/contract-error.ts` 只处理 Solidity、ERC20 与上游 DEX 通用错误；新合约 ABI/错误映射在 `domains/swap-aggregator/contract-error.ts`；`modes/failure.ts` 统一恢复动作，旧 RouteFi/Unified 解码器已移除 |
 | Unified 证据缓存 | `unified/core/evidence-cache.ts` 共用读写与淘汰；模拟和税率缓存分别保留身份构造及独立内存实例 |
 
 新交易入口应接入既有 Gas 预检、hash 归一、receipt/通知、历史与 post-tx refresh，不复制旁路。

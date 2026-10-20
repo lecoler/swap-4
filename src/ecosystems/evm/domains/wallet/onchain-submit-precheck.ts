@@ -76,7 +76,7 @@ export async function prepareOnchainTransaction(input: PrepareOnchainTransaction
     gasPrice = BigInt(input.gasPriceWei);
     if (gasPrice <= 0n) throw new Error('invalid gas price');
   } catch (error) {
-    throw new OnchainSubmitPrecheckError('gas-price', 'ROUTEFI_GAS_PRICE_UNAVAILABLE', error);
+    throw new OnchainSubmitPrecheckError('gas-price', 'EVM_GAS_PRICE_UNAVAILABLE', error);
   }
 
   const value = txValue(input.tx);
@@ -102,7 +102,7 @@ export async function prepareOnchainTransaction(input: PrepareOnchainTransaction
         error: summarizeDevError(error),
       }), 'error');
     }
-    throw new OnchainSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
+    throw new OnchainSubmitPrecheckError('estimate-gas', 'EVM_ESTIMATE_GAS_FAILED', error);
   }
 
   return {

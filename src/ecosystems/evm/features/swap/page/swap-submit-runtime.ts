@@ -236,7 +236,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     const nextPreview = quoteResult.preview;
     if (!nextPreview) throw new Error(t('Quote preview is unavailable. Please try again.'));
     if (expectedContext && !sameSwapAsyncContext(expectedContext, input.latestSwapAsyncContextRef.current)) {
-      throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
+      throw new Error('EVM_SUBMIT_CONTEXT_CHANGED');
     }
     setCachedPreview(input.chainId, quoteKey, nextPreview);
     input.quoteActions.request(quoteKey);

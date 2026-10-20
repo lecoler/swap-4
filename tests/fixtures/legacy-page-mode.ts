@@ -6,9 +6,7 @@ import { buildSwapAllowanceContextKey } from '../../src/ecosystems/evm/domains/w
 import { createProtectionSession } from '../../src/ecosystems/evm/features/swap/modes/create-protection-session';
 import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
 import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
-import { friendlyError } from '../../src/ecosystems/evm/domains/routefi/errors';
-import { getRouteFiOnchainErrorCode } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
-import { executionFailure } from '../../src/ecosystems/evm/features/swap/modes/failure';
+import { describeError } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator';
 import { findPendingRouteFiApproval, removePendingRouteFiSubmission, savePendingRouteFiSubmission } from '../../src/ecosystems/evm/domains/routefi/onchain/submit-tracking';
 
 export function createLegacyPageSource() {
@@ -20,11 +18,7 @@ export function createLegacyPageSource() {
     } },
   }, async () => ({
     TradeButton: SwapSubmitAction,
-    describeError: (error) => {
-      const code = getRouteFiOnchainErrorCode(error);
-      return { ...executionFailure(error, code), message: friendlyError(error),
-        diagnostic: code === 'TOKEN_TO_TOKEN_NOT_ALLOWED' ? { event: `routefi:${code}`, code } : undefined };
-    },
+    describeError,
     prepare: async (context) => {
       if (context.waitForTaxEvidence && !await context.waitForTaxEvidence()) return false;
       return context.waitForQuote();

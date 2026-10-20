@@ -13,7 +13,7 @@
 - 模式只接收 `modes/preparation.ts` 的依赖等待能力、`modes/execution.ts` 的交易事实与公共执行回调；不得引用 page 私有输入类型、setter 或其他模式实现。协议提交和证据解析分别在模式自己的 `submit.ts`、`protection.ts` 中维护。
 - 选币任务能力与 Native MAX 来源映射由 `modes/standard-mode-policy.ts` 提供；尚无报价时的 spender 预读由 `modes/approval-spender.ts` 解析，实际提交仍使用当前报价的 `approvalSpender`。待确认交易命名空间由 `modes/submission-tracking.ts` 装配，保留旧部署记录的恢复；公共运行器只调度这些标准能力。
 - 模式可声明 `selectionSource` 并由同一注册 `QuoteSource.selection` 提供 `readRate/warmup`：选币识别就绪且尚无金额时预询价，返回标准 `QuoteRate` 供现有本地比例估算。控制器传入取消信号，切换后不回写；模式内部复用候选、路线及在途任务。预询价不生成公共可执行状态，实际金额仍须真实报价；已有金额时不另发种子报价，既有模式保持原流程。
-- 错误解释通过 `describeError` 返回展示文本与有限恢复动作。通用合约错误遍历/解码在 `domains/trading/contract-error.ts`；RouteFi 与 Unified 分别提供自己的 ABI、错误目录和特殊解释。公共钱包错误位于 `domains/wallet/execution-errors.ts`，不能从某个协议错误模块反向引入另一个协议。
+- 错误解释通过 `describeError` 返回展示文本与有限恢复动作。通用 Solidity/ERC20/DEX 错误遍历与脱敏在 `domains/trading/contract-error.ts`；新聚合合约由 `domains/swap-aggregator/contract-error.ts` 提供 ABI 和错误映射。旧 RouteFi/Unified 专属错误解码不进入当前流程。公共钱包错误位于 `domains/wallet/execution-errors.ts`，使用 `EVM_*` 前缀；产生端和识别端同步维护，不保留旧 `ROUTEFI_*` 别名。
 
 ## 公共展示与状态
 

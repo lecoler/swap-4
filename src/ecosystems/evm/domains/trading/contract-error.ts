@@ -4,11 +4,6 @@ import {
   STANDARD_ERROR_ABI,
   TOKEN_CUSTOM_ERROR_ABI,
   ERC6093_ERROR_ABI,
-  RESTRICTED_TRANSFER_MESSAGE,
-  ERROR_CODE_ALIASES,
-  ROUTE_ERROR_PATTERN,
-  DELTA_ERROR_PATTERN,
-  ADAPTER_PREFIX_PATTERN,
   COMMON_ERROR_MESSAGES,
   COMMON_CUSTOM_ERROR_CODES,
 } from './contract-error-catalog';
@@ -24,18 +19,15 @@ interface ContractErrorDefinition {
   abi: Abi;
   messages: Record<string, string>;
   codes: Record<string, string>;
-  hashedReasons?: Record<string, string>;
-  quoteMessages?: Record<string, string>;
   resolveDecoded?: (name: string, args?: readonly unknown[], data?: Hex) => ContractErrorResolution | undefined;
 }
 
 /** Shared traversal and sanitization; each trading mode supplies its own ABI and vocabulary. */
 export function createContractErrorDecoder(options: ContractErrorDefinition) {
-  const CONTRACT_ERROR_ABI = [...STANDARD_ERROR_ABI, ...TOKEN_CUSTOM_ERROR_ABI, ...ERC6093_ERROR_ABI, ...options.abi];
+  const CONTRACT_ERROR_ABI = [...STANDARD_ERROR_ABI, ...TOKEN_CUSTOM_ERROR_ABI, ...ERC6093_ERROR_ABI,
+    ...options.abi.filter((entry) => entry.type === 'error')];
   const CONTRACT_ERROR_MESSAGES = { ...COMMON_ERROR_MESSAGES, ...options.messages };
   const CUSTOM_ERROR_CODES = { ...COMMON_CUSTOM_ERROR_CODES, ...options.codes };
-  const HASHED_QUOTE_REASONS = options.hashedReasons ?? {};
-  const quoteMessages = options.quoteMessages ?? {};
 
   const HEX_DATA_PATTERN = /^0x[0-9a-fA-F]+$/;
 
@@ -73,18 +65,6 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
     return values;
   }
 
-  function decodeAsciiBytes32(value: string): string | undefined {
-    if (!/^0x(?:[0-9a-fA-F]{2}){1,}$/.test(value)) return undefined;
-    let result = '';
-    for (let index = 2;index < value.length;index += 2) {
-      const byte = Number.parseInt(value.slice(index, index + 2), 16);
-      if (byte === 0) break;
-      if (byte < 32 || byte > 126) return undefined;
-      result += String.fromCharCode(byte);
-    }
-    return result || undefined;
-  }
-
   function sanitizeReason(value: string): string | undefined {
     const compact = value
       .replace(/[\r\n\t]+/g, ' ')
@@ -112,19 +92,7 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
     if (code in CONTRACT_ERROR_MESSAGES) {
       return CONTRACT_ERROR_MESSAGES[code as keyof typeof CONTRACT_ERROR_MESSAGES];
     }
-    if (ROUTE_ERROR_PATTERN.test(code)) {
-      return 'The trading route is outdated or unavailable. Request a fresh quote.';
-    }
-    if (DELTA_ERROR_PATTERN.test(code)) {
-      return RESTRICTED_TRANSFER_MESSAGE;
-    }
     return undefined;
-  }
-
-  function getQuoteMessageKey(code: string): string | undefined {
-    return code in quoteMessages
-      ? quoteMessages[code as keyof typeof quoteMessages]
-      : undefined;
   }
 
   function makeResolution(
@@ -141,28 +109,16 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
     };
   }
 
-  function normalizeReason(reason: string): string {
-    const withoutPrefix = reason.trim().replace(ADAPTER_PREFIX_PATTERN, '');
-    const normalized = withoutPrefix.replace(/[\s-]+/g, '_').toUpperCase();
-    return ERROR_CODE_ALIASES[normalized] ?? normalized;
-  }
-
   function decodeReason(reason?: string): string | undefined {
     if (!reason) return undefined;
     const trimmed = reason.trim();
-    const hashed = HASHED_QUOTE_REASONS[trimmed.toLowerCase()];
-    if (hashed) return hashed;
-
-    const decodedAscii = decodeAsciiBytes32(trimmed);
-    const candidate = decodedAscii ?? trimmed;
-    if (HEX_DATA_PATTERN.test(candidate)) return undefined;
-    const code = normalizeReason(candidate);
-    return getQuoteMessageKey(code) || getMessageKey(code) ? code : undefined;
+    if (HEX_DATA_PATTERN.test(trimmed)) return undefined;
+    const code = trimmed.replace(/[\s-]+/g, '_').toUpperCase();
+    return getMessageKey(code) ? code : undefined;
   }
 
   function resolveKnownReason(
     reason: string,
-    preferQuoteMessage = false,
   ): ContractErrorResolution | undefined {
     const sanitized = sanitizeReason(reason.replace(/^with reason(?: string)?\s*:\s*/i, ''));
     if (!sanitized) return undefined;
@@ -220,9 +176,7 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
     const withoutDexPrefix = sanitized.replace(/^(?:Pancake|UniswapV2Router):\s*/i, '');
     const decoded = decodeReason(withoutDexPrefix);
     if (!decoded) return undefined;
-    const messageKey = !preferQuoteMessage || ADAPTER_PREFIX_PATTERN.test(withoutDexPrefix)
-      ? getMessageKey(decoded)
-      : getQuoteMessageKey(decoded) ?? getMessageKey(decoded);
+    const messageKey = getMessageKey(decoded);
     return messageKey ? makeResolution(decoded, messageKey, sanitized) : undefined;
   }
 
@@ -374,7 +328,7 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
       if (decodedData) {
         return resolveDecodedError(decodedData.errorName, decodedData.args, decodedData.data);
       }
-      const known = resolveKnownReason(errorOrReason, true);
+      const known = resolveKnownReason(errorOrReason);
       if (known) return known;
       const reasonMatch = errorOrReason.match(
         /(?:execution reverted|reverted with reason string|reason)[:\s]+["']?([^"'|;]+)/i,
@@ -434,7 +388,7 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
 
     for (const value of values) {
       if (typeof value !== 'string') continue;
-      const known = resolveKnownReason(value, true);
+      const known = resolveKnownReason(value);
       if (known) return known;
     }
 
@@ -453,9 +407,5 @@ export function createContractErrorDecoder(options: ContractErrorDefinition) {
     return undefined;
   }
 
-  function format(errorOrReason: unknown): string | undefined {
-    return resolve(errorOrReason)?.message;
-  }
-
-  return { normalizeReason, decodeReason, resolve, format };
+  return { resolve };
 }

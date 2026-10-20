@@ -129,18 +129,18 @@ describe('RouteFi submit policy', () => {
   });
 
   it('rejects a submit slippage at or above 10000 bps', () => {
-    expect(() => resolveRouteFiSubmitSlippageBps(route('FST_SWAP'), 9_000)).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH');
+    expect(() => resolveRouteFiSubmitSlippageBps(route('FST_SWAP'), 9_000)).toThrow('EVM_SUBMIT_SLIPPAGE_TOO_HIGH');
   });
 
   it('requires explicit base slippage for every RouteFi exact-input route', () => {
     const exactIn: QuoteParams = { tokenIn, tokenOut, amountIn: 1_000n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
     const exactOut: QuoteParams = { tokenIn, tokenOut, amountIn: 0n, amountOut: 1_000n, feeMode: FeeMode.FROM_OUTPUT };
     const fstQuote = quote(route('FST_SWAP'));
-    expect(() => resolveRouteFiSubmissionBounds({ params: exactIn, quote: fstQuote })).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+    expect(() => resolveRouteFiSubmissionBounds({ params: exactIn, quote: fstQuote })).toThrow('EVM_SUBMIT_SLIPPAGE_REQUIRED');
     expect(() => resolveRouteFiSubmissionBounds({
       params: exactIn,
       quote: quote(route('PANCAKE_V2')),
-    })).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+    })).toThrow('EVM_SUBMIT_SLIPPAGE_REQUIRED');
     expect(resolveRouteFiSubmissionBounds({ params: exactOut, quote: fstQuote }).maxAmountIn).toBe(1_050n);
   });
 });
