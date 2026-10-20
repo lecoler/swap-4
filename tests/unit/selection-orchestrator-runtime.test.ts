@@ -151,4 +151,64 @@ describe('selection orchestrator runtime', () => {
     expect(input.setReceiveBalance).not.toHaveBeenCalled();
     expect(input.balanceDirtyKeyRef.current).toBe('');
   });
+
+  it.each(['exactIn', 'exactOut'] as const)('prequotes the full %s wallet balance without rounding or another balance read', async (quoteSide) => {
+    const input = { ...createRuntimeInput({ current: '' }), quoteSide, signal: new AbortController().signal,
+      owner: '0x1111111111111111111111111111111111111111' as const, tokenOut: { ...usdt, decimals: 6 } };
+    runtimeMocks.runSelection.mockResolvedValue({ mode: 'swap-aggregator', poolKinds: {}, balances: {
+      [`56:${bnb.address}`]: { raw: 1234567890123456789n, formatted: '1.234567890123456789' },
+      [`56:${usdt.address}`]: { raw: 123456789n, formatted: '123.456789' },
+    } });
+    await runSelectionOrchestratorRuntime(input);
+    await vi.waitFor(() => expect(runtimeMocks.selectionWarmup).toHaveBeenCalledOnce());
+    expect(runtimeMocks.selectionWarmup.mock.calls[0][0]).toMatchObject({
+      account: input.owner, quoteSide,
+      payAmount: quoteSide === 'exactIn' ? '1.234567890123456789' : '',
+      receiveAmount: quoteSide === 'exactOut' ? '123.456789' : '',
+    });
+    expect(runtimeMocks.runSelection).toHaveBeenCalledOnce();
+    expect(runtimeMocks.aggregateRead).not.toHaveBeenCalled();
+  });
+
+  it.each(['exactIn', 'exactOut'] as const)('does not substitute the other side or a fixed seed for a missing/zero %s balance', async (quoteSide) => {
+    const input = { ...createRuntimeInput({ current: '' }), quoteSide, signal: new AbortController().signal,
+      owner: '0x1111111111111111111111111111111111111111' as const };
+    const token = quoteSide === 'exactOut' ? usdt : bnb;
+    const other = quoteSide === 'exactOut' ? bnb : usdt;
+    for (const balance of [undefined, { raw: 0n, formatted: '0' }]) {
+      runtimeMocks.runSelection.mockResolvedValue({ mode: 'swap-aggregator', poolKinds: {}, balances: {
+        [`56:${other.address}`]: { raw: 10n ** 18n, formatted: '1' },
+        ...(balance ? { [`56:${token.address}`]: balance } : {}),
+      } });
+      await runSelectionOrchestratorRuntime(input);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(runtimeMocks.selectionWarmup).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the fixed EO seed when disconnected, even if a previous balance is present', async () => {
+    const input = { ...createRuntimeInput({ current: '' }), quoteSide: 'exactOut' as const,
+      signal: new AbortController().signal };
+    runtimeMocks.runSelection.mockResolvedValue({ mode: 'swap-aggregator', poolKinds: {}, balances: {
+      [`56:${usdt.address}`]: { raw: 5n * 10n ** 18n, formatted: '5' },
+    } });
+    await runSelectionOrchestratorRuntime(input);
+    await vi.waitFor(() => expect(runtimeMocks.selectionWarmup).toHaveBeenCalledOnce());
+    expect(runtimeMocks.selectionWarmup.mock.calls[0][0]).toMatchObject({ payAmount: '', receiveAmount: '100', quoteSide: 'exactOut' });
+  });
+
+  it('ignores a balance that arrives after the wallet or token selection was cancelled', async () => {
+    let cancelled = false;
+    const input = { ...createRuntimeInput({ current: '' }), signal: new AbortController().signal,
+      owner: '0x1111111111111111111111111111111111111111' as const, isCancelled: () => cancelled };
+    runtimeMocks.runSelection.mockImplementation(async () => {
+      cancelled = true;
+      return { mode: 'swap-aggregator', poolKinds: {}, balances: {
+        [`56:${bnb.address}`]: { raw: 10n ** 18n, formatted: '1' },
+      } };
+    });
+    await runSelectionOrchestratorRuntime(input);
+    expect(runtimeMocks.selectionWarmup).not.toHaveBeenCalled();
+    expect(input.setPayBalance).not.toHaveBeenCalled();
+  });
 });

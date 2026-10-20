@@ -28,7 +28,7 @@ export function parseRetryAfter(header: string | null, now = Date.now()): number
   return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
 }
 
-function wait(delay: number, signal: AbortSignal): Promise<void> {
+export function wait(delay: number, signal: AbortSignal): Promise<void> {
   checkAborted(signal);
   return new Promise((resolve, reject) => {
     const cancel = () => { clearTimeout(timer);signal.removeEventListener('abort', cancel);reject(new DOMException('Operation cancelled', 'AbortError')); };

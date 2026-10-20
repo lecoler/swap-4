@@ -78,17 +78,17 @@ describe('aggregator selection prequote', () => {
     expect((await shared(context, { requestKey: 'next' })).requestKey).toBe('next');
     expect(quote).toHaveBeenCalledTimes(2);
   });
-  it.each(['exactIn', 'exactOut'] as const)('keeps one pending %s search when only slippage or the legacy tax field changes', async quoteSide => {
+  it.each(['exactIn', 'exactOut'] as const)('keeps one pending %s search when only slippage or the legacy tax field changes', async (quoteSide) => {
     const f = fixture(), source = withSelectionQuote(f.source, scope);
     const c = { ...context, quoteSide, receiveAmount: '2' };
     let finish!: (q: SearchResult) => void;
-    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>(resolve => { finish = resolve; }));
+    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
     const controller = new AbortController(), oldProgress = vi.fn(), progress = vi.fn();
     const old = source.quote(c, { requestKey: 'old', signal: controller.signal, onProgress: oldProgress });
     const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());controller.abort();await rejected;
     // The public controller replaces the request after its normal input debounce.
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const latestContext = { ...c, slippageBps: 400, exactOutTaxBps: 300 };
     const latest = source.quote(latestContext, { requestKey: 'new', onProgress: progress });
     finish(result);
@@ -101,23 +101,22 @@ describe('aggregator selection prequote', () => {
     expect(Date.parse(found.preview!.expiresAt!)).toBe(raw.createdAt + getQuoteCacheTtlMs(c.chainId));
     for (const [value] of progress.mock.calls) expect(value.requestKey).toBe('new');
   });
-  it.each([{ payAmount: '3' }, { account: address(88) }, { recipient: address(87) }, { outputToken: { ...context.outputToken, address: address(89) } }])
-    ('does not share a pending quote across pricing identities: %j', async change => {
-      const f = fixture(), source = withSelectionQuote(f.source, scope);
-      let finish!: (q: SearchResult) => void;
-      f.client.search.mockImplementationOnce(() => new Promise<SearchResult>(resolve => { finish = resolve; }));
-      const old = source.quote(context, { requestKey: 'old' });
-      const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
-      await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());
-      const next = await source.quote({ ...context, ...change }, { requestKey: 'new' });
-      finish(result);await rejected;
-      expect(next.requestKey).toBe('new');expect(f.client.search).toHaveBeenCalledTimes(2);
-    });
+  it.each([{ payAmount: '3' }, { account: address(88) }, { recipient: address(87) }, { outputToken: { ...context.outputToken, address: address(89) } }])('does not share a pending quote across pricing identities: %j', async (change) => {
+    const f = fixture(), source = withSelectionQuote(f.source, scope);
+    let finish!: (q: SearchResult) => void;
+    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
+    const old = source.quote(context, { requestKey: 'old' });
+    const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());
+    const next = await source.quote({ ...context, ...change }, { requestKey: 'new' });
+    finish(result);await rejected;
+    expect(next.requestKey).toBe('new');expect(f.client.search).toHaveBeenCalledTimes(2);
+  });
   it('releases pending source work when the amount is cleared without a replacement', async () => {
     const f = fixture();let sourceSignal: AbortSignal | undefined;
     const candidateStages = async function* (_request: unknown, _client: unknown, options: { signal?: AbortSignal }) {
       sourceSignal = options.signal;
-      await new Promise<void>(resolve => sourceSignal!.addEventListener('abort', () => resolve(), { once: true }));
+      await new Promise<void>((resolve) => sourceSignal!.addEventListener('abort', () => resolve(), { once: true }));
       yield emptyCandidates;
     };
     const source = withSelectionQuote(new AggregatorQuoteSource({ deployment: () => deployment, candidateStages,
@@ -131,12 +130,14 @@ describe('aggregator selection prequote', () => {
   });
   it('keeps the first search when preparation resolves the initially unknown market revision', async () => {
     const f = fixture();let revision: string | undefined, finish!: (r: SearchResult) => void;
-    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>(resolve => { finish = resolve; }));
+    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
     const source = withSelectionQuote(new AggregatorQuoteSource({ deployment: () => deployment,
       client: () => f.client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates,
-      prepare: async () => { revision = 'resolved-market';return { revision, account: context.account,
-        context: { recipient: context.account!, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } }; },
-    }), c => `${scope(c)}:${revision}`);
+      prepare: async () => {
+        revision = 'resolved-market';return { revision, account: context.account,
+          context: { recipient: context.account!, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } };
+      },
+    }), (c) => `${scope(c)}:${revision}`);
     const controller = new AbortController(), old = source.quote(context, { requestKey: 'initial', signal: controller.signal });
     const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());controller.abort();await rejected;
@@ -171,6 +172,22 @@ describe('aggregator selection prequote', () => {
     const progress = vi.fn();await source.quote(context, { requestKey: 'same-seed-amount', onProgress: progress });
     expect(f.client.requote).not.toHaveBeenCalled();expect(progress.mock.calls[0][0].requestKey).toBe('same-seed-amount');
     expect(nextFull).toHaveBeenCalledOnce();expect(f.client.search).toHaveBeenCalledTimes(2);
+  });
+  it.each(['exactIn', 'exactOut'] as const)('refreshes a changed %s balance seed while reusing the route', async (quoteSide) => {
+    const f = fixture(), source = withSelectionQuote(f.source, scope), onRate = vi.fn();
+    const c = { ...context, quoteSide, receiveAmount: quoteSide === 'exactOut' ? '2' : '' };
+    const options = { signal: new AbortController().signal, onRate };
+    await source.selection!.warmup(c, options);
+    const next = { ...c, payAmount: '3', receiveAmount: '6' };
+    await source.selection!.warmup(next, options);
+    expect(f.client.requote).toHaveBeenCalledOnce();
+    expect(f.client.requote.mock.calls[0][1]).toBe(quoteSide === 'exactOut' ? 6n * 10n ** 18n : 3n * 10n ** 18n);
+    expect(onRate.mock.calls[onRate.mock.calls.length - 1][0]).toMatchObject({
+      amountInUnits: '3000000000000000000', amountOutUnits: '6000000000000000000', source: 'seed',
+    });
+    await source.selection!.warmup(next, options);
+    expect(f.client.search).toHaveBeenCalledOnce();
+    expect(f.client.requote).toHaveBeenCalledOnce();
   });
   it('hands pending discovery to the real amount without sending a seed path RPC', async () => {
     const f = fixture();let release!: (c: Candidates) => void;
@@ -410,6 +427,37 @@ describe('aggregator ordinary background path refresh', () => {
     const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield emptyCandidates;yield { ...emptyCandidates }; },
       deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
     await source.quote(context, { requestKey: 'same-stage' });expect(client.search).toHaveBeenCalledOnce();
+  });
+  it.each(['exactIn', 'exactOut'] as const)('publishes an already verified fast quote without another RPC, then compares full (%s)', async (quoteSide) => {
+    const { client } = fixture();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const fast = { ...emptyCandidates, kind: 'fast-quote' as const, quotedAt: Date.now(), result: { ...result, evaluationComplete: false } };
+    const improved = { ...quote, ...(quoteSide === 'exactIn' ? { amountOut: quote.amountOut + 10n } : { amountIn: quote.amountIn - 10n }) };
+    client.search.mockResolvedValue({ ...result, quote: improved });
+    const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield fast;await gate;yield emptyCandidates; },
+      deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    const progress = vi.fn(), pending = source.quote({ ...context, quoteSide, receiveAmount: '2' }, { requestKey: 'contract-fast', onProgress: progress });
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+    expect(client.search).not.toHaveBeenCalled();expect(client.requote).not.toHaveBeenCalled();
+    expect((progress.mock.calls[0][0].raw as RawAggregatorQuote).evaluationComplete).toBe(false);
+    release();const final = await pending;
+    expect(client.search).toHaveBeenCalledOnce();expect(client.requote).not.toHaveBeenCalled();
+    expect(final.inputAmount).toBe(improved.amountIn.toString());expect(final.outputAmount).toBe(improved.amountOut.toString());
+  });
+  it('does not hold a completed fast quote behind an earlier full PathQuoter RPC', async () => {
+    const { client } = fixture();let release!: () => void, publishFast!: () => Promise<void>;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const improved = { ...quote, amountOut: quote.amountOut + 10n };
+    client.search.mockImplementation(async () => { await gate;return { ...result, quote: improved }; });
+    const source = new AggregatorQuoteSource({ candidateStages: async function* (_request, _client, options) {
+      publishFast = () => options.onFastQuote!({ ...emptyCandidates, kind: 'fast-quote', quotedAt: Date.now(), result });
+      yield emptyCandidates;
+    }, deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    const progress = vi.fn(), pending = source.quote(context, { requestKey: 'full-before-fast', onProgress: progress });
+    await vi.waitFor(() => expect(client.search).toHaveBeenCalledOnce());
+    await publishFast();expect(progress).toHaveBeenCalledOnce();expect(progress.mock.calls[0][0].outputAmount).toBe(quote.amountOut.toString());
+    release();expect((await pending).outputAmount).toBe(improved.amountOut.toString());expect(client.requote).not.toHaveBeenCalled();
   });
   it.each(['exactIn', 'exactOut'] as const)('evaluates full depth ranking even when fast identities have the same pools (%s)', async (quoteSide) => {
     const { client } = fixture();

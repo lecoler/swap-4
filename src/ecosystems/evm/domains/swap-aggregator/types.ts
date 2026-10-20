@@ -49,7 +49,9 @@ export type QuoteLeg = RoutesRequest['routes'][number][number];
 /** Immutable identities can be quoted directly; this does not claim measured liquidity. */
 export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths' | 'commonTokens'>;
 export type KnownPoolRoutes = RouteGraph & { kind: 'known-pools' };
-export type CandidateStage = Candidates | KnownPoolRoutes | import('./layered-types').LayeredCandidates;
+/** An already verified quote; never submit its plan to PathQuoter a second time. */
+export type FastQuoteStage = RouteGraph & { kind: 'fast-quote'; result: SearchResult; quotedAt: number };
+export type CandidateStage = Candidates | KnownPoolRoutes | FastQuoteStage | import('./layered-types').LayeredCandidates;
 export type RouteSearchRequest = Omit<SearchRequest, 'candidates'> & { candidates: RouteGraph };
 export type SwapResult = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'payable', 'swapExactInput'>;
 export type FeeConfig = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'view', 'getFeeConfig'>;

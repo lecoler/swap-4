@@ -1,4 +1,5 @@
 import { checkAborted } from '../../../../../../shared/async/abort';
+import { decimalToUnits } from '../../../../../../shared/amount';
 import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { buildQuoteRate, type QuoteRate } from '../../../../domains/quotes/quote-estimate';
 import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../../../../domains/quotes/quote-source';
@@ -6,7 +7,13 @@ import type { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/
 import { sharePendingAggregatorQuote } from './pending-quote';
 
 interface Warmup {
-  key: string; controller: AbortController; claimed: boolean; waitingForSources: boolean; done: Promise<void>;
+  key: string; amount: string; controller: AbortController; claimed: boolean; waitingForSources: boolean; done: Promise<void>;
+}
+
+function activeAmount(context: QuoteRequestContext): string {
+  const eo = context.quoteSide === 'exactOut';
+  return decimalToUnits(eo ? context.receiveAmount : context.payAmount,
+    (eo ? context.outputToken : context.inputToken).decimals);
 }
 
 function waitForWarmup(pending: Promise<void>, signal?: AbortSignal): Promise<void> {
@@ -23,32 +30,33 @@ function waitForWarmup(pending: Promise<void>, signal?: AbortSignal): Promise<vo
 export function withSelectionQuote(source: AggregatorQuoteSource, scope: (context: QuoteRequestContext) => string): QuoteSource {
   const quote = source.quote.bind(source);
   // exactOutTaxBps belongs to legacy RouteFi compatibility; aggregator losses are prepared per route.
-  const pendingQuote = sharePendingAggregatorQuote(quote, context => `${scope(context)}:${
+  const pendingQuote = sharePendingAggregatorQuote(quote, (context) => `${scope(context)}:${
     context.quoteSide === 'exactOut' ? context.receiveAmount : context.payAmount}`);
-  const rates = new Map<string, QuoteRate>();
+  const rates = new Map<string, { rate: QuoteRate; amount: string }>();
   let warmup: Warmup | undefined;
   const read = (key: string) => {
-    const rate = rates.get(key), age = rate ? Date.now() - rate.updatedAt : -1;
-    return rate && age >= 0 && age < SWAP_REFRESH_POLICY.routeRediscoveryMs ? rate : undefined;
+    const entry = rates.get(key), age = entry ? Date.now() - entry.rate.updatedAt : -1;
+    return entry && age >= 0 && age < SWAP_REFRESH_POLICY.routeRediscoveryMs ? entry : undefined;
   };
-  const remember = (key: string, result: QuoteResult, kind: QuoteRate['source']) => {
+  const remember = (key: string, result: QuoteResult, kind: QuoteRate['source'], context: QuoteRequestContext) => {
     if (!result.previewRequest || !result.preview) return;
     const rate = buildQuoteRate(result.previewRequest, result.preview, kind);
     if (rate) {
-      rates.delete(key);rates.set(key, { ...rate, priceQuote: result });
+      rates.delete(key);rates.set(key, { rate: { ...rate, priceQuote: result }, amount: activeAmount(context) });
       if (rates.size > 48) rates.delete(rates.keys().next().value!);
     }
   };
   return Object.assign(source, {
     selection: {
-      async readRate(context: QuoteRequestContext) { return read(scope(context)); },
+      async readRate(context: QuoteRequestContext) { return read(scope(context))?.rate; },
       async warmup(context: QuoteRequestContext, options: { signal: AbortSignal; onRate: (rate: QuoteRate) => void }) {
         checkAborted(options.signal);
         const key = scope(context), cached = read(key);
-        if (cached) { options.onRate(cached);return; }
-        if (warmup?.key !== key || warmup.controller.signal.aborted) {
+        const amount = activeAmount(context);
+        if (cached?.amount === amount) { options.onRate(cached.rate);return; }
+        if (warmup?.key !== key || warmup.amount !== amount || warmup.controller.signal.aborted) {
           warmup?.controller.abort();
-          const entry: Warmup = { key, controller: new AbortController(), claimed: false, waitingForSources: false, done: Promise.resolve() };
+          const entry: Warmup = { key, amount, controller: new AbortController(), claimed: false, waitingForSources: false, done: Promise.resolve() };
           warmup = entry;
           const abort = () => entry.controller.abort();
           options.signal.addEventListener('abort', abort, { once: true });
@@ -60,7 +68,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
             },
             beforeSearch: () => { if (entry.claimed) entry.controller.abort(); },
           }).then((result) => {
-            if (!entry.controller.signal.aborted && scope(context) === key) remember(key, result, 'seed');
+            if (!entry.controller.signal.aborted && scope(context) === key) remember(key, result, 'seed', context);
           }).catch(() => undefined).finally(() => {
             options.signal.removeEventListener('abort', abort);
             if (warmup === entry) warmup = undefined;
@@ -68,8 +76,8 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
         }
         const entry = warmup;
         await waitForWarmup(entry.done, options.signal);
-        const rate = read(scope(context));
-        if (!entry.claimed && rate && !options.signal.aborted) options.onRate(rate);
+        const cachedRate = read(scope(context));
+        if (!entry.claimed && cachedRate?.amount === amount && !options.signal.aborted) options.onRate(cachedRate.rate);
       },
     },
     async quote(context, options) {
@@ -84,7 +92,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
       } else if (pending) pending.controller.abort();
       checkAborted(options.signal);
       const record = (result: QuoteResult) => {
-        if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed');
+        if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed', context);
         return result;
       };
       return pendingQuote(context, { ...options, onProgress: (result) => { record(result);options.onProgress?.(result); } }).then(record);

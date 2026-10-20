@@ -13,14 +13,14 @@ import { instantLaunchBrand } from './instant-launch';
 import { prepareRouterMarkets } from './router-markets';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
-import type { CandidateStage, DiscoveryRequest, KnownPoolRoutes, RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
+import type { CandidateStage, DiscoveryRequest, KnownPoolRoutes, FastQuoteStage, RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { checkAborted } from './pool-sources/compat';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
 import { prepareChildRouting } from './child-routing';
 import { ROUTE_POLICY_REVISION } from '../../../../domains/swap-aggregator/route-policy';
 import { CANDIDATE_SERVICES } from '../../../../domains/swap-aggregator/deployments/candidate-services';
-import { BSC_FAST_ROUTE_CONFIG } from './bsc-fast-routes/config';
+import { FAST_QUOTERS } from '../../../../domains/swap-aggregator/deployments/fast-quoters';
 
 export interface AggregatorSourceChain {
   chainId: number;
@@ -29,16 +29,14 @@ export interface AggregatorSourceChain {
   /** Read-only comparison tools can supply their own candidate stream. */
   candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => AsyncIterable<CandidateStage>;
   revision?: string;
-  fastRoutes?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => Promise<KnownPoolRoutes | undefined>;
+  fastRoutes?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => Promise<KnownPoolRoutes | FastQuoteStage | undefined>;
 }
-const bscFastRoutes: NonNullable<AggregatorSourceChain['fastRoutes']> = async (request, client, options) =>
-  (await import('./bsc-fast-routes')).bscLegacyFastRoutes(request, client, { ...options,
-    childHints: options.tokens.flatMap((token) => token.v2Routing ? [{ childToken: token.address,
-      router: token.v2Routing.routerAddress, baseTokens: [...token.v2Routing.additionalBaseAddresses] }] : []) });
+const contractFastQuote: NonNullable<AggregatorSourceChain['fastRoutes']> = async (request, client, options) =>
+  (await import('./fast-quote')).fastQuote(request, client, options);
 const ALL_CHAINS: readonly AggregatorSourceChain[] = [
   ...Object.entries(CANDIDATE_SERVICES).map(([id, candidateService]) => ({
-    chainId: Number(id), candidateService, fastRoutes: Number(id) === 56 ? bscFastRoutes : undefined,
-    revision: Number(id) === 56 ? BSC_FAST_ROUTE_CONFIG.revision : undefined,
+    chainId: Number(id), candidateService, fastRoutes: FAST_QUOTERS[Number(id)] ? contractFastQuote : undefined,
+    revision: FAST_QUOTERS[Number(id)]?.revision,
   })),
   { chainId: 860621, localOnly: true },
 ];
@@ -64,9 +62,12 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       } : undefined;
       const quoteContext = { recipient: context.recipient ?? context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
       const profile = getAggregatorProfile(context.chainId);
-      const child = await prepareChildRouting([context.inputToken, context.outputToken], profile);
+      // FastPathQuoter checks child router identity inside its own call.
+      // The full backend stream prepares its child identities independently.
+      const contractFast = chains.find((c) => c.chainId === context.chainId)?.fastRoutes === contractFastQuote;
+      const child = contractFast ? undefined : await prepareChildRouting([context.inputToken, context.outputToken], profile);
       checkAborted(options.signal);
-      const childRevision = child ? stableHash(child.revision) : '';
+      const childRevision = contractFast ? stableHash([context.inputToken.v2Routing, context.outputToken.v2Routing]) : child ? stableHash(child.revision) : '';
       const config = getMarketConfig(context.chainId);if (!config?.sources.length) return { account: context.account, context: quoteContext,
         revision: `${taxSimulator?.revision ?? ''}:${childRevision}`, pathTaxProbe, filterCandidates: child?.filterCandidates,
         discoveryPools: child?.discoveryPools, discoveryTokens: child?.discoveryTokens,
@@ -139,8 +140,13 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       }
       if (configured?.candidateService) {
         const { backendCandidates } = await import('./backend-candidates');
-        yield* backendCandidates(request, client, options, configured.candidateService,
-          configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false ? configured.fastRoutes(request, client, options) : undefined);
+        const fast = configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false
+          ? configured.fastRoutes(request, client, options) : undefined;
+        const knownPools = configured.fastRoutes === contractFastQuote
+          ? prepareChildRouting(options.tokens, getAggregatorProfile(client.deployment.chainId))
+            .then((child) => [...options.discoveryPools ?? [], ...child?.discoveryPools ?? []])
+          : undefined;
+        yield* backendCandidates(request, client, options, configured.candidateService, fast, fetch, knownPools);
         return;
       }
       if (!configured?.candidateStages) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');

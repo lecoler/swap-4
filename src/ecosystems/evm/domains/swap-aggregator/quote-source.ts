@@ -14,7 +14,7 @@ import { getMarketConfig } from './market-config';
 import { waitForQuoteStage } from './quote-stage-wait';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary, type Pool } from './types';
-import type { CandidateStage } from './types';
+import type { CandidateStage, FastQuoteStage } from './types';
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
   const profile = getAggregatorProfile(deployment.chainId);
@@ -52,6 +52,8 @@ export interface AggregatorCandidateOptions {
   tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
   needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
   onCoverage?: (complete:boolean) => void;
+  /** A completed fast RPC can publish while the full candidate RPC is in flight. */
+  onFastQuote?: (stage: FastQuoteStage) => Promise<void>;
   boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[];
 }
 
@@ -214,10 +216,12 @@ export class AggregatorQuoteSource implements QuoteSource {
         const request = createDiscoveryRequest(context.chainId, context.inputToken.address, context.outputToken.address);
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
+        const publishedFast = new WeakSet<FastQuoteStage>();
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
         const search = async (selected: CandidateStage) => {
+          if ('kind' in selected && selected.kind === 'fast-quote' && publishedFast.has(selected)) return false;
           options.beforeSearch?.();active();
-          selected = prepare.filterCandidates?.(selected) ?? selected;
+          if (!('kind' in selected && selected.kind === 'fast-quote')) selected = prepare.filterCandidates?.(selected) ?? selected;
           // A disconnected local/light graph cannot produce a quote. Wait for
           // the next source stage instead of sending an empty route RPC.
           if (!('kind' in selected) && selected.hasRoute === false) return selected.discoveryComplete;
@@ -252,9 +256,12 @@ export class AggregatorQuoteSource implements QuoteSource {
             if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
             else persist(0, amount.toString());
           };
-          const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
+          const found = 'kind' in selected && selected.kind === 'fast-quote'
+            ? { ...selected.result, quotedAt: selected.quotedAt }
+            : await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
           if('kind' in selected&&selected.kind==='layered'&&!found.evaluationComplete)layeredComplete=false;
           await publish(found);
+          if ('kind' in selected && selected.kind === 'fast-quote') publishedFast.add(selected);
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
         };
@@ -267,6 +274,7 @@ export class AggregatorQuoteSource implements QuoteSource {
             tokens: [context.inputToken, context.outputToken],
             fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
             sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait,
+            onFastQuote: async (stage) => { await search(stage); },
             onCoverage:(complete)=>{sourceCoverage=complete;} });
           const iterator = stages[Symbol.asyncIterator]();
           try {
@@ -284,6 +292,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               const candidates = next.value;active();finishDiscovery();
               const fingerprint = stableHash([candidates.pools, 'currencyPaths' in candidates ? candidates.currencyPaths : undefined, candidates.first, candidates.last,
                 'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map(g=>[g.id,g.revision]) : undefined,
+                'kind' in candidates && candidates.kind === 'fast-quote' ? candidates.result.quote.plan : undefined,
                 'kind' in candidates ? candidates.kind : [candidates.depths, candidates.depthStates, candidates.snapshots]]);
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
               previous = fingerprint;

@@ -156,7 +156,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     const selectionSource = selectionPolicyForMode(selection.mode).selectionSource;
     if (selectionSource && input.signal) {
       // Optional preparation cannot turn a successful classification into a failure.
-      void import('../modes/selection-quote').then((m) => m.warmSelectionQuote(selectionSource, input, {
+      void import('../modes/selection-quote').then((m) => m.warmSelectionQuote(selectionSource, { ...input, balances: selection.balances }, {
         signal: input.signal!, hasAmount: () => input.isCancelled() || Number(input.activeAmountRef.current) > 0,
         onRate: (rate) => { if (!input.isCancelled()) input.setQuoteRate(rate); },
       })).catch(() => undefined);
