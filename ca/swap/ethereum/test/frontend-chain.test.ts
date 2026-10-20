@@ -6,7 +6,7 @@ import { computeV4PoolId } from '../../../../src/ecosystems/evm/domains/swap-agg
 import { ETHEREUM_V4_POSITION_MANAGERS } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/ethereum';
 import { ethereumDeployment, CHAIN, RPC } from '../scripts/deployment.mjs';
 import { USER, ZERO } from '../../robinhood/test/vm.mjs';
-import { createAggregatorModeQuoteSource } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source';
+import { createWorkerComparisonQuoteSource as createAggregatorModeQuoteSource } from '../../shared/worker-comparison-source';
 import { createPoolSourceService } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service';
 import { PoolSourceEngine } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
 import { SourceHttp } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';

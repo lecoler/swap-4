@@ -20,8 +20,8 @@ import { marketSourceOptions } from '../../../../src/shared/http/market-source-o
 import { bscDeployment, CHAIN, RPC, DEPLOYMENT } from '../scripts/deployment.mjs';
 import { geniusFixture, GENIUS_SAMPLES } from '../scripts/genius.mjs';
 import { AGGREGATOR_ABI_REVISION_PREFIX } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/version';
-import { createAggregatorModeQuoteSource } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source';
-import { bscLegacyFastRoutes } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-legacy-fast-routes';
+import { createWorkerComparisonQuoteSource as createAggregatorModeQuoteSource } from '../../shared/worker-comparison-source';
+import { bscLegacyFastRoutes } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-fast-routes';
 import { BSC_DISCOVERY_POLICY, bscSourceProfile } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/bsc';
 import { getMarketClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { getMarketConfig } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-config';
@@ -138,7 +138,7 @@ beforeAll(async () => {
     overrides = { ...(overrides as object), ...genius.overrides };
     }
   }
-  const call = async (tx:Record<string, unknown>, at:Hex|'latest'=block) => {
+  const call = async (tx:Record<string, unknown>, at:Hex | 'latest' = block) => {
  const start = Date.now();let bytes = 0;const detail: Record<string, unknown> = {};
     if (process.env.BSC_TEST_RPC_INPUTS === '1' && (tx.to === state.deployment!.contracts.CandidatePools || String(tx.data).startsWith('0x82ad56cb'))) detail.tx = tx;
     try {
@@ -175,7 +175,7 @@ beforeAll(async () => {
 }
 };
   state.rpc = { call: async (input) => ({ data: await call({ to: input.to, data: input.data, from: input.account ?? USER, value: toHex(input.value ?? 0n), gas: toHex(input.gas ?? 45000000n) },
-    backendService ? input.blockNumber===undefined?'latest':toHex(input.blockNumber) : block) }),
+    backendService ? input.blockNumber === undefined ? 'latest' : toHex(input.blockNumber) : block) }),
     readContract: async (input:{ address: Address;functionName: 'allowance';args: readonly[Address, Address] }) => decodeFunctionResult({ abi: erc20Abi, functionName: input.functionName, data: await call({ to: input.address, data: encodeFunctionData({ ...input, abi: erc20Abi }) }) }) } as AggregatorRpc;
 });
 afterAll(async () => { await fs.mkdir('.tmp/bsc-swap', { recursive: true });await fs.writeFile(`.tmp/bsc-swap/${process.env.BSC_TEST_REPORT ?? 'frontend'}${deployed ? '-deployed' : ''}.json`, JSON.stringify({ block, deployed, report, calls }, (_k, v) => typeof v === 'bigint' ? v.toString() : v, 2)); });
@@ -214,12 +214,10 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
             for (const line of lines) if (line.trim()) events.push({ ...parseCandidates(line) as object, auditReceivedMs: Date.now() - auditStarted });
             if (done) { if (pending.trim()) events.push({ ...parseCandidates(pending) as object, auditReceivedMs: Date.now() - auditStarted });break; }
           }
-        })().catch(() => events.push({type:'test-stream-read-failed'}));
+        })().catch(() => events.push({ type: 'test-stream-read-failed' }));
       }
       return response;
-    }
-    catch (error) { entry.error = error instanceof Error ? error.name : 'FETCH_ERROR';throw error; }
-    finally { entry.headersMs = Date.now() - entry.started; }
+    } catch (error) { entry.error = error instanceof Error ? error.name : 'FETCH_ERROR';throw error; } finally { entry.headersMs = Date.now() - entry.started; }
   };
   if (process.env.BSC_TEST_PROXY === '1') vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -379,14 +377,14 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       if (backendService) {
         record.serviceEvents = serviceEvents.slice(serviceBefore);
         // Source failures are reported separately; every accepted group must finish comparison.
-        const batches = (record.quoteRpc as { method?:string; batch?:{ complete:boolean } }[]).filter(c=>c.method==='quote');
+        const batches = (record.quoteRpc as { method?: string; batch?: { complete: boolean } }[]).filter((c) => c.method === 'quote');
         expect(batches.length).toBeGreaterThan(0);expect(batches.at(-1)?.batch?.complete).toBe(true);
         for (const search of searchDetails ?? []) {
-          const item = search as { selection:{kind?:string}; result?:{evaluationComplete:boolean} };
-          if(item.selection.kind==='layered')expect(item.result?.evaluationComplete).toBe(true);
+          const item = search as { selection: { kind?: string }; result?: { evaluationComplete: boolean } };
+          if (item.selection.kind === 'layered')expect(item.result?.evaluationComplete).toBe(true);
         }
         expect(events).toHaveLength(0);
-        expect((record.sourceHttp as { path: string }[]).filter(r => r.path.endsWith('/v2/candidates'))).toHaveLength(1);
+        expect((record.sourceHttp as { path: string }[]).filter((r) => r.path.endsWith('/v2/candidates'))).toHaveLength(1);
       }
       if (process.env.BSC_TEST_EXECUTE_QUOTES === '1') {
         const funded = await aliasFundingOverrides(rpc, block, USER, state.deployment!.contracts.SwapExecutor, inputToken.address, raw.quote.amountIn * 2n);

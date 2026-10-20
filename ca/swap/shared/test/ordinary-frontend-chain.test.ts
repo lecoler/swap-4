@@ -7,7 +7,7 @@ import { fixtures } from './ordinary-fixtures';
 import { verifyFrontendAbi } from '../generate-frontend.mjs';
 import { AGGREGATOR_ABI_REVISION_PREFIX } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/version';
 import { USER, ZERO } from '../../robinhood/test/vm.mjs';
-import { createAggregatorModeQuoteSource } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source';
+import { createWorkerComparisonQuoteSource as createAggregatorModeQuoteSource } from '../worker-comparison-source';
 import { createPoolSourceService } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service';
 import { PoolSourceEngine } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
 import { SourceHttp } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';

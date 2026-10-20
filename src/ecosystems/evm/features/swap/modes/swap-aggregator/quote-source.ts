@@ -1,19 +1,8 @@
-import { XLAYER_DISCOVERY_POLICY, xlayerSourceProfile } from './config/xlayer';
-import { PGP_DISCOVERY_POLICY, pgpSourceProfile } from './config/pgp';
 import { AggregatorQuoteSource, type AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
 import { AggregatorClient, stableHash } from '../../../../domains/swap-aggregator/client';
 import { getAggregatorProfile } from '../../../../domains/swap-aggregator/config/profiles';
-import type { DirectoryDiscoveryConfig } from './directory-discovery';
-import { createPoolSourceService } from './pool-sources/service';
-import type { PoolSourceService, SourceProfile } from './pool-sources/types';
-import { createSourceCandidates } from './source-candidates';
 import { selectAmountAwareCandidates } from './candidate-selection';
 import { createAmountRouteSelector } from './amount-route-selection';
-import { ETHEREUM_DISCOVERY_POLICY, ethereumSourceProfile } from './config/ethereum';
-import { ARBITRUM_DISCOVERY_POLICY, arbitrumSourceProfile } from './config/arbitrum';
-import { BASE_DISCOVERY_POLICY, baseSourceProfile } from './config/base';
-import { BSC_DISCOVERY_POLICY, bscSourceProfile } from './config/bsc';
-import { ROBINHOOD_DISCOVERY_POLICY, robinhoodSourceProfile } from './config/robinhood';
 import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/config';
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, marketDiscoveryTokens, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
@@ -24,38 +13,39 @@ import { instantLaunchBrand } from './instant-launch';
 import { prepareRouterMarkets } from './router-markets';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
-import type { DiscoveryRequest, KnownPoolRoutes, RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
+import type { CandidateStage, DiscoveryRequest, KnownPoolRoutes, RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { checkAborted } from './pool-sources/compat';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
 import { prepareChildRouting } from './child-routing';
 import { ROUTE_POLICY_REVISION } from '../../../../domains/swap-aggregator/route-policy';
 import { CANDIDATE_SERVICES } from '../../../../domains/swap-aggregator/deployments/candidate-services';
+import { BSC_FAST_ROUTE_CONFIG } from './bsc-fast-routes/config';
 
 export interface AggregatorSourceChain {
   chainId: number;
   localOnly?: boolean;
   candidateService?: import('../../../../domains/swap-aggregator/layered-types').CandidateServiceConfig;
-  policy: Omit<DirectoryDiscoveryConfig, 'directory'>;
-  sourceProfile: () => SourceProfile;
+  /** Read-only comparison tools can supply their own candidate stream. */
+  candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => AsyncIterable<CandidateStage>;
+  revision?: string;
   fastRoutes?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => Promise<KnownPoolRoutes | undefined>;
 }
 const bscFastRoutes: NonNullable<AggregatorSourceChain['fastRoutes']> = async (request, client, options) =>
-  (await import('./bsc-legacy-fast-routes')).bscLegacyFastRoutes(request, client, { ...options,
+  (await import('./bsc-fast-routes')).bscLegacyFastRoutes(request, client, { ...options,
     childHints: options.tokens.flatMap((token) => token.v2Routing ? [{ childToken: token.address,
       router: token.v2Routing.routerAddress, baseTokens: [...token.v2Routing.additionalBaseAddresses] }] : []) });
-const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 196, policy: XLAYER_DISCOVERY_POLICY, sourceProfile: xlayerSourceProfile }, { chainId: 42161, policy: ARBITRUM_DISCOVERY_POLICY, sourceProfile: arbitrumSourceProfile }, { chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile, fastRoutes: bscFastRoutes }, { chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }, { chainId: 1, policy: ETHEREUM_DISCOVERY_POLICY, sourceProfile: ethereumSourceProfile }, { chainId: 8453, policy: BASE_DISCOVERY_POLICY, sourceProfile: baseSourceProfile }];
-let sharedService: PoolSourceService | undefined;
-const LOCAL_CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 860621, localOnly: true, policy: PGP_DISCOVERY_POLICY, sourceProfile: pgpSourceProfile }];
-const ALL_CHAINS = [...CHAINS.map((chain) => ({ ...chain, candidateService: CANDIDATE_SERVICES[chain.chainId] })), ...LOCAL_CHAINS];
+const ALL_CHAINS: readonly AggregatorSourceChain[] = [
+  ...Object.entries(CANDIDATE_SERVICES).map(([id, candidateService]) => ({
+    chainId: Number(id), candidateService, fastRoutes: Number(id) === 56 ? bscFastRoutes : undefined,
+    revision: Number(id) === 56 ? BSC_FAST_ROUTE_CONFIG.revision : undefined,
+  })),
+  { chainId: 860621, localOnly: true },
+];
 
-export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourceChain[] = ALL_CHAINS, suppliedService?: PoolSourceService) {
-  const profiles = new Map(chains.map((c) => [c.chainId, c.sourceProfile]));
-  const createService = () => chains === ALL_CHAINS ? createPoolSourceService() : createPoolSourceService((chainId) => profiles.get(chainId)?.());
-  const service = suppliedService ?? (chains === ALL_CHAINS ? sharedService ??= createService() : createService());
-  const discoveries = new Map(chains.filter((c) => !c.localOnly && !c.candidateService).map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
-  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v10:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy, fastRoutes, candidateService }) =>
-    [chainId, !!fastRoutes, candidateService, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
+export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourceChain[] = ALL_CHAINS) {
+  const discoveryRevision = (selectedChain: number) => `backend-candidates-v11:${stableHash(chains.filter((c) => c.chainId === selectedChain)
+    .map(({ chainId, localOnly, fastRoutes, candidateService, revision }) => [chainId, localOnly, !!fastRoutes, candidateService, revision]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
@@ -141,23 +131,20 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
     },
     discoveryRevision,
     async *candidateStages(request, client, options) {
-      if (chains.find((c) => c.chainId === client.deployment.chainId)?.localOnly) {
+      const configured = chains.find((c) => c.chainId === client.deployment.chainId);
+      if (configured?.localOnly) {
         yield await client.discover({ ...request, intermediates: [...new Set([...request.intermediates, ...options.discoveryTokens ?? []])] },
           { ...options.boundaries, knownAddressPools: options.discoveryPools, current: options.current });
         return;
       }
-      const configured = chains.find((c) => c.chainId === client.deployment.chainId);
       if (configured?.candidateService) {
         const { backendCandidates } = await import('./backend-candidates');
         yield* backendCandidates(request, client, options, configured.candidateService,
           configured.fastRoutes && !options.fullOnly && options.needsRecovery?.() !== false ? configured.fastRoutes(request, client, options) : undefined);
         return;
       }
-      const discover = discoveries.get(client.deployment.chainId);
-      if (!discover) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');
-      const fast = chains.find((c) => c.chainId === client.deployment.chainId)?.fastRoutes;
-      yield* discover(request, client, { ...options, fastRoutes: fast && !options.fullOnly && options.needsRecovery?.() !== false
-        ? fast(request, client, options) : undefined });
+      if (!configured?.candidateStages) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');
+      yield* configured.candidateStages(request, client, options);
     },
   }), (context) => stableHash([ROUTE_POLICY_REVISION, getAggregatorDeployment(context.chainId), discoveryRevision(context.chainId),
     context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.inputToken.v2Routing,

@@ -7,6 +7,7 @@ import { createAggregatorModeQuoteSource } from '../../src/ecosystems/evm/featur
 import { parseCandidates, stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 
 const captured = vi.hoisted(() => vi.fn());
+vi.mock('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service', () => { throw Error('WORKER_MODULE_MUST_NOT_LOAD'); });
 const quoter = '0x0000000000000000000000000000000000001234';
 vi.mock('../../src/ecosystems/evm/domains/swap-aggregator/quote-source', () => ({ AggregatorQuoteSource: class {constructor(dependencies:unknown) { captured(dependencies); }} }));
 vi.mock('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection-quote', () => ({ withSelectionQuote: (source:unknown) => source }));
@@ -14,8 +15,7 @@ vi.mock('../../src/ecosystems/evm/domains/swap-aggregator/deployments/candidate-
 
 describe('candidate backend chain activation', () => {
   it.each([1, 56, 8453, 42161, 196, 4663])('uses one backend stream and the configured local quoter on chain %s, without Worker discovery', async (chainId) => {
-    const subscribe = vi.fn(() => { throw Error('WORKER_MUST_NOT_START'); });
-    createAggregatorModeQuoteSource(undefined, { subscribe });
+    createAggregatorModeQuoteSource();
     const deps = captured.mock.lastCall![0] as ConstructorParameters<typeof AggregatorQuoteSource>[0];
     const deployment = getAggregatorDeployment(chainId)!, client = deps!.client!(deployment);
     expect(client.deployment.contracts.LayeredPathQuoter).toBe(quoter);
@@ -28,11 +28,11 @@ describe('candidate backend chain activation', () => {
     });
     try {
  for await (const _stage of deps!.candidateStages!(request, client, options)) { /* empty source */ }
-      expect(fetcher).toHaveBeenCalledOnce();expect(subscribe).not.toHaveBeenCalled();
+      expect(fetcher).toHaveBeenCalledOnce();
     } finally { fetcher.mockRestore(); }
   });
   it('keeps PGP on its local V2 discovery without a backend stream', async () => {
-    createAggregatorModeQuoteSource(undefined, { subscribe: () => { throw Error('NO_WORKER'); } });
+    createAggregatorModeQuoteSource();
     const deps = captured.mock.lastCall![0] as ConstructorParameters<typeof AggregatorQuoteSource>[0];
     const deployment = getAggregatorDeployment(860621)!;
     const client = new AggregatorClient(deployment), discover = vi.spyOn(client, 'discover').mockRejectedValue(Error('PGP_LOCAL_DISCOVERY'));

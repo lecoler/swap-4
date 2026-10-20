@@ -21,17 +21,6 @@ vi.mock('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestr
   return { ...actual, runSelectionOrchestrator: runtimeMocks.runSelection };
 });
 
-vi.mock('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source')>();
-  return {
-    ...actual,
-    buildRouteFiQuoteReadItem: (input: Parameters<typeof actual.buildRouteFiQuoteReadItem>[0]) => {
-      runtimeMocks.quoteReadItem(input);
-      return actual.buildRouteFiQuoteReadItem(input);
-    },
-  };
-});
-
 vi.mock('../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache')>();
   return {

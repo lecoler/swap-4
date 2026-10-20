@@ -1,12 +1,12 @@
 # 新聚合 Swap：前端参数准备
 
-本页记录当前配置及扩展资料。接口见 [架构](README.md)，ABI 从编译产物生成。Robinhood、[Ethereum](ethereum.md)、[Base](base.md)、[BSC](bsc.md)、[Arbitrum](arbitrum.md)、[X Layer](xlayer.md) 已在当前分支启用；正式部署映射均由已核验清单生成。新模式统一在前端准备池身份、调用已部署候选合约批量读深度，合约不保存来源配置。
+本页记录当前配置及扩展资料。接口见 [架构](README.md)，ABI 从编译产物按实际调用裁剪。六链使用后端 v2 候选流，PGP 保持本地候选；正式部署映射由已核验清单生成。
 
-[Arbitrum](arbitrum.md) 的部署映射已生成并启用；Worker 使用本链 V2/V3/V4 子图，来源覆盖限制见链级文档。
+子图只在后端补池，不是浏览器报价前置请求；来源覆盖与缓存规则见[后端 v2](backend-candidate-service-plan.md)。
 
 ## 独立配置与接入边界
 
-配置、ABI 和部署映射位于 `src/ecosystems/evm/domains/swap-aggregator/`。新版七合约已部署并回读通过，前端映射与 ABI 已从同一部署清单生成；版本校验禁止新旧报价接口混用。未迁移链保持原配置，生产前端未发布：
+配置、ABI 和部署映射位于 `src/ecosystems/evm/domains/swap-aggregator/`。版本校验禁止新旧报价接口混用，本轮精简尚未发布：
 
 ```text
 src/ecosystems/evm/domains/swap-aggregator/
@@ -20,7 +20,7 @@ src/ecosystems/evm/domains/swap-aggregator/
     v4-scoped-templates.json # 仅热门币自定义 Hook 的已知币对，不缓存深度
     hooks.ts         # 前端显式 Hook 数据优先，未配置默认 0x；报价与执行一致
     required-pools.ts # 代币协议要求的固定首末池，复用候选约束接口
-  abi/               # 从新合约编译产物生成的 ABI
+  abi/               # 当前调用方法与 custom errors，不携带管理/回调/部署方法
   deployments/       # 从新合约部署清单生成的逐链地址与适配器映射
   candidate-request.ts # 整笔端点及固定首末腿的请求构造
   pool-address.ts    # V2/V3 CREATE2 地址、V4 PoolId 本地计算
@@ -35,14 +35,14 @@ src/ecosystems/evm/domains/swap-aggregator/
 - Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。本地 V2/V3 与 Worker 共用该配置、用途不同，具体配对范围见[池来源](pool-sources.md)。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
 - 前端候选编排根据 `wrappedNative` 自动加入 ETH/WETH 两个节点；中间币配置中的 ETH 不会排除 WETH。仅当路线相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生 ETH PoolKey 不替换成 WETH。
 - 当前升级清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v9.json`，包含公开地址、构造参数、代码/ABI 版本及交易哈希；仅替换 CandidatePools，其余六合约沿用 v8 清单中的地址。`snapshotPages` 标记启用候选 Gas 续查，`identitySnapshots` 启用缺失身份与深度合并读取；前端判断身份是否缺失，已知身份直接读深度。前端 `deployments/` 为生成产物，不维护两份可独立修改的地址表。产物不包含凭据。
-- 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。已启用链的普通交易使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎。Native Wrap 沿原专用模式，未迁移链仍选择原模式。
+- 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。七条 EVM 链使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎，Native Wrap 沿原专用模式。
 - 前端不再提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再静默执行一轮正常路径报价；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。筛选位于新交易模式模块，注册时注入领域报价源；公共页面和其他引擎不承担筛选，领域层不反向依赖 features。单次路径报价继续有界批量调用合约，见 [筛选与完整路线计量](README.md#筛选与完整路线计量)。
 - 候选价格快照由已核验公开部署清单的 `poolSnapshots` 标记启用，不通过失败 RPC 探测能力。新模式注入金额路线筛选器，V2 fee 配置须与对应适配器一致；同一次候选批量调用携带预估所需价格/储备，无旧市价辅助合约依赖。未标记的地址继续原读取方式；能力、剪枝和金额缓存边界见架构文档。
-- 新模式维护 Worker 来源请求和必要候选/报价调用，不额外查链 ID、区块或收费配置。链上请求使用 latest，不绑定同块。失效请求停止派发，失败不当作无池。批量边界见 [候选池合约](README.md#候选池合约)，成功数量先发布，缓存异步落盘。
+- 新模式维护后端候选流与必要报价调用，不额外查链 ID、区块或收费配置。失效请求停止派发，失败不当作无池；成功数量先发布，缓存异步落盘。
 - 概览隐藏独立 ETH/WETH 转换，中间节点显示 WETH；高级详情显示逐跳池地址/PoolId、协议 fee、Hook 和 tickSpacing，不展示平台手续费金额；实际收费、报价及执行数据不改写。
 - 路线结构持久缓存后按当前金额重报价，当前会话继续复用公共展示汇率缓存；不读取旧引擎的种子汇率。公共 `QuoteResult` 金额使用最小单位字符串；EO 以最大支付为展示基础，额外输入成本用于自动保护，沿用既有滑点和金额限制行。显示策略与公共 UI 边界统一遵循 [模式契约](../evm-trade-mode-contract.md#公共展示与状态)。
 - 实际接收地址从页面贯穿预询价、正式报价、缓存身份、账户模拟及最终载荷；接收地址改变后旧报价不得提交。EO 在提交构建阶段固定重报整份计划，同步刷新段预算和中间目标，保留原总支付上限，不在新输入上再次叠加滑点；readiness/单独授权不新增此 RPC。当前不可变主入口仍按显式段数量执行，签名后价格变化可能在总上限内回滚；这项提交前缓解不等于执行期完整滑点能力，不得把 V2 最大限额直接预付到池。
-- 配置独立不等于共用代码自动无影响：动态税类型、证据、保护和缓存的升级保留旧兼容分支，回归 BSC Unified 与未迁移 RouteFi；不改旧链的 target/spender、ABI 或默认协议参数。
+- 历史授权撤销、待确认交易和验证工具按实际消费者保留；不为这些能力恢复旧 Swap 注册或提交入口。
 - 内盘部署独立映射在 `deployments/robinhood-markets.ts`，两曲线适配器合入当前部署能力；来源/锚点在 `config/robinhood/markets.ts`。后续链新增同级配置，不改其他链引擎。
 
 ## 内盘选币能力
@@ -53,15 +53,18 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 ## 池来源与统一候选发现
 
-当前产品由[池来源 Worker](pool-sources.md) 管理外部来源及 `light/full` 池列表；本地 V2/V3 并行启动。模式内部完成身份核验、结构预筛、增量候选和批量报价。调用方不判断热门身份、不管理来源、分页或 Worker；公共 UI 不变，其他 EVM 链不自动切换。
+生产入口为 `features/swap/modes/swap-aggregator/quote-source.ts`：
 
-- 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、来源地址和时间预算。Robinhood 使用官方 Transit 池信息裁剪接口；四条其他链的 Graph 配置/解析位于独立 `pool-sources/subgraph/`，由对应 Profile 显式启用；请求与覆盖语义见[池来源](pool-sources.md#来源与查询范围)。
-- Graph/Transit 只查询当前普通部分端点及限定连接；热门名单仍用于本地 V2/V3 受限图，不逐热门币追加 HTTP。募集币和固定内盘的查询及四跳结构见池来源事实源，正常报价不重复识别内盘。
-- `source-discovery.ts` 统一使用部署的 `readV2Snapshots/readV3Snapshots/readV4Snapshots`；元数据和链上状态使用不同 TTL，light/full 共用串行候选会话。路径候选版本和实际币序列未变且报价有效时不重复寻路。
-- GoPlus 仅提供 V2/V3 线索；Worker 与风险检测通过独立 token-security 服务共享原始响应和在途请求，各自解析，不使用风险结论。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
-- 允许的基础模板、真实池、固定腿和 Hook 数据均归模式配置；第三方返回的 calldata、spender、适配器或 hook_data 不进入执行参数。
-- 冷启动使用 light/full 两阶段；已有当前金额的缓存路线重报时，后台只消费 full，不重复快速寻路；无报价不再叠加旧目录扩展。慢源期间的保鲜和请求预算见 Worker 事实源。Worker 创建/启动/运行失败自动降级主线程同一引擎，调用接口不变。
-- 原目录类及 `directory-discovery.ts`、`cached-pools.ts` 仅留给已有对照测试/工具，不能据其 schema 4 行为解释当前产品流程。
+- 六链从 `deployments/candidate-services.ts` 获取候选服务与逐腿报价合约；PGP 使用本地 V2 发现，不请求来源 API。
+- BSC 的 `bsc-fast-routes/` 仅含旧 QuoteFacade 地址、四个 EI/EO/子母币报价方法及路径转换。只使用已核验池身份，不采用旧数量、费用、授权或执行数据；固定内盘边界仍使用当前适配器。模块按需加载。
+- 第三方解析器、链配置仍由后端及显式对照工具复用。Worker 组装移至 `ca/swap/shared/worker-comparison-source.ts`，产品入口不加载或自动回退到它。
+- 缓存路线重报、迟到结果隔离、接收人/金额校验及后台增量比较继续由新模式负责；公共 UI 只消费标准接口。
+
+## ABI 生成边界
+
+`ca/swap/shared/frontend-abi.mjs` 维护新聚合 ABI 方法清单，核心、市场、测税与逐腿报价生成器共用。仅保留实际调用的方法及全部 custom errors（包括回滚返回的模拟结果），删除构造器、事件、管理方法和内部回调。保留方法的参数及返回 tuple 不改写。前端本地枚举类型不再依赖旧 PathQuoter 搜索方法。
+
+完整合约 ABI 留在 `ca/` 编译产物中，供部署和合约验证使用。历史查询工具仍使用的 ABI 以及流动性功能的接口不得按“旧交易模式”一并删除。
 
 ## 提前准备的资料
 

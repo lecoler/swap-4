@@ -24,7 +24,8 @@ EVM 引擎归属核对日期：2026-10-15。
 - 静态列表/榜单/公告只从内存、IndexedDB 与网络读取；已完成的 localStorage 数据搬迁已移除。退休 key 由既有白名单清理，损坏的 IndexedDB 缓存失效后回源。
 - 榜单说明与公告正文按有效字段识别：当前语言 → 英文 → 普通文本 → 空值；`schemaVersion` 不再选择文本解析分支。资源 `version/hash` 校验与 IndexedDB 自身格式校验继续保留。
 - localStorage 例行维护在首屏渲染后空闲执行；写入配额不足时仍立即按既有策略回收，保护用户设置、自定义代币、历史和待确认交易。
-- BSC 普通币、内盘及子母币已切换新聚合 Swap；旧 Unified QuoteFacade 仅提供快速路线提示，数量与执行使用新合约。旧执行器保留历史授权、待确认交易及回归工具。发行平台与协议差异归 BSC 新模式文档。
+- BSC 普通币、内盘及子母币已切换新聚合 Swap；`bsc-fast-routes/` 独立模块仅提供只读 QuoteFacade 路线提示，数量与执行使用新合约。旧执行器保留历史授权、待确认交易及回归工具。
+- 六链产品入口仅组装后端候选流，PGP 本地 V2；来源 Worker 组装只在 `ca/swap/shared/worker-comparison-source.ts` 对照工具中存在。新聚合前端 ABI 按共用方法清单生成，保留错误解析、去除无用管理与回调方法。
 
 具体位置见 [复用索引](architecture/frontend-map.md)，不要在此重复记录每次修复。
 
@@ -35,13 +36,13 @@ EVM 引擎归属核对日期：2026-10-15。
 | 生产站点 | 用户确认全部 EVM 链均已迁移新模式；本次未重新核验线上版本，旧模式清理尚未发布 |
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
 | Robinhood | Swap 使用新聚合来源。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
-| Arbitrum 迁移 | [接入说明](trading/swap-aggregator/arbitrum.md)：11 个合约已部署核验，Uniswap V2/V3/V4、Worker/子图及辅助功能已在当前分支启用，并通过已部署合约模拟；V4 子图超时边界见链级文档 |
+| Arbitrum 迁移 | [接入说明](trading/swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4 及辅助功能已接入，当前分支使用后端候选流和逐腿报价；子图只在后端补池 |
 | BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；旧 QuoteFacade 提供快报路线提示，当前分支完整报价已启用后端 v2 候选流和已部署的 LayeredPathQuoter；静态前端尚未发布 |
 | 后端 v2 扩链 | [候选服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，当前分支已启用六链候选流；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池；静态前端尚未发布 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |
 | PGP 迁移 | [PGP 新模式](trading/swap-aggregator/pgp.md)：九个合约已部署核验；仅 PGPSwap V2，候选合约一次读取池身份与储备，不请求 Worker 池来源 API |
 
-Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v10.json`，正式主入口与绑定依赖见[正式部署](trading/swap-aggregator/production-deployment.md)。新模式的本地候选、逐链按需加载的常用/热门币静态池目录、`/pools/quote` 精确池快速报价、池身份缓存、Worker 多源补池与旧设备降级统一见[池来源](trading/swap-aggregator/pool-sources.md)。候选补身份与读深度已合并部署、核验并启用，按 Gas 续查；路径 RPC 按 Gas 续报。本轮清理尚未发布；验证入口见[验证约定](trading/swap-aggregator/validation.md)。
+Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v10.json`，正式主入口与绑定依赖见[正式部署](trading/swap-aggregator/production-deployment.md)。六链完整候选由后端采集、读深度、公式筛选后通过流返回，前端逐腿报价；PGP 保持本地候选。共用来源解析器、静态池目录、池身份缓存及历史 Worker 对照工具见[池来源](trading/swap-aggregator/pool-sources.md)。本轮清理尚未发布；验证入口见[验证约定](trading/swap-aggregator/validation.md)。
 
 新增工作以用户当前需求为准；旧计划、验收和错误记录不构成当前待办。
 Ethereum、Base、BSC、Arbitrum、X Layer、PGP 新交易合约已部署并核验，当前分支已切换新模式，主入口与 Robinhood 同址；部署清单、链级参数和验证入口分别见 [Ethereum](trading/swap-aggregator/ethereum.md)、[Base](trading/swap-aggregator/base.md)、[BSC](trading/swap-aggregator/bsc.md)、[Arbitrum](trading/swap-aggregator/arbitrum.md)、[X Layer](trading/swap-aggregator/xlayer.md)、[PGP](trading/swap-aggregator/pgp.md)。来源与覆盖边界见各链文档；本轮清理未修改链上部署。
@@ -53,6 +54,6 @@ Ethereum、Base、BSC、Arbitrum、X Layer、PGP 新交易合约已部署并核�
 - 链能力/地址/RPC：[EVM config](../src/ecosystems/evm/config/)、[Unified](../src/ecosystems/evm/domains/unified/)、[ca](../ca/) 对应链部署记录。
 - 当前页面与可复用模块：[复用索引](architecture/frontend-map.md)。
 - 静态 JSON：[后端契约](backend/README.md)。
-- 后端服务：[backend/README.md](../backend/README.md)；Graph/DEX/Gecko 反代和 Transit 池信息提取已部署并接管 18064，Graph 已启用服务端多 Key，旧 Java 已停止。当前分支 Worker 已替换旧目录为 Graph/Transit；DEX/Gecko 与 K 线共用 HTTP 恢复模块，直连失败可回退后端，按来源处理 429。接入范围与限制见池来源文档。
+- 后端服务：[backend/README.md](../backend/README.md)；池来源反代与候选 v2 服务分别维护，当前前端从候选 v2 获取完整候选。子图仅后台补池；DEX/Gecko 与 K 线共用 HTTP 恢复模块，按来源处理 429。接入范围与限制见池来源文档。
 - 发布版本：[public/version.json](../public/version.json)；仓库版本不能单独证明线上版本。
 - 历史过程：Git 提交。环境文件不能用于 AI 恢复上下文，遵循 [AGENTS.md](../AGENTS.md)。

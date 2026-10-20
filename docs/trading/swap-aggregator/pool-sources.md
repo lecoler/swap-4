@@ -1,12 +1,12 @@
-# 本地候选与池来源 Worker
+# 本地候选与池来源复用模块
 
-后端 v2 的[实现与边界](backend-candidate-service-plan.md)已包含池管理、公式预筛、stream 和前端逐腿报价接入，BSC 已部署核验并在当前分支启用。BSC 完整报价不再订阅旧 Worker 来源；本文 Worker 流程继续用于其他已启用链，PGP 保持本地查询。
+后端 v2 的[实现与边界](backend-candidate-service-plan.md)是六链当前生产流程的事实源：后端提供候选流，前端调用逐腿报价合约；子图只在后端补池。PGP 保持本地 V2 查询。浏览器产品入口不再创建来源 Worker。
 
-当前分支交易模式已启用 Robinhood、[Ethereum](ethereum.md)、[Base](base.md)、[BSC](bsc.md)、[Arbitrum](arbitrum.md)；子图及部署按链配置。Worker 和主线程降级均使用同一采集引擎，公共 UI、交易提交和未迁移链旧模式不变。候选续查部署状态见[架构与接口](README.md)。兼容基线见[旧设备兼容](../../development/compatibility.md)。
+下面保留来源解析、静态池目录及显式 Worker 对照工具仍使用的契约，不表示生产报价会回退 Worker。对照入口为 `ca/swap/shared/worker-comparison-source.ts`；后端直接复用解析器与链配置。兼容基线仍见[旧设备兼容](../../development/compatibility.md)。
 
-本地 V2/V3 候选及基础路径的 V4 模板与 Worker HTTP 共用候选和报价流程。BSC 首次快速路径改用已部署旧 QuoteFacade 的主路线提示；其他链沿原本地首报。均由当前 PathQuoter 核算数量，交易使用新主入口。
+PGP 本地候选与 BSC 快报继续由当前 PathQuoter 核算数量，交易使用新主入口；其余六链候选来源和流式时序以 v2 文档为准。
 
-BSC 的 `bsc-legacy-fast-routes.ts` 按需读取旧 EI/EO 主路线，仅提取与当前配置匹配的池身份和币序列；旧数量、费用支路、执行器、授权和交易参数不进入新执行计划。V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、完整 Key、PoolId、方向及当前 hookData。固定内盘首末腿仍使用当前适配器；EI 首腿或 EO 末腿需要时先报价其募集币数量，同募集币连接无需旧寻路。相同旧调用在本链正常报价刷新间隔内共享，不延长获取时间。快速路径与 Worker 并行，成功后仍按下述增量规则比较；改金额已有缓存路线报价时，不重调旧寻路或先做空模板候选。旧源失败或无法转换时恢复原候选流程，full 先就绪时不等待旧源。
+BSC 的 `bsc-fast-routes/` 按需读取旧 EI/EO 主路线，仅提取与当前配置匹配的池身份和币序列；不依赖旧交易提交、授权、测税或执行器配置。V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、完整 Key、PoolId、方向及当前 hookData。固定内盘首末腿仍使用当前适配器；EI 首腿或 EO 末腿需要时先报价其募集币数量，同募集币连接无需旧寻路。相同旧调用在本链正常报价刷新间隔内共享，不延长获取时间。快速路径与后端候选流并行，full 先就绪时不等待旧源；失败不恢复旧交易引擎。
 
 首报可将路线 API 已完整核验的池身份直接组成至多八条四跳路线，按交换跳数从短到长枚举，批量调用现有 PathQuoter，不先读深度或补探模板。有本地 V2/V3 通道时，普通池列表先经过快照与实际金额比较，避免先到的小池图抢占首报。V2/V3 按配置 Factory/CREATE2 核对，V4 核对 Manager/PoolId，Infinity 另核对协议、Manager、完整 Key 哈希与币对；实际金额、手续费、EI/EO 和固定内盘腿仍由本项目合约计算。已完成的本地候选继续按金额比较，在途读取供 full 复用。仅由模板发现的自定义 Hook 端点、没有其他端点池可比较时，先等待已配置路线来源的结果；来源失败或结束后仍用原候选回退，不过滤该池。其余本地通道不等待后端。快速池图不伪造深度或宣称全量最优。
 
@@ -27,7 +27,7 @@ BSC 的 `bsc-legacy-fast-routes.ts` 按需读取旧 EI/EO 主路线，仅提取�
 | `identity-snapshots.ts` | 合并 V2/V3/V4/Infinity 缺失身份与已知池快照任务；消费后不重复读取刚返回的状态 |
 | `v4-pool-identity.ts`、`infinity-pool-identity.ts` | 端点 PoolId 在 light 提前补齐缺失 PoolKey，验证 Manager、完整哈希及币对；其余身份在 full 合并 |
 | `source-discovery.ts`、`source-candidates.ts` | 本地与 HTTP 来源共用串行候选会话；增量读取池状态，合并有效候选 |
-| `bsc-legacy-fast-routes.ts` | BSC 旧 QuoteFacade 主路线转换、固定边界数量与同调用复用；不提供可执行旧交易 |
+| `bsc-fast-routes/` | BSC 只读 QuoteFacade 小模块：最小 ABI、独立配置、主路线转换、固定边界数量与同调用复用 |
 | 领域层 `local-pair-scope.ts` | 按本链常用/热门币限定 V2/V3 探测边，不产生全热门两两配对 |
 | 领域层 `pool-identity-cache.ts` | 按链、来源配置和币对共享静态池身份；不保存深度或胜出池 |
 | 领域层 `pool-catalog.ts`、`pool-catalogs/` | 逐链按需加载本地验证的常用/热门币池身份；替代已收录币对的模板探测，仍批量读取实时状态 |

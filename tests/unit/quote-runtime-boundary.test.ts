@@ -1,9 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
 // 新模式入口不加载旧报价引擎、旧发行详情或尚未触发的刷新阶段。
-vi.mock('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source', () => {
-  throw new Error('RouteFi source evaluated on Unified startup');
-});
 vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-details', () => {
   throw new Error('Legacy detail readers evaluated on ordinary Unified startup');
 });

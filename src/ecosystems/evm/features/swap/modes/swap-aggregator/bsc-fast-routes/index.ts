@@ -1,21 +1,19 @@
 import { decodeAbiParameters, decodeFunctionResult, encodeFunctionData, keccak256, parseAbiParameters, type Abi, type Address, type Hex } from 'viem';
-import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
-import { getSwapRefreshIntervalMs } from '../../../../config/quote-lifetime';
-import { BSC_UNIFIED_V7_PROFILE } from '../../../../domains/unified/chains/bsc/profile';
-import type { UnifiedChildRoutingHint, UnifiedExecutionPlan, UnifiedExactOutputPlan } from '../../../../domains/unified/core/types';
-import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../../domains/routefi/onchain/types';
-import { bindCandidatePools, type AggregatorClient, type QuotePreparation } from '../../../../domains/swap-aggregator/client';
-import { V2_ADAPTER_ABI as ADAPTER_ABI } from '../../../../domains/swap-aggregator/abi/UniswapV2Adapter';
-import { EMPTY_BOUNDARY } from '../../../../domains/swap-aggregator/candidate-request';
-import { BSC_AGGREGATOR_PROFILE } from '../../../../domains/swap-aggregator/config/bsc';
-import { candidatePoolKey, computeInfinityPoolId, computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
-import type { Boundary, DiscoveryRequest, KnownPoolRoutes, Pool } from '../../../../domains/swap-aggregator/types';
-import { createRouteEdges, matchesBoundary } from '../../../../domains/swap-aggregator/route-enumeration';
-import { checkAborted } from './pool-sources/compat';
-import { resolvePoolIdentity } from './pool-identity';
-import { infinityCandidate } from './infinity-pool-identity';
+import { ZERO_ADDRESS } from '../../../../../config/chain-addresses';
+import { getSwapRefreshIntervalMs } from '../../../../../config/quote-lifetime';
+import { BSC_FAST_ROUTE_CONFIG } from './config';
+import { BSC_FAST_ROUTE_ABI, BOUNDARY_QUOTE_ABI as ADAPTER_ABI } from './abi';
+import type { ChildRoutingHint, LegacyRoute, LegacyRouteLeg } from './types';
+import { bindCandidatePools, type AggregatorClient, type QuotePreparation } from '../../../../../domains/swap-aggregator/client';
+import { EMPTY_BOUNDARY } from '../../../../../domains/swap-aggregator/candidate-request';
+import { BSC_AGGREGATOR_PROFILE } from '../../../../../domains/swap-aggregator/config/bsc';
+import { candidatePoolKey, computeInfinityPoolId, computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
+import type { Boundary, DiscoveryRequest, KnownPoolRoutes, Pool } from '../../../../../domains/swap-aggregator/types';
+import { createRouteEdges, matchesBoundary } from '../../../../../domains/swap-aggregator/route-enumeration';
+import { checkAborted } from '../pool-sources/compat';
+import { resolvePoolIdentity } from '../pool-identity';
+import { infinityCandidate } from '../infinity-pool-identity';
 
-export const BSC_LEGACY_FAST_ROUTE_REVISION = `${BSC_UNIFIED_V7_PROFILE.profileRevision}:pool-identities-v1`;
 // These tuple layouts match the old BSC registry interfaces, not the new keys.
 const UNI_POOL = parseAbiParameters('(bytes32 poolId,bytes32 venueKey,address poolManager,address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks,bytes hookData,bytes32 hookDataHash,bool quoteEnabled,bool swapEnabled,uint8 hookStatus,bytes extraData),bool');
 const INFINITY_POOL = parseAbiParameters('(bytes32 poolId,bytes32 venueKey,address poolManager,address currency0,address currency1,address hooks,uint24 fee,int24 tickSpacing,bytes32 parameters,bytes hookData,bytes32 hookDataHash,bool quoteEnabled,bool swapEnabled,uint8 hookStatus,bytes extraData),bool');
@@ -32,7 +30,7 @@ export interface BscLegacyFastRouteOptions extends Boundaries {
   context?: QuotePreparation['context'];
   legContext?: QuotePreparation['legContext'];
   boundaries?: Boundaries;
-  childHints?: readonly UnifiedChildRoutingHint[];
+  childHints?: readonly ChildRoutingHint[];
   /** A current boundary quote already obtained by the caller can avoid another read. */
   bridgeAmount?: bigint;
   reader?: BscLegacyRouteReader;
@@ -40,19 +38,19 @@ export interface BscLegacyFastRouteOptions extends Boundaries {
 const configuredHookData = (hooks: Address, data: Hex) => same(data, BSC_AGGREGATOR_PROFILE.hookData[lower(hooks)] ?? '0x');
 
 interface LegacyReadRequest { client: AggregatorClient; abi: Abi; functionName: string; data: Hex; account?: Address }
-export type BscLegacyRouteReader = (request: LegacyReadRequest) => Promise<RouteFiOnchainRoute | undefined>;
+export type BscLegacyRouteReader = (request: LegacyReadRequest) => Promise<LegacyRoute | undefined>;
 /** Shares path hints only. The original read time never becomes a new executable-quote time. */
 export function createBscLegacyRouteReader(): BscLegacyRouteReader {
-  const cache = new Map<string, { at: number; pending: boolean; task: Promise<RouteFiOnchainRoute | undefined> }>();
+  const cache = new Map<string, { at: number; pending: boolean; task: Promise<LegacyRoute | undefined> }>();
   return ({ client, abi, functionName, data, account }) => {
-    const key = `${client.deployment.chainId}:${lower(BSC_UNIFIED_V7_PROFILE.quoteFacade)}:${account ? lower(account) : ''}:${data.toLowerCase()}`;
+    const key = `${client.deployment.chainId}:${lower(BSC_FAST_ROUTE_CONFIG.quoteFacade)}:${account ? lower(account) : ''}:${data.toLowerCase()}`;
     const now = Date.now(), previous = cache.get(key), age = previous ? now - previous.at : Infinity;
     if (previous && (previous.pending || age >= 0 && age < getSwapRefreshIntervalMs(client.deployment.chainId, 'quote'))) return previous.task;
     cache.delete(key);
-    const result = client.rpc.call({ to: BSC_UNIFIED_V7_PROFILE.quoteFacade, account, data,
-      gas: BSC_UNIFIED_V7_PROFILE.quoteCallGas, blockTag: 'latest', batch: false }).then((response) => {
+    const result = client.rpc.call({ to: BSC_FAST_ROUTE_CONFIG.quoteFacade, account, data,
+      gas: BSC_FAST_ROUTE_CONFIG.gas, blockTag: 'latest', batch: false }).then((response) => {
       if (!response.data) return;
-      const [ok, value] = decodeFunctionResult({ abi, functionName, data: response.data }) as [boolean, UnifiedExecutionPlan | UnifiedExactOutputPlan, Hex];
+      const [ok, value] = decodeFunctionResult({ abi, functionName, data: response.data }) as [boolean, { mainRoute: LegacyRoute } | { executionPlan: { mainRoute: LegacyRoute } }, Hex];
       if (!ok) return;
       const route = ('executionPlan' in value ? value.executionPlan : value).mainRoute;
       return route.legs.length ? route : undefined;
@@ -67,7 +65,7 @@ export function createBscLegacyRouteReader(): BscLegacyRouteReader {
 }
 const readLegacyRoute = createBscLegacyRouteReader();
 
-function convertLeg(leg: RouteFiOnchainRouteLeg, request: DiscoveryRequest): Pool | undefined {
+function convertLeg(leg: LegacyRouteLeg, request: DiscoveryRequest): Pool | undefined {
   if (leg.poolHops !== 1) return;
   if (leg.protocolType === 0 || leg.protocolType === 1) {
     const token0 = normalize(leg.tokenIn, request), token1 = normalize(leg.tokenOut, request);
@@ -102,7 +100,7 @@ function convertLeg(leg: RouteFiOnchainRouteLeg, request: DiscoveryRequest): Poo
 }
 
 /** Converts only immutable main-route identities. Old fees, amounts and adapters never become executable data. */
-export function bscLegacyRouteCandidates(request: DiscoveryRequest, route: RouteFiOnchainRoute, boundaries: Boundaries = {}): KnownPoolRoutes | undefined {
+export function bscLegacyRouteCandidates(request: DiscoveryRequest, route: LegacyRoute, boundaries: Boundaries = {}): KnownPoolRoutes | undefined {
   if (!same(request.wrappedNative, BSC_AGGREGATOR_PROFILE.wrappedNative) || request.maxHops <= 0n
     || request.maxHops > BigInt(BSC_AGGREGATOR_PROFILE.maxHops) || route.legs.length > Number(request.maxHops) + 2) return;
   const first = boundaries.first ?? EMPTY_BOUNDARY, last = boundaries.last ?? EMPTY_BOUNDARY;
@@ -177,7 +175,7 @@ export async function bscLegacyFastRoutes(request: DiscoveryRequest, client: Agg
       amount = options.exactOutput ? result.amountInSpent : result.amountOutReceived;
     }
     if (amount <= 0n) return;
-    const { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI: abi } = await import('../../../../domains/unified/versions/single-plan-v7/abi');
+    const abi = BSC_FAST_ROUTE_ABI;
     active();
     const childHints = options.childHints?.filter((hint) => [tokenIn, tokenOut].includes(lower(hint.childToken)));
     const functionName = childHints?.length ? options.exactOutput ? 'quoteChildExactOutputV7' : 'quoteChildExactInputV7'

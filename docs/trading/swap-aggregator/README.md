@@ -2,7 +2,7 @@
 
 [PGP 接入](pgp.md)：仅 PGPSwap V2，本地候选不使用 Worker 池来源 API；Shanghai 兼容版九个合约已部署核验并启用本地配置。
 
-状态：Robinhood [v10](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v10.json) 正式主入口、报价器与适配器已部署并核验，CandidatePools 复用 v9。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选，保留四跳上限。本地 V2/V3 与 Worker 的候选范围、共享缓存见[池来源](pool-sources.md)。验证边界见 [验证约定](validation.md)，生产前端未发布。
+当前七条 EVM 链均使用新聚合 Swap。除 PGP 外，六链由[后端 v2](backend-candidate-service-plan.md)提供候选流，前端调用 LayeredPathQuoter、刷新固定路线并执行交易；PGP 保持本地候选与 PGPSwap V2。BSC 另有独立的只读旧合约快报模块，见[池来源](pool-sources.md)。本轮前端精简尚未发布，部署及验证边界以各链文档和[验证约定](validation.md)为准。
 
 候选价格快照与按金额预筛选已启用：`poolSnapshots` 从已核验部署清单生成；新部署及筛选版本隔离旧路径缓存。主入口、适配器和两个报价合约接口保持不变。
 
@@ -14,7 +14,7 @@
 
 [Ethereum](ethereum.md)、[Base](base.md)、[Arbitrum](arbitrum.md) 各 11 个及 [BSC](bsc.md) 24 个、[X Layer](xlayer.md) 14 个合约已部署核验，按链配置及前端流程已接入；静态前端尚未发布。
 
-[池来源 Worker](pool-sources.md)已在当前分支接入：多链统一订阅、独立子图/官方 Transit 池来源、第三方深度预筛及 light/full 增量候选；保留现有 Gas 防护与旧设备能力降级。来源接口及当前接入限制见池来源文档；生产前端未发布。
+[池来源模块](pool-sources.md)的解析器和配置供后端复用；浏览器产品入口不再创建 Worker。旧 Worker 组装仅供显式调用的对照工具，不能作为新报价失败的自动回退。
 
 ## 开发范围
 
@@ -29,9 +29,9 @@
 
 | 组件 | 职责 |
 | --- | --- |
-| 新交易模式 | Worker 多源池列表、四跳结构预筛、身份核验与增量深度；枚举完整路线后批量报价；固定重报优先发布，full 有改善才换路 |
+| 新交易模式 | 消费六链后端候选流并调用逐腿报价；PGP 本地发现与批量路径报价；固定重报优先发布，full 有改善才换路 |
 | 候选池合约 | 按前端标记补齐池身份，并同批读取当前深度/快照；不注册池或内置来源 |
-| 路径合约 | 接收多条完整路线，读取主入口收费配置，确定收费节点并调用固定预估，返回本批最佳路线和数量；旧搜索方法仅兼容 |
+| 路径合约 | LayeredPathQuoter 按去重腿报价并复核胜出完整路线；PathQuoter 供 BSC 快报、PGP 和固定候选批量比较。两者由合约读取收费配置并返回路线和数量 |
 | 数量预估合约 | 固定池、方向、分段和交付方式，核对收费节点并计算数量、预算及费用；失败不换路 |
 | 交易适配器 | 报价/执行指定的一跳或多跳段，正确支付、交付和回收余款；不搜索、不收费、不测税或重复检测内盘 |
 | 固定主入口 | 按段调用适配器，管理用户授权、资金预算、单次收费、最终到账及退款 |
@@ -51,7 +51,7 @@
 
 ## 候选池合约
 
-主流程由模式的 [source-discovery.ts](../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery.ts) 合并本地 V2/V3 与 Worker 池列表，再交 [candidate-discovery.ts](../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery.ts) 批量读取当前状态和关联筛选。V2/V3 身份线索独立核验，不读取风险缓存；V4 使用完整 PoolKey。候选范围、固定腿、状态复用及热门端点规则统一见[池来源](pool-sources.md)，前端不按五币阈值调用 `findCandidates`。
+六链候选由后端池管理模块批量读取；PGP 由 [candidate-discovery.ts](../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery.ts) 在前端本地发现。V2/V3 身份独立核验，V4 使用完整 PoolKey。下面是合约读取契约；六链的来源、固定腿、公式筛选与流式更新规则以[后端 v2](backend-candidate-service-plan.md)为准，前端不调用旧 `findCandidates` 搜索方法。
 
 | 方法 | 输入与读取 |
 | --- | --- |

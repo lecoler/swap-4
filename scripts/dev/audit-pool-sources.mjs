@@ -85,7 +85,7 @@ import { loadEvmChainFeatureProfiles } from '/src/ecosystems/evm/config/chain-fe
 import { createSourceDiscovery, makeSourceRequest } from '${module}/source-discovery';
 import { sourceFastRoutes } from '${module}/source-fast-routes';
 import { poolIdentityCache } from '${domain}/pool-identity-cache';
-import { createAggregatorModeQuoteSource } from '${module}/quote-source';
+import { createWorkerComparisonQuoteSource as createAggregatorModeQuoteSource } from '/ca/swap/shared/worker-comparison-source';
 import { estimateAmountOut } from '/src/ecosystems/evm/domains/quotes/quote-estimate';
 import { getSwapRefreshIntervalMs } from '/src/ecosystems/evm/config/quote-lifetime';
 import { getTokenPrices } from '${module}/market-prices';
