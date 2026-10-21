@@ -15,6 +15,7 @@ import { decodeQuote,type QuoteStreamEvent } from '../../src/ecosystems/evm/doma
 import { candidateRpcUrls } from './rpc-config.mjs';
 import { candidateRpc } from './rpc';
 import { SharedWork } from './work';
+import { FILL_HISTORY } from './storage';
 
 async function verifyRpc() {
   // Program-only secret loading. Reports identify nodes by ordinal, never URL.
@@ -60,6 +61,7 @@ async function main(){
   const option=(name:string,fallback:string)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;
   const publicCheck=process.argv.includes('--public');
   const quoteMode=!process.argv.includes('--candidate-benchmark');
+  const history=process.argv.includes('--history');
   if(publicCheck&&!quoteMode)throw Error();
   const route=quoteMode?'/v3/quote':'/internal/benchmark/candidates';
   const repeatAtFirst=process.argv.includes('--repeat-at-first');
@@ -97,6 +99,14 @@ async function main(){
     const key=`candidate:deploy-check:${randomUUID()}`;
     await redis.set(key,'ok',{EX:15});
     if(await redis.get(key)!=='ok')throw Error();await redis.del(key);
+    const observedAt=Date.now(), newer=JSON.stringify({observedAt,expiresAt:observedAt+15000,legs:[]});
+    try{
+      const tx=redis.multi();
+      tx.eval(FILL_HISTORY,{keys:[key],arguments:[String(observedAt),newer,'15000']});
+      tx.eval(FILL_HISTORY,{keys:[key],arguments:[String(observedAt-1),JSON.stringify({observedAt:observedAt-1}),'15000']});
+      const saved=await tx.exec();
+      if(Number(saved[0])!==1||Number(saved[1])!==0||(await redis.mGet([key]))[0]!==newer)throw Error();
+    }finally{await redis.del(key);}
     console.log('PRIVATE_STORAGE_TLS_AND_CACHE_OK');
   }finally{await db.end();if(redis.isOpen)redis.destroy();}
   }
@@ -109,13 +119,13 @@ async function main(){
     const start=performance.now(),elapsed=()=>Math.round((performance.now()-start)*10)/10;
     let first:number|undefined,firstLine:number|undefined,firstByte:number|undefined,count=0,end=false,complete=false,buffer='',bytes=0,firstGroups=0;
     const identities=new Map<string,number>(),states=new Map<string,number>(),events:unknown[]=[],chunks:unknown[]=[];
-    let quotes=0,lastQuote:unknown,firstQuoteExpiry:number|undefined;const errors:string[]=[];
+    let quotes=0,lastQuote:unknown,firstQuoteExpiry:number|undefined,historyMs:number|undefined;const errors:string[]=[];
     const connection:Record<string,number|string|boolean>={};
     const observations:number[]=[];
     const decode=candidateWireDecoder();
     const input={version:1,requestId:requestPrefix+randomUUID(),chainId,
       tokenIn:inputToken,tokenOut:token,
-      amount,exactOutput,maxHops:4,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],children:[],
+      amount,exactOutput,maxHops:4,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],children:[],...(history?{history:true}:{}),
       tokenDecimals:{[inputToken]:inputDecimals,[token]:decimals},
       account:'0x1111111111111111111111111111111111111111',
       context:{recipient:'0x1111111111111111111111111111111111111111',finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
@@ -167,6 +177,7 @@ async function main(){
               if(repeatAtFirst&&repeat===0&&repetitions>1){warm=run(1);void warm.catch(()=>undefined);} // Awaited and reported below.
             }
           }else if(event.type==='end'){end=true;complete=event.complete;if(event.hasQuote!==!!quotes)throw Error();}
+          else if(event.type==='history'){if(!history||historyMs!==undefined)throw Error();historyMs=elapsed();}
           else if(event.type==='error')errors.push(event.code);
           else throw Error();
           events.push({ms:elapsed(),lineBytes:Buffer.byteLength(line)+1,type:event.type,
@@ -193,7 +204,7 @@ async function main(){
       status:response.status,allowOrigin:response.headers.get('access-control-allow-origin'),headersMs,firstByteMs:firstByte??null,
       ...(traceChunks?{requestedOriginAddress:direct?connectAddress:undefined,firstCandidateLineMs:firstLine??null,connection,chunks,responseHeaders:Object.fromEntries(
         ['server','content-type','content-encoding','transfer-encoding','cache-control','x-accel-buffering','via','x-cache'].map(name=>[name,response.headers.get(name)]))}:{}),
-      ...(quoteMode?{firstQuoteMs:first??null,quotes,firstQuoteRemainingMs:firstQuoteExpiry,lastQuote,errors}:{firstCandidateMs:first??null}),
+      ...(quoteMode?{firstQuoteMs:first??null,historyMs:historyMs??null,quotes,firstQuoteRemainingMs:firstQuoteExpiry,lastQuote,errors}:{firstCandidateMs:first??null}),
       totalMs:elapsed(),firstGroups,groups:count,pools:identities.size,
       protocols:[...identities.values()].reduce<Record<string,number>>((out,id)=>(out[id]=(out[id]??0)+1,out),{}),
       snapshots:states.size,sharedSnapshots,maxReceivedStateAgeMs:observations.length?Math.max(...observations):null,

@@ -357,6 +357,7 @@ async function quoteReplay(){
  }
 }
 async function fastCompare(){
+ const historyMode=process.argv.includes('--history-compare');
  const [{candidateChain,quoteDeployment},{CandidateService},{QuoteService},{contractFastQuote},{PoolState,candidateRpc},{MemoryPoolStore},{SharedWork},
   {ComputePool},{AggregatorClient},{candidateSources,closeSourceConnections},{EMPTY_BOUNDARY},{decodeQuote},{parseCandidates,stringifyCandidates}]=await Promise.all([
   import('./chains.ts'),import('./service.ts'),import('./quote-service.ts'),import('./fast-quote.ts'),import('./pool-state.ts'),import('./storage.ts'),import('./work.ts'),
@@ -366,7 +367,7 @@ async function fastCompare(){
  const fs=await import('node:fs/promises'),path=await import('node:path'),output=path.resolve(option('output','../../.tmp/backend-fast-quote/comparison.json'));
  if(!output.includes(`${path.sep}.tmp${path.sep}`))throw Error('REPORT_PATH_REQUIRED');await fs.mkdir(path.dirname(output),{recursive:true});
  const artifacts=JSON.parse(await fs.readFile(new URL('./dist/quote-probe.json',import.meta.url),'utf8'));
- const computer=new ComputePool(2,new URL('./dist/compute-worker.mjs',import.meta.url)),report={at:new Date().toISOString(),scope:'Empty local memory per variant; no SQL/Redis/CDN. Same pinned block per pair. Sources called once, then their partial/final results replayed at identical relative times in both variants. Setup RPC/source collection excluded and reported separately. No wallet/signing.',rows:[]};
+ const computer=new ComputePool(2,new URL('./dist/compute-worker.mjs',import.meta.url)),report={at:new Date().toISOString(),scope:'Empty candidate memory per variant; no SQL/Redis/CDN. History comparison alone reuses the baseline winning route. Same pinned block per pair. Sources called once, then their partial/final results replayed at identical relative times in both variants. RPC latency may change batching. Setup RPC/source collection excluded and reported separately. No wallet/signing.',rows:[]};
  const fixtures={56:['0x55d398326f99059ff775485246999027b3197955',18],1:['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',6],8453:['0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',6],42161:['0xaf88d065e77c8cc2239327c5edb3a432268e5831',6],196:['0x779ded0c9e1022225f8e0630b35a9b54be713736',6],4663:['0x5fc5360d0400a0fd4f2af552add042d716f1d168',6]};
  const sideNames=option('sides','ei,eo').split(',');
  const save=()=>fs.writeFile(output,stringifyCandidates(report));
@@ -388,9 +389,10 @@ async function fastCompare(){
       return {id:source.id,key:source.key,quota:source.quota,timeoutMs:source.timeoutMs,paged:source.paged,events,result,ms:performance.now()-start,error};
     }));
     const row={chainId,tokenIn,tokenOut,side,amount:input.amount,block:block.toString(),sourceCollectionMs:ms(performance.now()-sourceStart),sources:capture.map(({id,ms:t,error,result})=>({id,ms:ms(t),error,pools:result.pools.length,routes:result.routes.length})),variants:[]};
-    for(const version of (report.rows.length%2?['fast','baseline']:['baseline','fast'])){
+    const historyStore=new MemoryPoolStore();
+    for(const version of (historyMode?['baseline','history']:(report.rows.length%2?['fast','baseline']:['baseline','fast']))){
       const start=performance.now(),calls=[],codes=[],work=new SharedWork(),base=candidateRpc(chainId,url,work);
-      const rpc={...base,call:async tx=>{const t=performance.now(),call={phase:tx.to.toLowerCase()===deployment.contracts.CandidatePools.toLowerCase()?'depth':tx.to.toLowerCase()==='0x65d38161de6fe7377297ef3a845c0c9ffa312ab7'?'legacyFast':tx.stateOverride?'probe':'quote',atMs:ms(t-start)};calls.push(call);
+      const rpc={...base,call:async tx=>{const t=performance.now(),call={phase:ctx.getStore()?.history?'frontendHistory':tx.to.toLowerCase()===deployment.contracts.CandidatePools.toLowerCase()?'depth':tx.to.toLowerCase()==='0x65d38161de6fe7377297ef3a845c0c9ffa312ab7'?'legacyFast':tx.stateOverride?'probe':'quote',atMs:ms(t-start)};calls.push(call);
         try{return await base.call({...tx,blockTag:undefined,blockNumber:block});}catch(e){call.error=safeError(e);throw e;}finally{call.ms=ms(performance.now()-t);}}};
       const sources=()=>capture.map(source=>({id:source.id,key:source.key,quota:source.quota,timeoutMs:source.timeoutMs,paged:source.paged,run:async(signal,context)=>{
         let last=0;for(const event of [...source.events,{at:source.ms,value:source.result,final:true}]){
@@ -402,15 +404,20 @@ async function fastCompare(){
       const measurement={version,firstMs:null,lastQuoteMs:null,totalMs:0,groups:0,calls,publications:[],codes};
       const stream=service.stream.bind(service);service.stream=(r,send,...rest)=>stream(r,e=>{if(e.type==='candidates')measurement.groups+=e.groups.length;return send(e);},...rest);
       const fast=async(...args)=>{const t=performance.now();const value=await contractFastQuote(...args);measurement.fast={atMs:ms(performance.now()-start),ms:ms(performance.now()-t),pools:value?.pools.length??0,groups:value?.groups.length??0};return value;};
-      const quotes=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts,version==='fast'?fast:false,code=>codes.push(code));
-      try{await quotes.stream(input,async e=>{
-        if(e.type==='quote'){const q=decodeQuote(e.quote);measurement.firstMs??=ms(performance.now()-start);measurement.lastQuoteMs=ms(performance.now()-start);measurement.quote=q;
-          measurement.publications.push({atMs:measurement.lastQuoteMs,amountIn:q.amountIn.toString(),amountOut:q.amountOut.toString()});}
+      const browser=new AggregatorClient(deployment,rpc),quotes=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts,historyMode||version==='fast'?fast:false,code=>codes.push(code),historyMode?historyStore:undefined);
+      let historyWork;
+      const accept=(q,kind)=>{measurement.firstMs??=ms(performance.now()-start);measurement.lastQuoteMs=ms(performance.now()-start);
+        if(!measurement.quote||(exactOutput?q.amountIn<measurement.quote.amountIn:q.amountOut>measurement.quote.amountOut))measurement.quote=q;
+        measurement.publications.push({kind,atMs:measurement.lastQuoteMs,amountIn:q.amountIn.toString(),amountOut:q.amountOut.toString()});};
+      try{await quotes.stream({...input,...version==='history'?{history:true}:{}},async e=>{
+        if(e.type==='history'){measurement.historyMs=ms(performance.now()-start);measurement.historyLegs=e.route.legs.length;
+          historyWork=ctx.run({history:true},()=>browser.quoteHistory(e.route.legs,BigInt(input.amount),exactOutput,{context:input.context})).then(q=>accept(q,'history')).catch(e=>{measurement.historyError=safeError(e);});}
+        if(e.type==='quote'){measurement.firstLiveMs??=ms(performance.now()-start);accept(decodeQuote(e.quote),'live');}
         if(e.type==='end')measurement.complete=e.complete;
-      },AbortSignal.timeout(25000));}catch(e){measurement.error=safeError(e);}finally{measurement.totalMs=ms(performance.now()-start);await service.flush();}
+      },AbortSignal.timeout(25000));await historyWork;}catch(e){measurement.error=safeError(e);}finally{measurement.totalMs=ms(performance.now()-start);await service.flush();await quotes.flushHistory();}
       row.variants.push(measurement);console.log(JSON.stringify({chainId,tokenOut,side,version,firstMs:measurement.firstMs,lastQuoteMs:measurement.lastQuoteMs,totalMs:measurement.totalMs,rpcs:calls.length,groups:measurement.groups,fast:measurement.fast,codes,error:measurement.error}));
     }
-    const baseline=row.variants.find(v=>v.version==='baseline'),fast=row.variants.find(v=>v.version==='fast');
+    const baseline=row.variants.find(v=>v.version==='baseline'),fast=row.variants.find(v=>v.version===(historyMode?'history':'fast'));
     row.notWorse=!!fast.quote&&(!baseline.quote||(exactOutput?fast.quote.amountIn<=baseline.quote.amountIn:fast.quote.amountOut>=baseline.quote.amountOut));
     if(!exactOutput)eiOut=baseline.quote?.amountOut??fast.quote?.amountOut;
     report.rows.push(row);await save();
@@ -420,5 +427,5 @@ async function fastCompare(){
  console.log(JSON.stringify({report:output,rows:report.rows.length,notWorse:report.rows.filter(r=>r.notWorse).length}));
 }
 const stopRpcTiming=process.argv.includes('--rpc-timing')?observeRpcHttp():()=>{};
-(process.argv.includes('--fast-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
+(process.argv.includes('--fast-compare')||process.argv.includes('--history-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
  .catch(e=>{console.error(JSON.stringify({auditError:safeError(e)}));process.exitCode=1;}).finally(stopRpcTiming);
