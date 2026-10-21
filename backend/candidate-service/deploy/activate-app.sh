@@ -8,7 +8,8 @@ previous=$(readlink -f /opt/muskswap-candidate/current || true)
 ln -sfn "$release" /opt/muskswap-candidate/current
 systemctl restart muskswap-candidate
 for i in $(seq 1 30); do
-    if curl -fsS --max-time 2 http://127.0.0.1:18066/health >/dev/null; then
+    if [[ $(curl -s --max-time 2 -o /dev/null -w '%{http_code}' \
+        -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:18066/v3/quote) == 400 ]]; then
         systemctl enable muskswap-candidate
         echo CANDIDATE_SERVICE_READY
         exit 0

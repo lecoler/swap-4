@@ -65,7 +65,7 @@ const command=extra=>{
   const result=spawnSync(nginx,[...args,...extra],{windowsHide:true,encoding:'utf8'});
   if(result.error||result.status!==0)throw Error(`Nginx validation failed: ${result.stderr??result.error?.message}`);
 };
-function request({ip='127.0.0.2',target=port,route='/v2/candidates',method='POST',headers={}}={}){
+function request({ip='127.0.0.2',target=port,route='/v3/quote',method='POST',headers={}}={}){
   return new Promise((resolve,reject)=>{
     const req=http.request({hostname:'127.0.0.1',localAddress:ip,port:target,path:route,method,agent:false,
       headers:{host:target===other?'fafafa.muskswap.ai':'api.muskswap.ai',origin:'https://muskswap.ai','user-agent':'MuskSwapAcceptance',...headers},
@@ -83,15 +83,16 @@ try{
   command(['-t']);
   child=spawn(nginx,[...args,'-g','daemon off;'],{windowsHide:true,stdio:'ignore'});
   for(let i=0;;i++){
-    try{if((await request({route:'/health',method:'GET'})).status===200)break;}
-    catch{if(i>=30||child.exitCode!==null)throw Error('Isolated Nginx did not start');}
+    try{if((await request({method:'OPTIONS'})).status===204)break;}
+    catch{/* Startup can briefly refuse connections; the bounded loop reports failure. */}
+    if(i>=30||child.exitCode!==null)throw Error('Isolated Nginx did not start');
     await pause(100);
   }
   await check('生产及本地开发来源、预检与拒绝边界',async()=>{
     const origins=['https://muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
-      for(const route of ['/v2/candidates','/v2/quote']){
+      for(const route of ['/v3/quote']){
         const response=await request({ip:`127.0.1.${i+1}`,route,headers:{origin}});
         assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
       }
@@ -114,7 +115,7 @@ try{
     assert.ok(after.every(r=>r.status===200));
   });
   await check('同 IP 超限、跨端口共享、429 可读及伪造转发头不能绕过',async()=>{
-    const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.3.1',target:i%2?port:alternate,route:i%3?'/v2/candidates':'/v2/quote',
+    const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.3.1',target:i%2?port:alternate,route:'/v3/quote',
       headers:{origin:i%2?'https://muskswap.club':'https://muskswap.ai','x-forwarded-for':`192.0.2.${i+1}`,'x-real-ip':`198.51.100.${i+1}`}})));
     assert.ok(rows.every(r=>[200,429].includes(r.status)));
     const rejected=rows.filter(r=>r.status===429),accepted=rows.length-rejected.length;
@@ -143,11 +144,11 @@ try{
     const accepted=rows.filter(r=>r.status===200).length,rejected=rows.filter(r=>r.status===429).length;
     assert.equal(accepted+rejected,40);assert.ok(accepted>=10&&accepted<=20);assert.ok(rejected>0);
     assert.equal((await request({ip,headers:{'x-forwarded-for':'203.0.113.1, 198.51.100.101'}})).status,200);
-    assert.equal((await request({ip,route:'/v2/health',method:'GET',headers:{'x-forwarded-for':client}})).status,200);
+    assert.equal((await request({ip,route:'/v3/health',method:'GET',headers:{'x-forwarded-for':client}})).status,404);
     const log=await readFile(path.join(run,'logs/candidate-access.log'),'utf8');
-    assert.match(log,/198\.51\.100\.100 POST \/v2\/candidates (?:200|429) [\d.]+ peer=127\.0\.6\.1/);
-    assert.match(log,/198\.51\.100\.101 POST \/v2\/candidates 200 [\d.]+ peer=127\.0\.6\.1/);
-    assert.match(log,/127\.0\.6\.1 GET \/v2\/health 200 [\d.]+ peer=127\.0\.6\.1/);
+    assert.match(log,/198\.51\.100\.100 POST \/v3\/quote (?:200|429) [\d.]+ peer=127\.0\.6\.1/);
+    assert.match(log,/198\.51\.100\.101 POST \/v3\/quote 200 [\d.]+ peer=127\.0\.6\.1/);
+    assert.match(log,/127\.0\.6\.1 GET \/v3\/health 404 [\d.]+ peer=127\.0\.6\.1/);
     return {accepted,rejected,otherClientIndependent:true,scopeIsolated:true};
   });
   await check('超过 32 条有效流保持连接、增量先返回',async()=>{
@@ -155,7 +156,7 @@ try{
     try{
       for(let i=0;i<40;i++){
         opened.push(new Promise((resolve,reject)=>{
-          const req=http.request({hostname:'127.0.0.1',localAddress:`127.0.5.${1+Math.floor(i/10)}`,port,path:'/v2/candidates',method:'POST',agent:false,
+          const req=http.request({hostname:'127.0.0.1',localAddress:`127.0.5.${1+Math.floor(i/10)}`,port,path:'/v3/quote',method:'POST',agent:false,
             headers:{host:'api.muskswap.ai',origin:'https://muskswap.ai','user-agent':'MuskSwapAcceptance','x-test-hold':'1'},
             signal:AbortSignal.timeout(10000)},res=>{
             if(res.statusCode!==200){res.resume();reject(Error(`stream status ${res.statusCode}`));return;}
@@ -168,12 +169,12 @@ try{
     }finally{for(const res of held)res.end('{"type":"end"}\n');await Promise.allSettled(ended);}
     return {concurrentStreams:40};
   });
-  await check('健康检查和其他站点保持原行为',async()=>{
-    const rows=await Promise.all(Array.from({length:50},()=>request({route:'/v2/health',method:'GET',headers:{origin:'https://evil.invalid'}})));
-    assert.ok(rows.every(r=>r.status===200));
+  await check('已移除的健康入口不消耗额度，其他站点保持原行为',async()=>{
+    const rows=await Promise.all(Array.from({length:50},()=>request({route:'/v3/health',method:'GET',headers:{origin:'https://evil.invalid'}})));
+    assert.ok(rows.every(r=>r.status===404));
     const others=await Promise.all(Array.from({length:30},()=>request({target:other,headers:{origin:'https://evil.invalid',authorization:'test-fixture',cookie:'fixture=1'}})));
     for(const r of others){assert.equal(r.status,200);assert.equal(JSON.parse(r.body).authorization,'test-fixture');}
-    assert.equal((await request({route:'/health',method:'GET',headers:{origin:''}})).status,200);
+    assert.equal((await request({route:'/health',method:'GET',headers:{origin:''}})).status,404);
   });
 }finally{
   for(const res of held)res.end();
@@ -191,7 +192,7 @@ try{
 async function verifyDeployedEdge(local){
   const agent=new https.Agent({keepAlive:true,maxSockets:16}),results=[],addresses=new Set();
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const request=({port=443,method='POST',route='/v2/candidates',headers={},ip='127.0.0.2',host='api.muskswap.ai'}={})=>
+  const request=({port=443,method='POST',route='/v3/quote',headers={},ip='127.0.0.2',host='api.muskswap.ai'}={})=>
     new Promise((resolve,reject)=>{
       const req=https.request({hostname:local?'127.0.0.1':host,servername:host,port,path:route,method,
         agent,...(local?{localAddress:ip}:{}),signal:AbortSignal.timeout(10000),
@@ -204,18 +205,21 @@ async function verifyDeployedEdge(local){
   const check=async(name,run)=>{const details=await run();results.push({name,passed:true,...details});};
   try{
     await check('生产域名、本地开发、Referer 和来源拒绝',async()=>{
+      for(const route of ['/v3/quote']) {
       for(const origin of ['https://muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
         'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000']){
-        const r=await request({headers:{origin}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
+        const r=await request({route,headers:{origin}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
         assert.equal(JSON.parse(r.body).error,'INVALID_REQUEST_OR_CHAIN');
       }
       for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
-        assert.equal((await request({headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
-        assert.equal((await request({method:'OPTIONS',headers:{origin}})).status,403);
+        assert.equal((await request({route,headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
+        assert.equal((await request({route,method:'OPTIONS',headers:{origin}})).status,403);
       }
-      assert.equal((await request({headers:{origin:''}})).status,403);
-      assert.equal((await request({headers:{referer:'https://evil.invalid/'}})).status,403);
-      assert.equal((await request({headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
+      assert.equal((await request({route,headers:{origin:''}})).status,403);
+      assert.equal((await request({route,headers:{referer:'https://evil.invalid/'}})).status,403);
+      assert.equal((await request({route,headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
+      await pause(1200);
+      }
     });
     await pause(1200);
     await check('预检、真实 IP 限流、伪造转发头、可读 429 和恢复',async()=>{
@@ -232,13 +236,15 @@ async function verifyDeployedEdge(local){
         assert.equal(JSON.parse(r.body).error,'CANDIDATE_RATE_LIMITED');
       }
       if(local)assert.equal((await request({ip:'127.0.0.3'})).status,400);
-      for(const route of ['/health','/v2/health']){
-        const r=await request({route,method:'GET',headers:{origin:''}});assert.equal(r.status,200);
+      for(const route of ['/health','/v3/health']){
+        const r=await request({route,method:'GET',headers:{origin:''}});assert.equal(r.status,404);
       }
       await pause(1200);assert.equal((await request()).status,400);
       return {accepted:allowed.length,rejected:limited.length,shared443And9999:local,differentIpTested:local};
     });
     await check('旧路由隔离与其他站点可用',async()=>{
+      for(const route of ['/v2/candidates','/v2/quote','/v2/health','/internal/benchmark/candidates'])
+        assert.equal((await request({route})).status,404);
       assert.equal((await request({route:'/pools/quote2',method:'GET',headers:{origin:''}})).status,404);
       assert.equal((await request({route:'/market/dexscreener/token-pairs/v1/bsc/test',method:'GET',headers:{origin:''}})).status,404);
       const other=await request({host:'fafafa.muskswap.ai',route:'/',method:'GET',headers:{origin:'https://evil.invalid'}});
