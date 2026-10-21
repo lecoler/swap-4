@@ -289,6 +289,8 @@ export default defineConfig(async ({ command, mode }) => {
     },
     build: {
       target: 'es2020',
+      minify: 'terser' as const,
+      terserOptions: { ecma: 2020 as const, compress: { passes: 2 } },
       sourcemap: false,
       cssCodeSplit: true,
       chunkSizeWarningLimit: 350,
