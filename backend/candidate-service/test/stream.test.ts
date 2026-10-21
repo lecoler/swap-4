@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backendCandidates,readCandidateStream } from '../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates';
+import { backendCandidates,readCandidateStream } from '../../../ca/swap/shared/quote-comparison/backend-candidates';
 import { stringifyCandidates,parseCandidates,type CandidateStreamRequest,type CandidateQuoteGroup } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { AggregatorClient } from '../../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';

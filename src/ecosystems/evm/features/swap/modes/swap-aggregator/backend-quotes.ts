@@ -78,7 +78,7 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
   const first = options.boundaries?.first ?? EMPTY_BOUNDARY, last = options.boundaries?.last ?? EMPTY_BOUNDARY;
   const children = options.tokens.filter((t) => t.v2Routing).flatMap((t) => {
     const pool = knownPools.find((p) => p.protocol === 0 && [p.key.currency0, p.key.currency1].some((a) => a.toLowerCase() === t.address.toLowerCase()));
-    return pool ? [{ token: t.address, factory: pool.source, parents: t.v2Routing!.additionalBaseAddresses }] : [];
+    return pool ? [{ token: t.address, factory: pool.source, parents: t.v2Routing!.additionalBaseAddresses, router: t.v2Routing!.routerAddress }] : [];
   });
   const input: CandidateStreamRequest = { version: 1, requestId: stableHash([request, options.amount, options.context, options.account, Date.now(), Math.random()]),
     chainId: client.deployment.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut, amount: options.amount.toString(),

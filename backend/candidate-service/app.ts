@@ -22,16 +22,18 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
   const validPool=(p:CandidateStreamRequest['knownPools'][number])=>p&&[0,1,2,4,5].includes(p.protocol)&&address(p.source)&&address(p.reader)&&address(p.pool)&&
     p.key&&address(p.key.currency0)&&address(p.key.currency1)&&address(p.key.hooks)&&Number.isInteger(p.key.fee)&&p.key.fee>=0&&p.key.fee<=0xffffff&&
     Number.isInteger(p.key.tickSpacing)&&p.key.tickSpacing>=-8388608&&p.key.tickSpacing<=8388607&&typeof p.sourceIndex==='bigint'&&p.sourceIndex>=0n&&p.sourceIndex<(1n<<256n);
-  if(r.knownPools.some(p=>!validPool(p))||r.children.some(c=>!address(c.token)||!address(c.factory)||!Array.isArray(c.parents)||!c.parents.length||c.parents.length>16||!c.parents.every(address)))throw Error('INVALID_REQUEST');
+  if(r.knownPools.some(p=>!validPool(p))||r.children.some(c=>!address(c.token)||!address(c.factory)||c.router!==undefined&&!address(c.router)||!Array.isArray(c.parents)||!c.parents.length||c.parents.length>16||!c.parents.every(address)))throw Error('INVALID_REQUEST');
   for(const b of [r.first,r.last])if(!b||typeof b.enabled!=='boolean'||typeof b.internalMarket!=='boolean'||!address(b.tokenIn)||!address(b.tokenOut)||!address(b.adapter)||!hex(b.data)||!validPool(b.pool))throw Error('INVALID_BOUNDARY');
   if(r.first.enabled&&r.first.tokenIn.toLowerCase()!==r.tokenIn.toLowerCase()||r.last.enabled&&r.last.tokenOut.toLowerCase()!==r.tokenOut.toLowerCase())throw Error('BOUNDARY_ENDPOINT_MISMATCH');
   return r;
 }
-export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQuote?:(chainId:number)=>QuoteService){
+export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQuote?:(chainId:number)=>QuoteService,candidateBenchmark=false){
   const app=Fastify({logger:false,bodyLimit:256*1024});
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});
-  app.post('/v2/candidates',async(request,reply)=>{
+  // Only the local comparison harness exposes raw candidates. Production
+  // exposes v3 quotes; the retired public v2 route is not registered.
+  if(candidateBenchmark)app.post('/internal/benchmark/candidates',async(request,reply)=>{
     let input:CandidateStreamRequest,service:CandidateService;
     try{input=validateRequest(request.body);service=resolve(input.chainId);}catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
     const controller=new AbortController(),stream=new CandidateStream(controller.signal,5000,16*1024*1024,
@@ -44,7 +46,7 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQ
       .finally(()=>reply.raw.removeListener('close',cancel));
     return reply.send(stream);
   });
-  if(resolveQuote)app.post('/v2/quote',async(request,reply)=>{
+  if(resolveQuote)app.post('/v3/quote',async(request,reply)=>{
     let input:CandidateStreamRequest,service:QuoteService;
     try{
       input=validateRequest(request.body);

@@ -4,7 +4,7 @@ import { candidateWireEncoder, candidateWireDecoder } from '../../../src/ecosyst
 import { packCandidateGroups, type CandidateStreamEvent, type CandidateQuoteGroup } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { Pool, PoolSnapshot, QuoteLeg } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { candidateGroupIdentity } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
-import { readCandidateStream } from '../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates';
+import { readCandidateStream } from '../../../ca/swap/shared/quote-comparison/backend-candidates';
 import { CandidateStream } from '../candidate-stream';
 const zero='0x0000000000000000000000000000000000000000',a='0x1111111111111111111111111111111111111111',b='0x2222222222222222222222222222222222222222';
 const base:Pool={protocol:0,source:a,pool:b,reader:zero,sourceIndex:0n,key:{currency0:a,currency1:b,fee:2500,tickSpacing:0,hooks:zero}};

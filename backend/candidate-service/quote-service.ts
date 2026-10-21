@@ -8,13 +8,17 @@ import type { Pool, RouteQuote } from '../../src/ecosystems/evm/domains/swap-agg
 import type { CandidateService } from './service';
 import { ProbeClient, type ProbeArtifacts } from './probe-client';
 import { rpcPriority, WorkPriority } from './work';
+import { rpcSignal } from './rpc';
+import { contractFastQuote, type FastQuote } from './fast-quote';
+import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
-  constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts) {}
+  constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
+    private fast:FastQuote|false=contractFastQuote,private report:(code:string)=>void=()=>{}) {}
   async stream(input: CandidateStreamRequest, send: (event: QuoteStreamEvent) => Promise<void>, signal: AbortSignal) {
     const client = this.createClient();
-    let sequence = 0, done = false, sourcesComplete = false, evaluationComplete = true, sourceFailed = false, quoteFailed = false;
+    let sequence = 0, done = false, fastDone=!this.fast, sourcesComplete = false, evaluationComplete = true, sourceFailed = false, quoteFailed = false;
     let wake: (() => void) | undefined, winner: RouteQuote | undefined, winnerAt = 0;
     const pending = new Map<string, CandidateQuoteGroup>(), delivered = new Set<string>(), pools = new Map<string, Pool>();
     const controller = new AbortController(), cancel = () => { controller.abort();notify(); };
@@ -23,11 +27,19 @@ export class QuoteService {
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
     const prepare = { context: input.context, account: input.account };
-    const publish = async (result: TimedSearchResult) => {
+    const selection=(groups:CandidateQuoteGroup[]):LayeredCandidates=>({kind:'layered',tokenIn:input.tokenIn,tokenOut:input.tokenOut,
+      wrappedNative:getAggregatorProfile(input.chainId).wrappedNative,maxHops:BigInt(input.maxHops),first:input.first,last:input.last,
+      pools:[...pools.values()],groups,sourcesComplete});
+    // Two producers may finish together. Serialize comparison and writes, not RPC.
+    let publishing=Promise.resolve();
+    const publish = (result: TimedSearchResult) => {
+      const job=publishing.then(()=>publishResult(result));publishing=job.catch(()=>{});return job;
+    };
+    const publishResult = async (result: TimedSearchResult) => {
       if (!current() || result.status !== 0) return;
       let quote = result.quote, at = result.quotedAt ?? Date.now(),blockNumber=result.blockNumber;
       if (Date.now() - at >= 5000) {
-        at = Date.now();quote = await client.requote(quote.plan, BigInt(input.amount), input.exactOutput, prepare);
+        at = Date.now();quote = await rpcSignal.run(controller.signal,()=>client.requote(quote.plan, BigInt(input.amount), input.exactOutput, prepare));
         blockNumber=undefined;
       }
       if (!current() || Date.now() - at >= 5000) { evaluationComplete = false;return; }
@@ -42,6 +54,45 @@ export class QuoteService {
         routeId: stableHash(planStructure(quote.plan)), quote: encodeQuote(quote), quotedAt: at, expiresAt: at + 5000,
         ...(blockNumber===undefined?{}:{blockNumber:blockNumber.toString()}) });
     };
+    const fastController=new AbortController(),fastSignal=AbortSignal.any([controller.signal,fastController.signal]);
+    const fastBudget=setTimeout(()=>fastController.abort(),candidateTiming(input.chainId).roundMs);
+    let stopFast:()=>void=()=>{};
+    const expired=new Promise<undefined>(resolve=>{stopFast=()=>resolve(undefined);fastSignal.addEventListener('abort',stopFast,{once:true});});
+    const fast=this.fast?rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(true),()=>this.fast&&this.fast(input,this.client,fastSignal))):Promise.resolve(undefined);
+    const discovered=Promise.race([Promise.resolve(fast),expired]).catch(()=>{
+      if(current()&&!fastSignal.aborted)this.report('FAST_QUOTE_UNAVAILABLE');return undefined;
+    });
+    const fastWork=discovered.then(async value=>{
+      if(!value||!current()||fastSignal.aborted)return [];
+      for(const pool of value.pools)pools.set(`${pool.source.toLowerCase()}:${poolIdentity(pool)}`,pool);
+      if(value.result){
+        // This plan was fully quoted inside FastPathQuoter. Do not send it to
+        // PathQuoter again when the same route arrives from another source.
+        const unquoted=value.groups.some(group=>!delivered.has(candidateGroupIdentity(group)));
+        for(const group of value.groups){const key=candidateGroupIdentity(group);delivered.add(key);pending.delete(key);}
+        if(unquoted)await publish(value.result);
+      }else{
+        const groups=uniqueCandidateGroups(value.groups,delivered);
+        for(const group of groups)pending.delete(candidateGroupIdentity(group));
+        if(groups.length){
+          try{
+            const result=await rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(!winner),()=>
+              this.createClient().search(selection(groups),BigInt(input.amount),input.exactOutput,prepare,()=>current()&&!fastSignal.aborted,publish)));
+            evaluationComplete&&=result.evaluationComplete;await publish(result);
+          }catch{
+            if(current()){
+              this.report('FAST_ROUTE_QUOTE_UNAVAILABLE');
+              // Failed transport is not evidence against a route. Let the
+              // normal queue evaluate it instead of marking it delivered.
+              for(const group of groups){const key=candidateGroupIdentity(group);delivered.delete(key);pending.set(key,group);}
+            }
+          }
+        }
+      }
+      notify();return value.pools;
+    }).catch(()=>{if(current()&&!fastSignal.aborted)this.report('FAST_QUOTE_UNAVAILABLE');return [];})
+      .finally(()=>{clearTimeout(fastBudget);fastSignal.removeEventListener('abort',stopFast);fastDone=true;notify();});
+    const supplement=discovered.then(value=>value&&current()&&!fastSignal.aborted?value.pools:[]);
     const reading = this.candidates.stream(input, event => {
       if (!current()) return;
       if (event.type === 'end') sourcesComplete = event.complete;
@@ -53,18 +104,15 @@ export class QuoteService {
         }
       }
       notify();
-    }, controller.signal,true).catch(() => { sourceFailed = true; }).finally(() => { done = true;notify(); });
+    }, controller.signal,true,supplement).catch(() => { sourceFailed = true; }).finally(() => { done = true;notify(); });
     try {
       while (current()) {
         if (pending.size) {
           const groups = uniqueCandidateGroups([...pending.values()], delivered);pending.clear();
           if (!groups.length) continue;
-          const selection: LayeredCandidates = { kind: 'layered', tokenIn: input.tokenIn, tokenOut: input.tokenOut,
-            wrappedNative: getAggregatorProfile(input.chainId).wrappedNative, maxHops: BigInt(input.maxHops), first: input.first, last: input.last,
-            pools: [...pools.values()], groups, sourcesComplete };
           try {
-            const result = await rpcPriority.run(new WorkPriority(!winner),() =>
-              client.search(selection, BigInt(input.amount), input.exactOutput, prepare, current, publish));
+            const result = await rpcSignal.run(controller.signal,()=>rpcPriority.run(new WorkPriority(!winner),() =>
+              client.search(selection(groups), BigInt(input.amount), input.exactOutput, prepare, current, publish)));
             evaluationComplete &&= result.evaluationComplete;
             await publish(result);
           } catch {
@@ -73,7 +121,7 @@ export class QuoteService {
           }
           continue;
         }
-        if (done) break;
+        if (done&&fastDone) break;
         await new Promise<void>(resolve => { wake = resolve;if (!current()) notify(); });
       }
       if (!current()) return;
@@ -83,7 +131,7 @@ export class QuoteService {
       await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'end',
         complete: sourcesComplete && evaluationComplete, sourcesComplete, evaluationComplete, hasQuote: !!winner });
     } finally {
-      controller.abort();notify();signal.removeEventListener('abort', cancel);void reading;
+      controller.abort();clearTimeout(fastBudget);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
     }
   }
   protected createClient() { return this.artifacts?new ProbeClient(this.client.deployment,this.client.rpc,this.artifacts):new AggregatorClient(this.client.deployment, this.client.rpc); }

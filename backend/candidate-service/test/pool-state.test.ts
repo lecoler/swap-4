@@ -39,7 +39,7 @@ test('GoPlus endpoint address identity and known depth share one RPC, with facto
   assert.equal(connectionScope(request, [{ ...hint, queriedTokens: [source] }], [], chain).hints.length, 0);
 });
 
-test('comma-separated RPCs use one healthy node without probes; a 429 falls back and cools only that node', async (t) => {
+test('balanced RPCs use one node per call without probes; a 429 cools only that node', async (t) => {
   const calls:string[] = [];let limited = false;
   t.mock.method(globalThis, 'fetch', async (input:RequestInfo | URL) => {
     const host = new URL(input instanceof Request ? input.url : String(input)).hostname;calls.push(host);
@@ -48,7 +48,8 @@ test('comma-separated RPCs use one healthy node without probes; a 429 falls back
   });
   const rpc = candidateRpc(56, 'https://first.example.test, https://second.example.test', new SharedWork());
   assert.equal(await rpc.request({ method: 'eth_chainId' }), '0x38');
-  assert.deepEqual(calls, ['first.example.test']);
+  assert.equal(await rpc.request({ method: 'eth_chainId' }), '0x38');
+  assert.deepEqual(calls, ['first.example.test','second.example.test']);
   calls.length = 0;limited = true;
   assert.equal(await rpc.request({ method: 'eth_chainId' }), '0x38');
   assert.equal(await rpc.request({ method: 'eth_chainId' }), '0x38');

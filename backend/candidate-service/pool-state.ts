@@ -1,13 +1,12 @@
-import { createPublicClient, fallback, http, type Address, type Hex, type Transport } from 'viem';
+import { type Address, type Hex } from 'viem';
 import { AggregatorClient, bindCandidatePools, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { computeV2PoolAddress, computeV3PoolAddress, managerPoolId, orderedTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { type PoolRecord, recordId, mergeRecord } from './storage';
-import { SharedWork, WorkPriority, rpcPriority } from './work';
+import { WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
-import { candidateRpcUrls } from './rpc-config.mjs';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -165,14 +164,4 @@ export class PoolState {
     } catch { return false; }
   }
 }
-export function candidateRpc(chainId:number, url:string, work:SharedWork):AggregatorRpc {
-  const transports:Transport[] = candidateRpcUrls(url).map((endpoint, index) => (options) => {
-    const transport = http(endpoint, { retryCount: 0, timeout: 10000 })(options);
-    return { ...transport, request: ((args, requestOptions) => work.quota(`rpc:${chainId}:${index}`, Date.now() + 15000,
-      (signal) => transport.request(args, { ...requestOptions, signal }),rpcPriority.getStore())) as typeof transport.request };
-  });
-  // No probing/ranking or repeated full cycles. Healthy calls use one endpoint;
-  // failed/limited nodes cool down independently and fall through in config order.
-  const client = createPublicClient({ transport: fallback(transports, { retryCount: 0, rank: false }) });
-  return { call: (args) => client.call(args as Parameters<typeof client.call>[0]), request: client.request } as AggregatorRpc;
-}
+export { candidateRpc } from './rpc';

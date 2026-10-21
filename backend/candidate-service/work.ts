@@ -23,6 +23,7 @@ interface Job {
 }
 interface Queue { running: number; background: number; jobs: Job[] }
 export interface WorkLimit { concurrent: number; background: number; queued: number }
+interface WorkOptions { signal?: AbortSignal; handleFailure?: (error: unknown) => void }
 const limits = (scope: string): WorkLimit|undefined => scope.startsWith('rpc:')
   ? { concurrent: 4, background: 3, queued: 256 }
   : undefined;
@@ -48,11 +49,12 @@ export class SharedWork {
     this.pump(scope);
   }
   quota<T>(scope: string, deadline: number, run: (signal: AbortSignal) => Promise<T>,
-    priority = new WorkPriority()): Promise<T> {
+    priority = new WorkPriority(), options: WorkOptions = {}): Promise<T> {
+    if (options.signal?.aborted) return Promise.reject(options.signal.reason);
     if ((this.cooldown.get(scope) ?? 0) > Date.now()) return Promise.reject(Error('SOURCE_COOLDOWN'));
     if (Date.now() >= deadline) return Promise.reject(Error('SOURCE_TIMEOUT'));
     const limit=this.limit(scope);
-    if(!limit)return this.direct(scope,deadline,run);
+    if(!limit)return this.direct(scope,deadline,run,options);
     let queue = this.queues.get(scope);
     if (!queue) { queue = { running: 0, background: 0, jobs: [] }; this.queues.set(scope, queue); }
     if (queue.jobs.length >= limit.queued) return Promise.reject(Error('SOURCE_QUEUE_FULL'));
@@ -60,7 +62,7 @@ export class SharedWork {
     return new Promise<T>((resolve, reject) => {
       const controller = new AbortController();
       let started = false;
-      const cleanup = () => { clearTimeout(timer); unsubscribe(); };
+      const cleanup = () => { clearTimeout(timer); unsubscribe(); options.signal?.removeEventListener('abort',cancel); };
       const job: Job = {
         deadline, priority,
         reject: error => { cleanup(); reject(error); },
@@ -70,6 +72,7 @@ export class SharedWork {
           q.running++; if (background) q.background++;
           // Capacity is retained until the underlying call actually stops.
           void Promise.resolve().then(() => run(controller.signal)).then(resolve, error => {
+            if (options.handleFailure) { options.handleFailure(error);reject(error);return; }
             let e = error as { status?: number; retryAfter?: string; headers?: Headers; cause?: unknown };
             for (let i = 0; i < 8 && e?.status === undefined && e?.cause; i++) e = e.cause as typeof e;
             if (e?.status === 429) this.rateLimited(scope, e.retryAfter ?? e.headers?.get('retry-after') ?? undefined);
@@ -81,6 +84,12 @@ export class SharedWork {
           });
         },
       };
+      const cancel = () => {
+        controller.abort(options.signal?.reason);
+        if (!started) q.jobs = q.jobs.filter(item => item !== job);
+        job.reject(options.signal?.reason ?? Error('SOURCE_CANCELLED'));
+        this.pump(scope);
+      };
       const unsubscribe = priority.subscribe(() => this.pump(scope));
       const timer = setTimeout(() => {
         controller.abort();
@@ -88,6 +97,7 @@ export class SharedWork {
         job.reject(Error('SOURCE_TIMEOUT'));
         this.pump(scope);
       }, deadline - Date.now());
+      options.signal?.addEventListener('abort',cancel,{once:true});
       q.jobs.push(job);
       this.pump(scope);
     });
@@ -102,18 +112,21 @@ export class SharedWork {
       /TIMEOUT|abort/i.test(e?.message??'')?`UPSTREAM_REQUEST_TIMEOUT:${scope}`:`UPSTREAM_REQUEST_FAILED:${scope}`);
   }
   /** Source requests start immediately. Only a previous failure can hold new work off. */
-  private direct<T>(scope:string,deadline:number,run:(signal:AbortSignal)=>Promise<T>):Promise<T>{
+  private direct<T>(scope:string,deadline:number,run:(signal:AbortSignal)=>Promise<T>,options:WorkOptions={}):Promise<T>{
     return new Promise<T>((resolve,reject)=>{
       const controller=new AbortController();let finished=false;
+      const failed=options.handleFailure??((error:unknown)=>this.failed(scope,error));
+      const cancel=()=>{if(!finished){finished=true;controller.abort(options.signal?.reason);reject(options.signal?.reason);}};
+      options.signal?.addEventListener('abort',cancel,{once:true});
       const timer=setTimeout(()=>{
         if(finished)return;finished=true;
-        const error=Error('SOURCE_TIMEOUT');this.failed(scope,error);controller.abort();reject(error);
+        const error=Error('SOURCE_TIMEOUT');failed(error);controller.abort();reject(error);
       },Math.max(1,deadline-Date.now()));
       void Promise.resolve().then(()=>run(controller.signal)).then(value=>{
         if(!finished){finished=true;resolve(value);}
       },error=>{
-        if(!finished){finished=true;this.failed(scope,error);reject(error);}
-      }).finally(()=>clearTimeout(timer));
+        if(!finished){finished=true;failed(error);reject(error);}
+      }).finally(()=>{clearTimeout(timer);options.signal?.removeEventListener('abort',cancel);});
     });
   }
   private pump(scope: string) {

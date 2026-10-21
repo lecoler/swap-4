@@ -11,6 +11,7 @@ import type { CandidateService } from '../service';
 import { rpcPriority } from '../work';
 import { candidateApp } from '../app';
 import { stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { FastQuote } from '../fast-quote';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2],zero=EMPTY_BOUNDARY.adapter;
 const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
 const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
@@ -26,7 +27,7 @@ const event=(groups:CandidateQuoteGroup[]):CandidateStreamEvent=>({version:1,req
 function service(stream:CandidateService['stream'],search:AggregatorClient['search']){
   const client=new AggregatorClient(chain.deployment);client.search=search;
   class MockQuoteService extends QuoteService {protected createClient(){return client;}}
-  return new MockQuoteService({stream},client);
+  return new MockQuoteService({stream},client,undefined,false);
 }
 test('decimal wire retains uint256 values and rejects lossy/noncanonical input',()=>{
   const q=quote((1n<<256n)-1n);assert.deepEqual(decodeQuote(JSON.parse(JSON.stringify(encodeQuote(q)))),q);
@@ -79,7 +80,9 @@ test('quote HTTP streams the compact winner and rejects an unconfigured internal
   },async()=>{calls++;return found();});
   const app=candidateApp(()=>{throw Error('LEGACY_ROUTE_NOT_USED');},()=>s);
   try{
-    const response=await app.inject({method:'POST',url:'/v2/quote',headers:{'content-type':'application/json'},
+    for(const url of ['/v2/candidates','/v2/quote','/internal/benchmark/candidates','/health','/v2/health','/v3/health'])
+      assert.equal((await app.inject({method:'POST',url,payload:{}})).statusCode,404);
+    const response=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},
       payload:stringifyCandidates(input)});
     assert.equal(response.statusCode,200);
     assert.match(String(response.headers['content-type']),/application\/x-ndjson/);
@@ -90,10 +93,66 @@ test('quote HTTP streams the compact winner and rejects an unconfigured internal
     assert.equal(lines[0].quote.amountIn,'1000');
     assert.ok(!('pools' in lines[0])&&!('groups' in lines[0]));
     assert.equal(lines[1].complete,true);
-    const invalid=await app.inject({method:'POST',url:'/v2/quote',headers:{'content-type':'application/json'},
+    const invalid=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},
       payload:stringifyCandidates({...input,first:{...EMPTY_BOUNDARY,enabled:true,internalMarket:true,
         tokenIn:a,tokenOut:b,adapter:'0x0000000000000000000000000000000000000001'}})});
     assert.equal(invalid.statusCode,400);
     assert.equal(calls,1);
   }finally{await app.close();}
+});
+
+test('fast result publishes while a full RPC is blocked; later identical route is not quoted again',async()=>{
+  const fullStarted=deferred(),releaseFull=deferred(),gotFast=deferred();let calls=0,fastCalls=0;
+  const client=new AggregatorClient(chain.deployment);
+  client.search=async()=>{calls++;fullStarted.resolve();await releaseFull.promise;return found(quote(180n));};
+  const fast:FastQuote=async()=>{fastCalls++;await fullStarted.promise;return {pools:[],groups:[group(2)],result:found(quote(220n))};};
+  const candidates:Pick<CandidateService,'stream'>={stream:async(_input,send,_signal,_retain,supplement)=>{
+    await send(event([group(1)]));await supplement;await gotFast.promise;
+    await send(event([group(2)]));releaseFull.resolve();await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+  }};
+  class Q extends QuoteService {protected createClient(){return client;}}
+  const out:QuoteStreamEvent[]=[];
+  await new Q(candidates,client,undefined,fast).stream(input,async e=>{out.push(e);if(e.type==='quote')gotFast.resolve();},new AbortController().signal);
+  assert.equal(fastCalls,1);assert.equal(calls,1);assert.deepEqual(out.filter(e=>e.type==='quote').map(e=>decodeQuote(e.quote).amountOut),[220n]);
+  assert.deepEqual(out.map(e=>e.sequence),[1,2]);
+});
+
+test('BSC fast path is probed concurrently, receives current amount, and deduplicates a later full copy',async()=>{
+  for(const exactOutput of [false,true]){
+    const started=deferred(),release=deferred(),fastPublished=deferred();const calls:number[]=[];
+    const client=new AggregatorClient(chain.deployment);
+    client.search=async(selection,amount,eo)=>{
+      assert.equal(amount,1000n);assert.equal(eo,exactOutput);assert.ok('groups' in selection);
+      const id=Number(selection.groups[0].id);calls.push(id);
+      if(id===1){started.resolve();await release.promise;return found(quote(180n));}return found(quote(220n));
+    };
+    const fast:FastQuote=async()=>{await started.promise;return {pools:[],groups:[group(2)]};};
+    class Q extends QuoteService {protected createClient(){return client;}}
+    const candidates:Pick<CandidateService,'stream'>={stream:async(_r,send,_s,_retain,supplement)=>{
+      await send(event([group(1)]));await supplement;await fastPublished.promise;
+      await send(event([group(2)]));release.resolve();await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+    }};
+    const out:QuoteStreamEvent[]=[];
+    await new Q(candidates,client,undefined,fast).stream({...input,exactOutput},async e=>{out.push(e);if(e.type==='quote')fastPublished.resolve();},new AbortController().signal);
+    assert.deepEqual(calls.sort(),[1,2]);assert.equal(out.at(-1)?.type,'end');
+  }
+});
+
+test('a failed optional fast producer leaves normal quotes and completion intact',async()=>{
+  const reports:string[]=[],client=new AggregatorClient(chain.deployment);client.search=async()=>found();
+  class Q extends QuoteService {protected createClient(){return client;}}
+  const out:QuoteStreamEvent[]=[];
+  const s=new Q({stream:async(_r,send,_s,_retain,supplement)=>{await supplement;await send(event([group(1)]));await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});}},
+    client,undefined,async()=>{throw Error('PRIVATE_RPC_DETAIL');},code=>reports.push(code));
+  await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
+  assert.deepEqual(reports,['FAST_QUOTE_UNAVAILABLE']);assert.equal(out.filter(e=>e.type==='quote').length,1);
+  assert.ok(out.at(-1)?.type==='end'&&(out.at(-1) as any).complete);
+});
+
+test('cancelling an unfinished fast producer ends the round and ignores its late result',async()=>{
+  const start=deferred(),release=deferred(),controller=new AbortController(),out:QuoteStreamEvent[]=[];
+  const client=new AggregatorClient(chain.deployment);
+  const s=new QuoteService({stream:async()=>{}},client,undefined,async()=>{start.resolve();await release.promise;return {pools:[],groups:[group(1)],result:found()};});
+  const running=s.stream(input,async e=>{out.push(e);},controller.signal);
+  await start.promise;controller.abort();await running;release.resolve();await new Promise(r=>setImmediate(r));assert.equal(out.length,0);
 });

@@ -37,7 +37,7 @@ const quotes=new Map<number,QuoteService>();
 const app=candidateApp(resolve,chainId=>{
   let service=quotes.get(chainId);if(service)return service;
   const candidates=resolve(chainId);
-  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts);
+  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code));
   quotes.set(chainId,service);return service;
 });
 app.addHook('onClose',async()=>{
@@ -47,7 +47,6 @@ app.addHook('onClose',async()=>{
   closeSourceConnections();
   await store.close();
 });
-app.get('/health',async()=>({service:'muskswap-candidates',status:'ready',subgraph:'background'}));
 await app.listen({host:process.env.CANDIDATE_HOST??'127.0.0.1',port:Number(process.env.CANDIDATE_PORT??18066)});
 for(const signal of ['SIGINT','SIGTERM'] as const)process.once(signal,()=>{
   void app.close().catch(()=>{console.error('CANDIDATE_SHUTDOWN_FAILED');process.exitCode=1;});

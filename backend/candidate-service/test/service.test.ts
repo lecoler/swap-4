@@ -40,6 +40,23 @@ function depthResult(data:`0x${string}`,calls:string[]){
   }})};
 }
 
+test('same-round fast identities join a waiting source and share its depth RPC',async()=>{
+  for(const exactOutput of [false,true]){
+    let supplement!:(p:Pool[])=>void,finish!:()=>void,ready!:()=>void;
+    const extra=new Promise<Pool[]>(r=>supplement=r),tail=new Promise<void>(r=>finish=r),found=new Promise<void>(r=>ready=r);
+    const calls:string[]=[],state=new PoolState(chain,{call:async({data}:any)=>depthResult(data,calls)} as never),store=new MemoryPoolStore();
+    const service=new CandidateService(chain,state,store,new SharedWork(),()=>[{id:'slow',quota:'slow',key:'slow',timeoutMs:5000,run:async()=>{await tail;return {pools:[hint(direct)],routes:[]};}}]);
+    const events:CandidateStreamEvent[]=[];
+    const running=service.stream({...request,exactOutput},e=>{events.push(e);if(e.type==='candidates'&&e.groups.length)ready();},new AbortController().signal,true,extra);
+    supplement([direct]);
+    try{await Promise.race([found,new Promise((_,reject)=>setTimeout(()=>reject(Error('FAST_POOL_WAITED_FOR_SOURCE')),1000).unref())]);}
+    finally{finish();await running;await service.flush();}
+    assert.equal(calls.length,1);assert.equal(events.filter(e=>e.type==='candidates').reduce((n,e)=>n+e.groups.length,0),1);
+    const saved=await store.byIdentity(56,[direct]);assert.equal(saved.length,1);assert.equal(saved[0].pool.pool,direct.pool);
+    assert.ok(saved[0].snapshot);assert.ok(saved[0].observedAt>0);
+  }
+});
+
 test('an expired pool in the first database page refreshes before the directory tail or third parties',async()=>{
   for(const exactOutput of [false,true]){
     let release!:()=>void,ready!:()=>void;
@@ -473,9 +490,9 @@ for(const compact of [false,true])test(`HTTP stream exposes equivalent quote inp
   const state={chain,seed(){},identify,valid(){return true;},async fees(){return {bps:0n,tokens:[],recipient:inputToken};},async read(){return [{pool:direct,snapshot,observedAt:Date.now()}];}} as unknown as PoolState;
   const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>[
     {id:'unavailable',quota:'unavailable',key:'pair',timeoutMs:1000,run:async()=>{throw Error('private upstream failure details');}}
-  ],code=>reports.push(code)),app=candidateApp(()=>service);
+  ],code=>reports.push(code)),app=candidateApp(()=>service,undefined,true);
   try{
-    const response=await app.inject({method:'POST',url:'/v2/candidates',headers:{'content-type':'application/json',...(compact?{accept:CANDIDATE_COMPACT_MEDIA}:{})},payload:stringifyCandidates(request)});
+    const response=await app.inject({method:'POST',url:'/internal/benchmark/candidates',headers:{'content-type':'application/json',...(compact?{accept:CANDIDATE_COMPACT_MEDIA}:{})},payload:stringifyCandidates(request)});
     assert.equal(response.statusCode,200);assert.match(response.headers['content-type'] as string,/application\/x-ndjson/);
     const wire=response.body.trim().split('\n').map(parseCandidates);
     assert.ok(wire.every((e:any)=>e.version===(compact?2:1)));

@@ -77,7 +77,7 @@ describe('v3 backend chain activation', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       const body = parseCandidates(String(init?.body)) as CandidateStreamRequest;
       expect(body.knownPools).toEqual([pool]);expect(body.first).toEqual(first);
-      expect(body.children).toEqual([{ token: b, factory: pool.source, parents: [a] }]);
+      expect(body.children).toEqual([{ token: b, factory: pool.source, parents: [a], router: recipient }]);
       return new Response(JSON.stringify({ version: 1, type: 'end', requestId: body.requestId, sequence: 1,
         complete: true, sourcesComplete: true, evaluationComplete: true, hasQuote: false }) + '\n');
     });

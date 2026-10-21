@@ -35,7 +35,7 @@ export class CandidateService {
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
     private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:(code:string)=>void=()=>{},
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=new SourceDiscovery(work);}
-  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false){
+  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>){
     this.background?.(input);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
     let sequence=0,complete=true,hints:SourcePool[]=[],version=0,dirty=false,publishing:Promise<void>|undefined,ended=false,sending=Promise.resolve();
@@ -213,6 +213,9 @@ export class CandidateService {
           this.store.adjacent(input.chainId,tokens,consumeReady).then(rows=>consume(rows))]);
       }catch{complete=false;this.report('CACHE_READ_FAILED');}
     })()];
+    // The fast producer belongs to this same round. Learn identities without
+    // inventing a depth timestamp, then reuse PoolState's in-flight/fresh reads.
+    if(supplement)jobs.push(supplement.then(pools=>consume(pools.map(pool=>({pool,observedAt:0})))));
     const sources=this.sources(input,this.chain);
     const pairKey=stableHash([input.chainId,endpoints.map(t=>t.toLowerCase()),this.chain.profile.sources,this.chain.deployment]);
     const pairSources=new Set(['pancake','transit','tokenpocket','uniswap']);
