@@ -28,6 +28,8 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
+`fast-quote.ts` 提供后端独立快报：BSC 复用旧 QuoteFacade 的路线发现并按当前合约重报，其余五链使用 FastPathQuoter。快报和完整寻优并行，返回路线中的池直接补入本轮候选和目录缓存；不等待前端下一次 `knownPools`。去重、固定边界、子母币和深度时效见[快报规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端独立快报与池来源)。前端仍只有同一条 v3 流，PGP 不变。
+
 ## 子图后台补池
 
 `subgraph-background.ts` 复用前端的按链查询/解析和 `backend/proxy/subgraphs.conf` 公开 ID 表；`subgraph-config.ts` 复用服务端 Key 切换及冷却。只补本地可核验的池身份，不补查缺失 PoolKey、不读链上深度、不调用 PathQuoter。
@@ -65,6 +67,8 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 
 指定 BSC 币对做首报验收时，增加 `--ei-only --repeat --repeat-at-first --tokens=<逗号分隔代币地址> --amount=<USDT最小单位整数> --fresh-wait-ms=5500 --report=<JSON路径>`，`--origin=http://192.168.31.200:3000` 可复验本机开发来源。USDT 精度固定 18，目标币精度通过 `--decimals` 指定（默认 18）。每对先等待超过缓存期；首条报价到达后立即发起重复请求，不等整流结束。报告记录首字节、完整报价行、结束事件、大小及最后胜出 plan；`--trace-chunks` 可分离建连与完整行交付。公网结果包含网络/CDN开销，服务端目录未清空，不能称为全空库冷启动或将窗口内重复直接当作最终报价缓存命中。
 
+其他链使用同一验收工具，显式传入 `--chain=<chainId> --input-token=<输入地址> --input-decimals=<精度>` 并指定输出币和金额；默认仍是 BSC USDT。只支持当前六链，不向 PGP 发 v3 请求。
+
 ## 本地验证
 
 - npm test：无外网的来源隔离、状态/缓存、公式、线程一致性/取消、流背压/游标和接口校验。
@@ -72,6 +76,7 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 - `node deploy/verify-edge.mjs --public`：部署验收，向公网发送少量无效候选 POST，核验 TLS、来源、429/CORS、恢复及其他站点，不触发来源/RPC；`--local-tls` 只在应用服务器运行，补验真实不同回环 IP 和 443/9999 共用额度。CDN 拓扑变化时还须核对候选访问日志的客户端与 `peer`，不能仅凭收到 429 判定真实 IP 正确。
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
 - 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v3-与逐腿报价验证)。
+- 独立快报与完整寻优的同块对照：`benchmark-service.mjs --fast-compare`，参数、来源重放及 RPC 口径见[快报验证工具](../../docs/trading/swap-aggregator/fast-path-quoter.md#验证)。只输出公开池身份和测量结果，不展示运行配置。
 - 新报价路径对照：本目录以程序正常加载后端配置后，运行 `node --import tsx benchmark-service.mjs --quote-local --output=../../.tmp/backend-candidates-validation/stream-quote-five.json`；再用 `--quote-replay --input=<前述报告> --output=<另一个报告>` 比较同候选、同区块的公式报价与执行探测。默认使用五个 BSC 样本、10 USDT EI、两个计算线程及 5 秒缓存；本地空内存目录不代表线上 MySQL/Redis/CDN 性能。无余额或授权的测试账户会产生未知探测结果，实际失败腿过滤由有资金/授权的合约夹具单独验证。
 - 细分 RPC 延迟时加 `--rpc-timing`，只记录 HTTP 发送前等待、响应头/正文时间和状态码，不记录 URL、请求头或配置值。`--quote-local` 同时记录来源、范围筛选/路线计算线程耗时、逐条报价交付时刻与最终覆盖状态；加 `--modes=quote` 只测当前 v3，默认保留候选模式对照。重放可加 `--rounds=6 --batches=first --padded`，轮换执行普通报价、附带等量无关代码覆盖的普通报价和实际探测，避免把单次网络波动当成算法差异。发送前等待不能直接当成应用队列；HTTP 响应等待也不能直接当成 EVM 计算时间。
 - 多链内部候选验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测本地缓存请求；压力选项不向正式接口发压测。`--deployed` 使用已核验查询合约，仅注入 Gas 测量器。此工具的旧公网候选模式已不可用；正式 v3 流用上述 `verify-service` 验证。

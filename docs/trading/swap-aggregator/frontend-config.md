@@ -59,9 +59,9 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 内盘、毕业池和子母币仍由既有选币/身份准备提供；固定边界、children 及去重 knownPools 随首次请求发出，不等第三方来源。
 - backend-quotes.ts 逐行校验请求 ID、序号、时效、整数、适配器、路线与 EI/EO 金额；第一条有效 quote 即交付，更优结果继续交付。end 表示本轮覆盖状态，断流不能当作完整。
 - 预询价与正式报价共用进行中的 v3 请求：同链、账户、实际接收人、币对、方向、金额和路由配置一致时接管原流，首报不等待 end。仅滑点变化不重发；金额或报价身份变化则取消旧流并重报。短暂的控制器替换沿用既有输入防抖窗口，不把预询价估值直接视为可执行报价。
-- 产品不加载 FastPathQuoter、BSC QuoteFacade 快报、旧 backend-candidates 或来源 Worker；失败不自动回退。PGP 保持本地 V2，不请求 v3。
+- 前端不加载独立快报、旧 backend-candidates 或来源 Worker；独立快报在后端 v3 内执行并补池，见[后端快报规则](backend-candidate-service-plan.md#后端独立快报与池来源)。前端失败不自动回退，PGP 保持本地 V2，不请求 v3。
 - 前端继续固定路线刷新、账户/接收人/金额校验、税与滑点处理、授权、Gas 预检和本地交易编码。serverQuote 标记贯穿刷新，跳过旧失败腿排除和自动恢复寻优；普通错误处理仍保留。
-- 发现配置修订使用 backend-quotes-v3 前缀，隔离旧 v2/快报路线缓存。旧 v2 客户端及两类快报客户端位于 `ca/swap/shared/quote-comparison/`，只供显式对照工具；后端复用的解析器与计算模块继续保留。
+- 发现配置修订使用 backend-quotes-v3 前缀，隔离旧 v2/快报路线缓存。旧 v2 客户端及对照快报入口位于 `ca/swap/shared/quote-comparison/`；其中 BSC 只读路线模块也由后端复用，不可当作无用历史文件删除。
 - 逐腿部署生成器也输出 quoteEndpoint，历史部署清单中的旧 endpoint 只是当时记录，不再回写产品配置或改写原清单摘要。
 
 ## ABI 生成边界

@@ -24,7 +24,7 @@ EVM 引擎归属核对日期：2026-10-15。
 - 静态列表/榜单/公告只从内存、IndexedDB 与网络读取；已完成的 localStorage 数据搬迁已移除。退休 key 由既有白名单清理，损坏的 IndexedDB 缓存失效后回源。
 - 榜单说明与公告正文按有效字段识别：当前语言 → 英文 → 普通文本 → 空值；`schemaVersion` 不再选择文本解析分支。资源 `version/hash` 校验与 IndexedDB 自身格式校验继续保留。
 - localStorage 例行维护在首屏渲染后空闲执行；写入配额不足时仍立即按既有策略回收，保护用户设置、自定义代币、历史和待确认交易。
-- BSC 普通币、内盘及子母币使用新聚合 Swap；六链产品配置统一为 /v3/quote，不再启动 QuoteFacade/FastPathQuoter 快报。旧执行器仅保留历史授权、待确认交易及回归工具。
+- BSC 普通币、内盘及子母币使用新聚合 Swap；六链前端统一请求 /v3/quote，后端并行启动独立快报与完整寻优，并将快报池身份补入同轮候选。旧执行器仅保留历史授权、待确认交易及回归工具。
 - 六链产品入口消费后端 v3 胜出报价并保留前端固定刷新/编码，PGP 本地 V2；来源 Worker 与旧候选客户端只在显式对照工具使用。前端 ABI 保留错误解析，按实际消费者维护。
 
 具体位置见 [复用索引](architecture/frontend-map.md)，不要在此重复记录每次修复。
@@ -37,8 +37,8 @@ EVM 引擎归属核对日期：2026-10-15。
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
 | Robinhood | Swap 使用新聚合来源。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
 | Arbitrum 迁移 | [接入说明](trading/swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4 及辅助功能已接入，当前分支使用 v3 胜出报价流；子图只在后端补池 |
-| BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；后端已升级为 v3 胜出报价流，前端保留固定路线刷新和编码。QuoteFacade 快报属于旧候选客户端流程，接入 v3 时不重复启动；本次不发布静态前端 |
-| 独立快报 | [FastPathQuoter](trading/swap-aggregator/fast-path-quoter.md) 合约已部署，当前仅用于显式对照工具；六链产品不再启用，PGP 本地流程保持不变 |
+| BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；前端消费 v3 并保留固定刷新和编码。QuoteFacade 仅在后端用于并行路线发现，返回路线按当前合约重报；本次不发布静态前端 |
+| 独立快报 | [后端快报](trading/swap-aggregator/fast-path-quoter.md)：BSC 使用旧 QuoteFacade，其余五链使用已部署 FastPathQuoter；池身份同轮补充且持久复用，PGP 本地流程不变 |
 | 后端多链 | [报价服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，服务支持六链；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池 |
 | 后端 v3 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)规定 5 秒缓存、两计算线程及仅作用于 v3 的每 IP 10 次/秒和来源规则；CDN 信任名单边界见服务器说明 |
 | 后端 v3 流式报价 | [流程与接入边界](trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)已部署 `/v3/quote`、本轮批量单腿探测及 RPC 均衡；v2 和健康入口已移除。前端继续固定刷新/编码；systemd 非 root 保活，缓存仍为 5 秒，本次未发布静态站点 |

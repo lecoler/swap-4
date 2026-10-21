@@ -1,6 +1,6 @@
 # 独立快速报价
 
-状态：六链 FastPathQuoter 已部署并保留，但当前产品六链统一使用后端 v3 胜出报价流，不再调用 FastPathQuoter 或 BSC QuoteFacade 快报。本页记录已部署合约和显式对照工具的能力，不能作为恢复旧生产流程的开发要求。静态前端发布状态单独核对。
+状态：六链 FastPathQuoter 已部署。当前后端在一次 v3 请求内并行执行独立快报与完整寻优：BSC 用旧 QuoteFacade 找路线并按当前合约重报，其余五链使用 FastPathQuoter。快报返回的池身份作为本轮池来源，前端不新增独立请求。集成与去重边界见[后端快报规则](backend-candidate-service-plan.md#后端独立快报与池来源)，静态前端发布状态单独核对。
 
 ## 目标与范围
 
@@ -18,7 +18,7 @@
 
 复用 `LayeredPathQuoter` 的逐腿结果缓存及 `FixedRouteQuoter` 的当前收费、分段和整路核验，不复制旧 BSC 执行器、税策略或收费支路。旧 BSC 参考的是有界端点发现方式，不复用其部署地址和执行计划。
 
-配置及请求均是只读报价输入，不构成资产授权。接口不接收资金、不签名、不写永久状态。部署和实际产品接入另行确认。
+配置及请求均是只读报价输入，不构成资产授权。接口不接收资金、不签名、不写永久状态；本次后端接入复用已部署地址，不广播新合约。
 
 单腿预筛以同一币对的统一参考金额比较协议/fee。参考金额使用已读池内价格：只在相同有向币对内比较深度，跨币种换算结果取中位数；不直接比较不同币种的原始储备。每币对保留公式赢家，无法可靠建模的选项交实际报价，不展开所有池组合。只有完整合法币序进入逐腿报价，未使用的腿不会传给报价器。真实数量必须来自整路复核，不能将公式估计直接作为可执行报价。
 
@@ -39,7 +39,7 @@ EI 有固定首腿、EO 有固定末腿时，在同一次调用内模拟这一�
 - `quote(request, config, exactOutput)`：请求包含输入/输出币、金额、最大跳数、税率上下文、已编码固定腿及 `children[{token,router,parents}]`；一次调用返回 `result.quote` 的数量/收费/执行计划、状态、完成标记和必要计数。不返回逐组结果、内部 trace 或续查 memo；详细比较数据从本地两步基线读取，Gas 由测试包装器测量。
 - `prepare(...)`：仅用于检查候选及两步对照。因固定腿可能需要可写模拟，使用 `eth_call` 调用非 view 方法；正常快报只调用 quote，不先调用 prepare。
 - 先沿用现有代币选择流程完成内盘识别，再传已有结果。一次报价的口径不包含首次代币识别，也不将这一步隐藏为合约已自动识别所有发行平台。
-- 前端只接受 `status=OK` 且 `evaluationComplete=true` 的快报结果；探测读取失败另有 `readFailures`。快报比较完成不等于全来源覆盖完成，公共报价诊断保持未完成，直到后端完整候选完成比较。
+- 后端只接受 `status=OK` 且 `evaluationComplete=true` 的快报结果；探测读取失败另有 `readFailures`。快报比较完成不等于全来源覆盖完成，公共报价诊断保持未完成，直到后端完整候选完成比较。
 
 ## 部署与对照工具
 
@@ -55,9 +55,9 @@ EI 有固定首腿、EO 有固定末腿时，在同一次调用内模拟这一�
 | Robinhood | `0x1d43DFf3F809FD93C1b4061dd3A23EF42c508dE8` |
 
 - `ca/swap/shared/quote-comparison/fast-quote.ts` 在一个 RPC 中返回数量和执行计划；ABI 只保留 `quote`。
-- 同目录的 backend-candidates.ts 和 bsc-fast-routes/ 保留供显式对照调用；生产 quote-source.ts 不导入，不作为 v3 失败回退。
+- 同目录的 backend-candidates.ts 保留供显式对照调用；bsc-fast-routes/ 同时由后端快报复用，包含只读发现、身份转换及固定腿参考，不包含旧交易执行。前端 quote-source.ts 不导入，也不作为 v3 失败回退。
 - 产品预询价与实际金额均消费 v3，固定路线仍由前端刷新。当前职责与缓存规则见[前端参数](frontend-config.md#池来源与统一候选发现)及[缓存路径与固定重报价](README.md#缓存路径与固定重报价)。
-- 历史部署回执和合约能力按原记录保留；部署存在不代表产品已启用，不能根据本页地址重新接入快报。
+- BSC 后端实际使用旧 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，不是表中的 BSC FastPathQuoter；其余五链使用表中地址。主入口和授权地址保持不变。
 
 ## 验证
 
@@ -72,6 +72,7 @@ EI 有固定首腿、EO 有固定末腿时，在同一次调用内模拟这一�
 
 工具：
 
+- 后端并行快报对照：在 `backend/candidate-service` 运行 `node --env-file=../.env --import tsx benchmark-service.mjs --fast-compare --chains=56 --output=../../.tmp/backend-fast-quote/comparison.json`；`--tokens` 指定输出币，`--sides=ei,eo` 选择方向。各链默认使用 10 个稳定币 EI，EO 目标取对应基线 EI 输出。来源只采集一次并按原相对时间重放，每个方案使用独立空内存目录和相同区块；记录首报、最后改善、流结束、实际业务 RPC、快报池数及最终数量。来源采集/测试区块准备单列，不包括线上 MySQL/Redis/CDN；逻辑 RPC 次数不包含底层节点故障切换次数。
 - `pnpm compile:swap:fast`：仅生成 `.tmp/fast-path-quoter` 下的本地合约产物，不覆盖生产 ABI。
 - `pnpm test:swap:fast`：本地 EVM 回归，覆盖 EI/EO、收费、V2/V3/V4 比较、Algebra、固定腿、主币转换、容量筛选和失败工厂隔离。
 - `pnpm deploy:swap:fast`：生成六链费用/nonce/地址预览。`--execute --preview-hash <已确认摘要>` 按费用上限广播，写入交易日志后核验；`--verify` 只核验已记录部署。`--chains` 可选择链，PGP 不允许加入。部署脚本生成最小 ABI 和核验后的地址配置，不更新主入口。

@@ -53,7 +53,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | --- | --- |
 | 生产引擎选择 | [默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts)：新聚合 Swap 与 Native Wrap；[链注册](../../src/ecosystems/evm/config/registrations/) 提供选币与市价能力 |
 | BSC 新聚合部署与辅助合约 | [swap-aggregator/deployments/bsc.ts](../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc.ts)、[接入边界](../trading/swap-aggregator/bsc.md)；旧 Unified 配置保留历史兼容 |
-| 历史报价对照工具 | `ca/swap/shared/quote-comparison/` 保存旧 v2 候选客户端、FastPathQuoter 和 BSC 只读快报；生产 v3 不引用。`unified/versions/single-plan-v7/` 仅供剩余历史消费者与对照工具 |
+| 报价对照与只读发现 | `ca/swap/shared/quote-comparison/` 保存旧 v2 候选客户端、FastPathQuoter 对照入口和 BSC 只读快报；后者也由后端 v3 复用，前端不导入。`unified/versions/single-plan-v7/` 保留历史消费者和只读发现依赖 |
 | 通用报价源、时序、估算、缓存 | [domains/quotes](../../src/ecosystems/evm/domains/quotes/)；不能反向 import 页面 |
 | RouteFi 查询与历史工具 | [routefi/onchain](../../src/ecosystems/evm/domains/routefi/onchain/)；只保留仍有消费者的工具、ABI 与回归资料，不注册生产交易入口 |
 | 钱包与授权、Gas、批量、hash | [domains/wallet](../../src/ecosystems/evm/domains/wallet/) |

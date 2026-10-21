@@ -7,7 +7,7 @@
 - 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
 - 后端采集、读深度、公式预筛及批量逐腿寻优，经 v3 流接口返回当前胜出 plan 与数量。前端立即显示首报、接收后续改善，继续固定路线刷新和本地交易编码，见[后端 v3 方案](backend-candidate-service-plan.md)。
-- 产品不再调用 QuoteFacade 或 FastPathQuoter 快报，也不请求旧候选流。内盘、毕业池及后台子母币的已知身份和约束随首次 v3 请求传入 knownPools、固定边界及 children；不订阅前端 Worker 来源。
+- 前端不另发快报或旧候选请求；后端 v3 并行使用旧 QuoteFacade 发现路线，并按当前报价/探测规则复核，返回池身份同轮补充。内盘、毕业池及后台子母币的已知身份和约束随首次 v3 请求传入 knownPools、固定边界及 children；不订阅前端 Worker 来源。
 - 子图改由后端后台补池，不加入本轮报价等待。实时来源失败或达到期限不阻塞其他已返回结果；来源覆盖未完成与已收到候选的比较完成分别记录。
 - 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
@@ -104,4 +104,4 @@
 - `chain-support.ts` 启用 BSC；`deployments/bsc.ts` 从已核验清单生成地址、八个普通协议来源映射、曲线适配器和 Reader。授权检测名称沿用 `MuskSwap交易路由合约 V4`；FourMeme 官方扣款的授权例外见上文。
 - 已部署合约通过 12 类协议/内盘适配器的实时 EI/EO 只读模拟；前端模式联调覆盖识别、详情、市价、固定路线重报、动态税/路径税、子母币及 ERC20 募集币桥接。模拟验证不代表任意代币或任意金额均可交易。
 - 部署后复测：`node ca/swap/bsc/scripts/validate-adapters.mjs --deployed`、`node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed`；使用真实合约代码与存储，仅在 `eth_call` 中给样本账户模拟资金。
-- 旧 Unified QuoteFacade 仅供显式快报对照工具使用；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。
+- 旧 Unified QuoteFacade 供后端只读快报发现及显式对照工具使用；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。
