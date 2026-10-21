@@ -8,6 +8,8 @@ import { candidateChain } from '../chains';
 import { stringToHex } from 'viem';
 import { candidateGroupIdentity } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { CandidateStream } from '../candidate-stream';
+import { readQuoteStream } from '../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-quotes';
+import { HISTORY_ROUTE_MS } from '../../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2];
 const tick=()=>new Promise<void>(r=>setTimeout(r,0));
 function channel(){let target!:ReadableStreamDefaultController<Uint8Array>;const encoder=new TextEncoder();
@@ -26,7 +28,7 @@ test('stream chunks, sequence and truncated final messages are checked',async()=
   await assert.rejects(async()=>{for await(const _ of readCandidateStream(new Response(text),'other',new AbortController().signal)){}},/SEQUENCE/);
 });
 
-test('a buffering proxy delivers a full candidate line before another update or end',async()=>{
+for(const history of [false,true])test(`a buffering proxy delivers the ${history?'history':'candidate'} line before another update or end`,async()=>{
   const abort=new AbortController(),origin=new CandidateStream(abort.signal);
   let tail=Buffer.alloc(0);
   const response=new Response(new ReadableStream<Uint8Array>({
@@ -39,13 +41,16 @@ test('a buffering proxy delivers a full candidate line before another update or 
       origin.on('error',e=>controller.error(e));
     },
   }));
-  const candidate={version:1 as const,requestId:'proxy',sequence:1,type:'candidates' as const,groups:[group('首批','1')],pools:[]};
-  const iterator=readCandidateStream(response,'proxy',abort.signal);
+  const observedAt=Date.now();
+  const candidate=history?{version:1 as const,requestId:'proxy',sequence:1,type:'history' as const,routeId:stringToHex('path'),
+    route:{legs:[...group('首批','1').legs],observedAt,expiresAt:observedAt+HISTORY_ROUTE_MS}}:
+    {version:1 as const,requestId:'proxy',sequence:1,type:'candidates' as const,groups:[group('首批','1')],pools:[]};
+  const iterator=history?readQuoteStream(response,'proxy',abort.signal):readCandidateStream(response,'proxy',abort.signal);
   try{
     await origin.send(candidate);
     const first=await Promise.race([iterator.next(),new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('PROXY_RETAINED_LINE_END')),1000).unref())]);
     assert.deepEqual(first.value,candidate);
-    const end={version:1 as const,requestId:'proxy',sequence:2,type:'end' as const,complete:true};
+    const end={version:1 as const,requestId:'proxy',sequence:2,type:'end' as const,complete:true,sourcesComplete:true,evaluationComplete:true,hasQuote:false};
     await origin.send(end);origin.push(null);
     assert.deepEqual((await iterator.next()).value,end);assert.equal((await iterator.next()).done,true);
   }finally{origin.destroy();}

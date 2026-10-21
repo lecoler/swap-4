@@ -7,6 +7,7 @@ import { decodeQuote, type QuoteStreamEvent } from '../../../../domains/swap-agg
 import type { AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
 import type { DiscoveryRequest, FastQuoteStage, Pool, RouteQuote } from '../../../../domains/swap-aggregator/types';
 import { parseRetryAfter, wait } from '../../../../../../shared/http/source-transport';
+import { historyRouteId, validateHistoryRoute } from '../../../../domains/swap-aggregator/history-route';
 
 export async function* readQuoteStream(response: Response, requestId: string, signal: AbortSignal): AsyncGenerator<QuoteStreamEvent> {
   if (!response.ok || !response.body) throw Error(`QUOTE_HTTP_${response.status}`);
@@ -27,7 +28,7 @@ export async function* readQuoteStream(response: Response, requestId: string, si
         const line = buffer.slice(0, split);buffer = buffer.slice(split + 1);if (!line.trim()) continue;
         const e = JSON.parse(line) as QuoteStreamEvent;
         if (ended || e.version !== 1 || e.requestId !== requestId || e.sequence !== sequence + 1
-          || !['quote', 'end', 'error'].includes(e.type)) throw Error('QUOTE_STREAM_SEQUENCE');
+          || !['quote', 'history', 'end', 'error'].includes(e.type)) throw Error('QUOTE_STREAM_SEQUENCE');
         if (e.type === 'quote' && (!Number.isSafeInteger(e.quotedAt) || !Number.isSafeInteger(e.expiresAt)
           || e.quotedAt <= 0 || e.expiresAt <= e.quotedAt || e.expiresAt > e.quotedAt + 5000)) throw Error('QUOTE_STREAM_LIFETIME');
         if (e.type === 'end' && (![e.complete, e.sourcesComplete, e.evaluationComplete, e.hasQuote].every((v) => typeof v === 'boolean')
@@ -83,7 +84,7 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
   const input: CandidateStreamRequest = { version: 1, requestId: stableHash([request, options.amount, options.context, options.account, Date.now(), Math.random()]),
     chainId: client.deployment.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut, amount: options.amount.toString(),
     exactOutput: options.exactOutput, maxHops: Number(request.maxHops), context: options.context, account: options.account,
-    first, last, knownPools, tokenDecimals: options.tokenDecimals ?? {}, children };
+    first, last, knownPools, tokenDecimals: options.tokenDecimals ?? {}, children, ...(options.onHistoryRoute ? { history: true } : {}) };
   options.onCoverage?.(false);
   try {
     // Let an actual amount cancel a selection-only request while its remote
@@ -100,18 +101,36 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
         response = await fetcher(endpoint, init);
       }
     }
-    let failed = false;
+    let failed = false, history: Promise<void> | undefined, historyPending = false, publishingQuote = false;
     for await (const event of readQuoteStream(response, input.requestId, controller.signal)) {
       if (!options.current()) throw new DOMException('Quote superseded', 'AbortError');
       if (event.type === 'error') { failed = true;continue; }
       if (event.type === 'end') { options.onCoverage?.(event.complete && !failed);continue; }
+      if (event.type === 'history') {
+        if (!input.history || history) throw Error('QUOTE_STREAM_HISTORY');
+        validateHistoryRoute(event.route, input, client.deployment);
+        if (historyRouteId(event.route.legs) !== event.routeId) throw Error('QUOTE_STREAM_ROUTE_ID');
+        // Keep reading live quotes while the browser prices history. A failed
+        // historical route is optional and must not cancel either live producer.
+        historyPending = true;options.onSourceWait?.(false);
+        history = options.onHistoryRoute!(event.route).catch(error => {
+          if (controller.signal.aborted || !options.current()) throw error;
+        }).finally(() => {
+          historyPending = false;
+          if (!publishingQuote && !controller.signal.aborted && options.current()) options.onSourceWait?.(true);
+        });
+        // Observe cancellation immediately even while the stream is still pending.
+        void history.catch(() => undefined);
+        continue;
+      }
       const quote = decodeQuote(event.quote);validateServerPlan(quote, input, client);
       if (stableHash(planStructure(quote.plan)) !== event.routeId) throw Error('QUOTE_STREAM_ROUTE_ID');
-      options.onSourceWait?.(false);
+      publishingQuote = true;options.onSourceWait?.(false);
       yield { kind: 'fast-quote', serverQuote: true, tokenIn: request.tokenIn, tokenOut: request.tokenOut, wrappedNative: request.wrappedNative,
         maxHops: request.maxHops, first, last, pools: [], quotedAt: event.quotedAt,
         result: { status: 0, quote, evaluationComplete: false, prunedByK: false, liquidityFiltered: false, depthFiltered: true, failures: [] } };
-      options.onSourceWait?.(true);
+      publishingQuote = false;options.onSourceWait?.(!historyPending);
     }
+    await history;
   } finally { controller.abort();options.onSourceWait?.(false);options.signal?.removeEventListener('abort', cancel); }
 }

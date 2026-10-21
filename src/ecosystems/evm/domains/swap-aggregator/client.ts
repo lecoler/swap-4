@@ -376,6 +376,16 @@ export class AggregatorClient {
     if (exactOutput) plan = applyTransferObservations(plan, { deployment: this.deployment, amount, account: prepare.account, recipient: prepare.context.recipient });
     return this.call(this.deployment.contracts.FixedRouteQuoter, FIXED_QUOTER_ABI, exactOutput ? 'requoteFixedExactOutput' : 'requoteFixedExactInput', [plan, amount, prepare.context], prepare.account);
   }
+  /** One specified historical path, one RPC. The contract rebuilds fee/segment boundaries, not pool discovery. */
+  async quoteHistory(legs: readonly Omit<QuoteLeg, 'context'>[], amount: bigint, exactOutput: boolean, prepare: QuotePreparation): Promise<RouteQuote> {
+    const route = legs.map(l => { const leg: QuoteLeg = { ...l, context: '0x' }; return { ...leg, context: prepare.legContext?.(leg) ?? '0x' }; });
+    const payload: RoutesRequest = { tokenIn: route[0].tokenIn, tokenOut: route[route.length - 1].tokenOut,
+      maxHops: BigInt(route.filter(l => l.adapter !== ZERO_ADDRESS).length || 1), routes: [route], amount, context: prepare.context };
+    const result = await this.call<RoutesResult>(this.deployment.contracts.PathQuoter, PATH_QUOTER_ABI,
+      exactOutput ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput', [payload, ZERO_HASH, ROUTE_BATCH_POLICY.maximumRouteGas], prepare.account);
+    if (result.result.status !== 0 || result.evaluated !== 1n || !result.done || result.retryRequired) throw Error('HISTORY_QUOTE_UNAVAILABLE');
+    return result.result.quote;
+  }
   simulate(request: SwapRequest, exactOutput: boolean, account: Address): Promise<SwapResult> {
     const value = request.tokenIn === ZERO_ADDRESS ? exactOutput ? request.limit : request.amount : 0n;
     return this.call(this.deployment.contracts.SwapExecutor, EXECUTOR_ABI, exactOutput ? 'swapExactOutput' : 'swapExactInput', [request], account, value);

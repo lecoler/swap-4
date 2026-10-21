@@ -19,6 +19,7 @@ import { waitForQuoteStage } from './quote-stage-wait';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary, type Pool } from './types';
 import type { CandidateStage, FastQuoteStage } from './types';
+import { historyLegs, historyRouteId, type HistoryRoute } from './history-route';
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
   const profile = getAggregatorProfile(deployment.chainId);
@@ -60,6 +61,7 @@ export interface AggregatorCandidateOptions {
   onCoverage?: (complete:boolean) => void;
   /** A completed fast RPC can publish while the full candidate RPC is in flight. */
   onFastQuote?: (stage: FastQuoteStage) => Promise<void>;
+  onHistoryRoute?: (route: HistoryRoute) => Promise<void>;
   boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[];
 }
 
@@ -234,6 +236,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
         const publishedFast = new WeakSet<FastQuoteStage>();
+        const historical = new Set<string>();
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
         const search = async (selected: CandidateStage) => {
           if ('kind' in selected && selected.kind === 'fast-quote' && publishedFast.has(selected)) return false;
@@ -315,6 +318,22 @@ export class AggregatorQuoteSource implements QuoteSource {
             sourceLease: options.sourceLease, prepareFull: !options.firstOnly, beforeSearch: options.beforeSearch,
             needsRecovery: () => !best, onSourceWait: options.onSourceWait,
             onFastQuote: async (stage) => { await search(stage); },
+            onHistoryRoute: async (route) => {
+              active();
+              const id = historyRouteId(route.legs);
+              if (historical.has(id)) return;
+              historical.add(id);
+              if (best && Date.now() >= bestQuotedAt && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) {
+                if (historyRouteId(historyLegs(best.plan, deployment)) === id) return;
+              }
+              options.beforeSearch?.();active();
+              const quotedAt = Date.now();
+              const quote = await client.quoteHistory(route.legs, amount, eo, prepare);active();
+              await search({ kind: 'fast-quote', tokenIn: request.tokenIn, tokenOut: request.tokenOut, wrappedNative: request.wrappedNative,
+                maxHops: request.maxHops, first: boundaries.first ?? EMPTY_BOUNDARY, last: boundaries.last ?? EMPTY_BOUNDARY,
+                pools: [], quotedAt, result: { status: 0, quote, evaluationComplete: false, prunedByK: false,
+                  liquidityFiltered: false, depthFiltered: false, failures: [] } });
+            },
             onCoverage: (complete) => { sourceCoverage = complete; } });
           const iterator = stages[Symbol.asyncIterator]();
           try {

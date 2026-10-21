@@ -12,6 +12,7 @@ import { withSelectionQuote } from '../../src/ecosystems/evm/features/swap/modes
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
+import { historyLegs, historyRouteId, HISTORY_ROUTE_MS } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 const a = '0x55d398326f99059ff775485246999027b3197955', b = '0x46f2564e0fa8248d15125e7e54173cfbdef91be7';
 const deployment = getAggregatorDeployment(56)!, client = new AggregatorClient(deployment), request = createDiscoveryRequest(56, a, b);
 const q:RouteQuote = { amountIn: 10n, amountOut: 20n, feeToken: a, feeAmount: 0n, plan: { feeNode: 0n, segments: [
@@ -24,7 +25,7 @@ function streamFixture(exactOutput = false) {
  const quoteContext: QuoteRequestContext = { chainId: 56, account: a,
   inputToken: { address: a, chainId: 56, decimals: 0, symbol: 'USDT' }, outputToken: { address: b, chainId: 56, decimals: 0, symbol: 'TOKEN' },
   payAmount: exactOutput ? '' : '10', receiveAmount: exactOutput ? '10' : '', quoteSide: exactOutput ? 'exactOut' : 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT' };
- const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: () => void; end: () => void }[] = [];
+ const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: () => void; emitHistory: () => void; end: () => void }[] = [];
  const fetcher = vi.fn(async (_url, init) => {
   const input = parseCandidates(String(init?.body)) as CandidateStreamRequest;
   return new Response(new ReadableStream<Uint8Array>({
@@ -33,6 +34,10 @@ function streamFixture(exactOutput = false) {
     const emit = (event: Omit<QuoteStreamEvent, 'version' | 'requestId' | 'sequence'>) =>
      controller.enqueue(new TextEncoder().encode(JSON.stringify({ ...event, version: 1, requestId: input.requestId, sequence: ++sequence }) + '\n'));
     streams.push({ input, signal: init!.signal as AbortSignal,
+     emitHistory() {
+      const legs = historyLegs(q.plan, deployment), observedAt = Date.now() - 1000;
+      emit({ type: 'history', routeId: historyRouteId(legs), route: { legs, observedAt, expiresAt: observedAt + HISTORY_ROUTE_MS } } as QuoteStreamEvent);
+     },
      emitQuote() {
       const at = Date.now(), amount = BigInt(input.amount), quote = { ...q,
        amountIn: input.exactOutput ? amount / 2n : amount, amountOut: input.exactOutput ? amount : amount * 2n };
@@ -50,8 +55,58 @@ function streamFixture(exactOutput = false) {
   deployment: () => deployment, client: () => client, serverQuotes: () => true, selectCandidates: vi.fn(),
   candidateStages: (req, cli, options) => backendQuotes(req, cli, options, 'https://example.test/v3/quote', [], fetcher),
  }), scope, () => true);
- return { source, quoteContext, streams, fetcher, rpc };
+ return { source, quoteContext, streams, fetcher, rpc, client };
 }
+
+it.each([false,true])('prices one historical path with the current amount, in parallel with the stream (EO=%s)',async eo=>{
+ const f=streamFixture(eo),progress=vi.fn();let release!:(r:unknown)=>void;
+ f.rpc.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
+ const running=f.source.quote(f.quoteContext,{requestKey:'history',onProgress:progress});
+ await vi.waitFor(()=>expect(f.streams).toHaveLength(1));
+ expect(f.streams[0].input.history).toBe(true);f.streams[0].emitHistory();
+ await vi.waitFor(()=>expect(f.rpc).toHaveBeenCalledOnce());
+ const [, , method, args]=f.rpc.mock.calls[0];
+ expect(method).toBe(eo?'quoteRoutesExactOutput':'quoteRoutesExactInput');
+ const payload=(args as any)[0];expect(payload.routes).toHaveLength(1);expect(payload.amount).toBe(10n);
+ expect(payload.routes[0][0].context).toBe('0x');expect(payload.context.recipient).toBe(a);
+ // The slow historical RPC does not delay the live stream's first quote.
+ f.streams[0].emitQuote();await vi.waitFor(()=>expect(progress).toHaveBeenCalled());
+ f.streams[0].end();
+ release({result:{status:0,quote:{...q,amountIn:eo?6n:10n,amountOut:eo?10n:19n}},evaluated:1n,done:true,retryRequired:false});
+ const result=await running;
+ expect(result.inputAmount).toBe(eo?'5':'10');expect(result.outputAmount).toBe(eo?'10':'20');
+ expect(f.fetcher).toHaveBeenCalledOnce();expect(f.rpc).toHaveBeenCalledOnce();
+});
+
+it('a failed historical route leaves live quotes available; later history of an already priced path adds no RPC',async()=>{
+ const f=streamFixture(),progress=vi.fn(),running=f.source.quote(f.quoteContext,{requestKey:'failed-history',onProgress:progress});
+ await vi.waitFor(()=>expect(f.streams).toHaveLength(1));f.streams[0].emitHistory();
+ await vi.waitFor(()=>expect(f.rpc).toHaveBeenCalledOnce());f.streams[0].emitQuote();f.streams[0].end();
+ expect((await running).outputAmount).toBe('20');
+ clearAggregatorRouteMemoryForTests();
+ const other=streamFixture(),next=other.source.quote(other.quoteContext,{requestKey:'live-first',onProgress:progress});
+ await vi.waitFor(()=>expect(other.streams).toHaveLength(1));other.streams[0].emitQuote();
+ await vi.waitFor(()=>expect(progress).toHaveBeenCalledTimes(2));other.streams[0].emitHistory();other.streams[0].end();
+ await next;expect(other.rpc).not.toHaveBeenCalled();
+});
+
+it('does not mark a pending historical RPC as source-only waiting after a live quote',async()=>{
+ const waiting=vi.fn();let finish!:()=>void;
+ const at=Date.now()-1000,legs=historyLegs(q.plan,deployment);
+ const fetcher=vi.fn(async(_url,init)=>{
+  const {requestId}=parseCandidates(String(init?.body)) as CandidateStreamRequest;
+  const events=[{type:'history',routeId:historyRouteId(legs),route:{legs,observedAt:at,expiresAt:at+HISTORY_ROUTE_MS}},
+   {type:'quote',routeId:stableHash(planStructure(q.plan)),quote:encodeQuote(q),quotedAt:at,expiresAt:at+5000},
+   {type:'end',complete:true,sourcesComplete:true,evaluationComplete:true,hasQuote:true}];
+  return new Response(events.map((e,i)=>JSON.stringify({...e,version:1,requestId,sequence:i+1})+'\n').join(''));
+ }) as typeof fetch;
+ const stream=backendQuotes(request,client,{amount:10n,exactOutput:false,context,tokens:[],current:()=>true,onSourceWait:waiting,
+  onHistoryRoute:()=>new Promise<void>(resolve=>{finish=resolve;})},'https://example.test/v3/quote',[],fetcher);
+ expect((await stream.next()).value?.result.quote).toEqual(q);
+ const done=stream.next();await Promise.resolve();
+ expect(waiting).toHaveBeenLastCalledWith(false);
+ finish();expect((await done).done).toBe(true);
+});
 
 it.each([false, true])('joins a pending selection stream for the same amount (EO=%s) without a second POST', async (eo) => {
  const f = streamFixture(eo), selection = new AbortController(), onRate = vi.fn(), onProgress = vi.fn();
