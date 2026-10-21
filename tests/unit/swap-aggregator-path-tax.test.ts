@@ -59,6 +59,7 @@ describe('mode path base tax integration', () => {
     segment.adapter = addr(77);segment.params.hopData = [hop];
     expect(await probeAggregatorPathTax(raw, signal())).toEqual({ source: 'path-simulation', bps: 200 });
     const decoded = decodeFunctionData({ abi: TAX_SIMULATOR_ABI, data: mocks.call.mock.calls[0][0].data });
+    if (decoded.functionName !== 'simulatePathTax') throw new Error('Unexpected tax method');
     expect(decoded.args?.[0]).toMatchObject({ plan: { segments: [{ segment: { params: { hopData: [hop] } } }] } });
     expect(decoded.args?.[0].plan.segments[0].segment.adapter.toLowerCase()).toBe(addr(77));
     expect(mocks.quote).not.toHaveBeenCalled();
