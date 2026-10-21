@@ -65,6 +65,47 @@ test('slow or failed history cannot hold the first live quote or change quote co
   await first.promise;assert.ok(Date.now()-started<100);tail.resolve();await running;
   assert.ok(out.at(-1)?.type==='end');assert.equal(out.some(e=>e.type==='history'),false);
 });
+test('a valid winner survives partial sources, failed branches and amount-change cancellation without extra RPC',async()=>{
+  for(const mode of ['partial','source-error','quote-error','cancel'] as const){
+    const store=new MemoryPoolStore(),client=new AggregatorClient(chain.deployment),scope=historyScope(chain.deployment);
+    const controller=new AbortController(),published=deferred(),seed=quote();let searches=0;
+    seed.plan.segments[0].segment.adapter=chain.deployment.contracts.PancakeV2Adapter!;
+    seed.plan.segments[0].segment.params.hopData=[encodeAbiParameters(parseAbiParameters('address'),[a])];
+    client.call=async()=>{throw Error('UNEXPECTED_RPC');};
+    client.search=async()=>{if(++searches>1)throw Error('OTHER_BRANCH_FAILED');return found(seed);};
+    class Q extends QuoteService {protected createClient(){return client;}}
+    const service=new Q({stream:async(_r,send)=>{
+      await send(event([group(1)]));await published.promise;
+      if(mode==='source-error')throw Error('OTHER_SOURCE_FAILED');
+      if(mode==='quote-error')await send(event([group(2)]));
+      await send({version:1,requestId:'round',sequence:2,type:'end',complete:false});
+    }},client,undefined,false,undefined,store);
+    const events:QuoteStreamEvent[]=[];
+    await service.stream(input,async e=>{events.push(e);if(e.type==='quote'){published.resolve();if(mode==='cancel')controller.abort();}},controller.signal);
+    await service.flushHistory();
+    assert.equal(searches,mode==='quote-error'?2:1);
+    if(mode!=='cancel')assert.ok(events.at(-1)?.type==='end'&&!(events.at(-1) as any).complete);
+    const saved=(await store.historical(historyPairKey(scope,a,b)))[0]!;
+    assert.deepEqual(saved.legs,historyLegs(seed.plan,chain.deployment));
+    assert.ok(!JSON.stringify(saved).match(/amountIn|amountOut|recipient/));
+    // Same pair and a new amount read the same route; the backend does not price history.
+    for(const amount of ['1000','2000']){
+      const again:QuoteStreamEvent[]=[];
+      const read=new QuoteService({stream:async()=>{}},client,undefined,false,undefined,store);
+      await read.stream({...input,history:true,amount},async e=>{again.push(e);},new AbortController().signal);
+      assert.equal(again[0].type,'history');assert.equal(searches,mode==='quote-error'?2:1);
+      assert.deepEqual((await store.historical(historyPairKey(scope,a,b)))[0],saved);
+    }
+  }
+});
+test('failed work without a valid winner does not create history',async()=>{
+  const store=new MemoryPoolStore(),client=new AggregatorClient(chain.deployment);
+  client.search=async()=>{throw Error('NO_VALID_QUOTE');};
+  class Q extends QuoteService {protected createClient(){return client;}}
+  const service=new Q({stream:async(_r,send)=>{await send(event([group(1)]));}},client,undefined,false,undefined,store);
+  await service.stream(input,async()=>{},new AbortController().signal);await service.flushHistory();
+  assert.deepEqual(await store.historical(historyPairKey(historyScope(chain.deployment),a,b)),[undefined,undefined]);
+});
 test('decimal wire retains uint256 values and rejects lossy/noncanonical input',()=>{
   const q=quote((1n<<256n)-1n);assert.deepEqual(decodeQuote(JSON.parse(JSON.stringify(encodeQuote(q)))),q);
   for(const value of ['01','-1','1e18',123,((1n<<256n)).toString()])

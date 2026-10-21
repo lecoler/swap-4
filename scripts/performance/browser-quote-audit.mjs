@@ -13,7 +13,8 @@ if (import.meta.env.DEV) {
   const audit = new QuoteAudit(), clients = new WeakMap(), stages = new WeakMap(), pending = new Map();
   let scope, timer, frame, disposed = false, reported = 0, previousContext, captureCandidates = false;
   const originals = { quote: AggregatorQuoteSource.prototype.quote, search: AggregatorClient.prototype.search,
-    requote: AggregatorClient.prototype.requote, call: AggregatorClient.prototype.call, fetch: window.fetch };
+    requote: AggregatorClient.prototype.requote, quoteHistory: AggregatorClient.prototype.quoteHistory,
+    call: AggregatorClient.prototype.call, fetch: window.fetch };
   const input = (id) => document.getElementById(id);
   const pay = () => input('swap-pay-amount');
   const receive = () => input('swap-receive-amount');
@@ -125,7 +126,9 @@ if (import.meta.env.DEV) {
     } catch (error) { if (stage) audit.endStage(attempt.run, stage, errorState(error));throw error; } finally { if (stages.get(this) === stage) stages.delete(this); }
   };
   const wrappedRequote = function(...args) { bind(this);return originals.requote.apply(this, args); };
+  const wrappedHistory = function(...args) { bind(this);return originals.quoteHistory.apply(this, args); };
   AggregatorClient.prototype.search = wrappedSearch;AggregatorClient.prototype.requote = wrappedRequote;
+  AggregatorClient.prototype.quoteHistory = wrappedHistory;
   const wrappedCall = async function(address, abi, method, args, ...rest) {
     const attempt = clients.get(this), contracts = this.deployment.contracts;
     const kind = ['LayeredPathQuoter', 'PathQuoter', 'FixedRouteQuoter'].find((name) => contracts[name]?.toLowerCase() === address.toLowerCase());
@@ -151,8 +154,8 @@ if (import.meta.env.DEV) {
   AggregatorClient.prototype.call = wrappedCall;
 
   const readers = new Set();
-  const observe = async (response, run, stream) => {
-    if (!response.ok || !response.body) { audit.endStream(run, stream, 'failed');return; }
+  const observe = async (response, run, stream, captured) => {
+    if (!response.ok || !response.body) { if (stream) audit.endStream(run, stream, 'failed');return; }
     const reader = response.clone().body.getReader(), decoder = new TextDecoder(), expand = candidateWireDecoder();readers.add(reader);let buffer = '', ended = false;
     try {
       for (;;) {
@@ -162,12 +165,14 @@ if (import.meta.env.DEV) {
         while ((split = buffer.indexOf('\n')) >= 0) {
           const line = buffer.slice(0, split);buffer = buffer.slice(split + 1);if (!line.trim()) continue;
           const wire = parseCandidates(line), event = wire.version === 2 ? expand(wire) : wire;
-          if (event.type === 'candidates') audit.candidates(run, stream, event.groups);
-          if (event.type === 'end') { ended = true;audit.endStream(run, stream, 'ended', event.complete); }
+          (captured.events ??= []).push({ type: event.type, at: Math.round(performance.now()),
+            ...(event.type === 'end' ? { complete: event.complete, sourcesComplete: event.sourcesComplete, evaluationComplete: event.evaluationComplete } : {}) });
+          if (event.type === 'candidates' && stream) audit.candidates(run, stream, event.groups);
+          if (event.type === 'end') { ended = true;if (stream) audit.endStream(run, stream, 'ended', event.complete); }
         }
-        if (chunk.done) { if (!ended || buffer.trim()) audit.endStream(run, stream, 'truncated');break; }
+        if (chunk.done) { if (stream && (!ended || buffer.trim())) audit.endStream(run, stream, 'truncated');break; }
       }
-    } catch (error) { audit.endStream(run, stream, errorState(error)); } finally { readers.delete(reader);void reader.cancel().catch(() => undefined);reader.releaseLock(); }
+    } catch (error) { if (stream) audit.endStream(run, stream, errorState(error)); } finally { readers.delete(reader);void reader.cancel().catch(() => undefined);reader.releaseLock(); }
   };
   const wrappedFetch = async function(resource, init) {
     let body, run, stream, captured;
@@ -195,7 +200,7 @@ if (import.meta.env.DEV) {
     try {
  const response = await originals.fetch.call(this, resource, init);
       if (captured) { captured.status = response.status;captured.headersAt = Math.round(performance.now()); }
-      if (stream) void observe(response, run, stream);return response;
+      if (captured) void observe(response, run, stream, captured);return response;
 } catch (error) { if (stream) audit.endStream(run, stream, errorState(error));throw error; }
   };
   window.fetch = wrappedFetch;
@@ -204,7 +209,7 @@ if (import.meta.env.DEV) {
     document.removeEventListener('input', onInput, true);panel.remove();
     for (const reader of readers) void reader.cancel().catch(() => undefined);
     if (window.fetch === wrappedFetch) window.fetch = originals.fetch;
-    for (const [key, wrapped] of [['search', wrappedSearch], ['requote', wrappedRequote], ['call', wrappedCall]])
+    for (const [key, wrapped] of [['search', wrappedSearch], ['requote', wrappedRequote], ['quoteHistory', wrappedHistory], ['call', wrappedCall]])
       if (AggregatorClient.prototype[key] === wrapped) AggregatorClient.prototype[key] = originals[key];
     if (AggregatorQuoteSource.prototype.quote === wrappedQuote) AggregatorQuoteSource.prototype.quote = originals.quote;
     pending.clear();delete window[slot];

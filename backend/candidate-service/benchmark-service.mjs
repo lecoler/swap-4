@@ -358,6 +358,8 @@ async function quoteReplay(){
 }
 async function fastCompare(){
  const historyMode=process.argv.includes('--history-compare');
+ const amountMultiplier=BigInt(option('history-amount-multiplier','1'));
+ if(amountMultiplier<1n||amountMultiplier>100n)throw Error('INVALID_AMOUNT_MULTIPLIER');
  const [{candidateChain,quoteDeployment},{CandidateService},{QuoteService},{contractFastQuote},{PoolState,candidateRpc},{MemoryPoolStore},{SharedWork},
   {ComputePool},{AggregatorClient},{candidateSources,closeSourceConnections},{EMPTY_BOUNDARY},{decodeQuote},{parseCandidates,stringifyCandidates}]=await Promise.all([
   import('./chains.ts'),import('./service.ts'),import('./quote-service.ts'),import('./fast-quote.ts'),import('./pool-state.ts'),import('./storage.ts'),import('./work.ts'),
@@ -390,7 +392,11 @@ async function fastCompare(){
     }));
     const row={chainId,tokenIn,tokenOut,side,amount:input.amount,block:block.toString(),sourceCollectionMs:ms(performance.now()-sourceStart),sources:capture.map(({id,ms:t,error,result})=>({id,ms:ms(t),error,pools:result.pools.length,routes:result.routes.length})),variants:[]};
     const historyStore=new MemoryPoolStore();
-    for(const version of (historyMode?['baseline','history']:(report.rows.length%2?['fast','baseline']:['baseline','fast']))){
+    const versions=historyMode?['baseline','history',...(amountMultiplier>1n?['baseline-changed','history-changed']:[])]:
+      (report.rows.length%2?['fast','baseline']:['baseline','fast']);
+    for(const version of versions){
+      const changed=version.endsWith('-changed'),historical=version.startsWith('history');
+      const variantInput={...input,amount:(BigInt(input.amount)*(changed?amountMultiplier:1n)).toString()};
       const start=performance.now(),calls=[],codes=[],work=new SharedWork(),base=candidateRpc(chainId,url,work);
       const rpc={...base,call:async tx=>{const t=performance.now(),call={phase:ctx.getStore()?.history?'frontendHistory':tx.to.toLowerCase()===deployment.contracts.CandidatePools.toLowerCase()?'depth':tx.to.toLowerCase()==='0x65d38161de6fe7377297ef3a845c0c9ffa312ab7'?'legacyFast':tx.stateOverride?'probe':'quote',atMs:ms(t-start)};calls.push(call);
         try{return await base.call({...tx,blockTag:undefined,blockNumber:block});}catch(e){call.error=safeError(e);throw e;}finally{call.ms=ms(performance.now()-t);}}};
@@ -401,17 +407,18 @@ async function fastCompare(){
         }
       }}));
       const service=new CandidateService(chain,new PoolState(chain,rpc),new MemoryPoolStore(),work,sources,code=>codes.push(code),undefined,computer);
-      const measurement={version,firstMs:null,lastQuoteMs:null,totalMs:0,groups:0,calls,publications:[],codes};
+      const measurement={version,amount:variantInput.amount,firstMs:null,lastQuoteMs:null,totalMs:0,groups:0,calls,publications:[],codes};
       const stream=service.stream.bind(service);service.stream=(r,send,...rest)=>stream(r,e=>{if(e.type==='candidates')measurement.groups+=e.groups.length;return send(e);},...rest);
       const fast=async(...args)=>{const t=performance.now();const value=await contractFastQuote(...args);measurement.fast={atMs:ms(performance.now()-start),ms:ms(performance.now()-t),pools:value?.pools.length??0,groups:value?.groups.length??0};return value;};
-      const browser=new AggregatorClient(deployment,rpc),quotes=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts,historyMode||version==='fast'?fast:false,code=>codes.push(code),historyMode?historyStore:undefined);
+      // The changed-amount control must not seed the cache before its history variant.
+      const browser=new AggregatorClient(deployment,rpc),quotes=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts,historyMode||version==='fast'?fast:false,code=>codes.push(code),historyMode&&version!=='baseline-changed'?historyStore:undefined);
       let historyWork;
       const accept=(q,kind)=>{measurement.firstMs??=ms(performance.now()-start);measurement.lastQuoteMs=ms(performance.now()-start);
         if(!measurement.quote||(exactOutput?q.amountIn<measurement.quote.amountIn:q.amountOut>measurement.quote.amountOut))measurement.quote=q;
         measurement.publications.push({kind,atMs:measurement.lastQuoteMs,amountIn:q.amountIn.toString(),amountOut:q.amountOut.toString()});};
-      try{await quotes.stream({...input,...version==='history'?{history:true}:{}},async e=>{
+      try{await quotes.stream({...variantInput,...historical?{history:true}:{}},async e=>{
         if(e.type==='history'){measurement.historyMs=ms(performance.now()-start);measurement.historyLegs=e.route.legs.length;
-          historyWork=ctx.run({history:true},()=>browser.quoteHistory(e.route.legs,BigInt(input.amount),exactOutput,{context:input.context})).then(q=>accept(q,'history')).catch(e=>{measurement.historyError=safeError(e);});}
+          historyWork=ctx.run({history:true},()=>browser.quoteHistory(e.route.legs,BigInt(variantInput.amount),exactOutput,{context:input.context})).then(q=>accept(q,'history')).catch(e=>{measurement.historyError=safeError(e);});}
         if(e.type==='quote'){measurement.firstLiveMs??=ms(performance.now()-start);accept(decodeQuote(e.quote),'live');}
         if(e.type==='end')measurement.complete=e.complete;
       },AbortSignal.timeout(25000));await historyWork;}catch(e){measurement.error=safeError(e);}finally{measurement.totalMs=ms(performance.now()-start);await service.flush();await quotes.flushHistory();}
@@ -419,6 +426,10 @@ async function fastCompare(){
     }
     const baseline=row.variants.find(v=>v.version==='baseline'),fast=row.variants.find(v=>v.version===(historyMode?'history':'fast'));
     row.notWorse=!!fast.quote&&(!baseline.quote||(exactOutput?fast.quote.amountIn<=baseline.quote.amountIn:fast.quote.amountOut>=baseline.quote.amountOut));
+    if(amountMultiplier>1n&&historyMode){
+      const control=row.variants.find(v=>v.version==='baseline-changed'),changed=row.variants.find(v=>v.version==='history-changed');
+      row.changedNotWorse=!!changed.quote&&(!control.quote||(exactOutput?changed.quote.amountIn<=control.quote.amountIn:changed.quote.amountOut>=control.quote.amountOut));
+    }
     if(!exactOutput)eiOut=baseline.quote?.amountOut??fast.quote?.amountOut;
     report.rows.push(row);await save();
    }

@@ -141,8 +141,10 @@ export class QuoteService {
               client.search(selection(groups), BigInt(input.amount), input.exactOutput, prepare, current, publish)));
             evaluationComplete &&= result.evaluationComplete;
             await publish(result);
-          } catch {
+          } catch (error) {
             if (!current()) break;
+            const message=error instanceof Error?error.message:'';
+            this.report(`QUOTE_SEARCH_FAILED:${input.chainId}:${/^[A-Z][A-Z_0-9]{1,80}$/.test(message)?message:'RPC_OR_ENCODING_ERROR'}`);
             quoteFailed = true;evaluationComplete = false;
           }
           continue;
@@ -155,17 +157,20 @@ export class QuoteService {
       if (sourceFailed || quoteFailed) await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'error',
         code: sourceFailed ? 'SOURCE_PREPARATION_FAILED' : 'QUOTE_FAILED' });
       sourcesComplete &&= !sourceFailed;
-      if(this.history&&winner&&sourcesComplete&&evaluationComplete&&!quoteFailed){
+      await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'end',
+        complete: sourcesComplete && evaluationComplete, sourcesComplete, evaluationComplete, hasQuote: !!winner });
+    } finally {
+      controller.abort();clearTimeout(fastBudget);clearTimeout(historyTimer);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
+      // Keep the successfully priced winner even if another source/branch fails,
+      // or the user changes amount. This is a route hint, not a coverage verdict.
+      // Save once per round; never await Redis on the response path.
+      if(this.history&&winner){
         try{
           const rows=historyWrites(scope,historyLegs(winner.plan,client.deployment),winnerAt);
           const write=this.history.saveHistorical(rows).catch(()=>this.report('HISTORY_WRITE_UNAVAILABLE'));
           this.writes.add(write);void write.finally(()=>this.writes.delete(write));
         }catch{this.report('HISTORY_ROUTE_NOT_SHAREABLE');}
       }
-      await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'end',
-        complete: sourcesComplete && evaluationComplete, sourcesComplete, evaluationComplete, hasQuote: !!winner });
-    } finally {
-      controller.abort();clearTimeout(fastBudget);clearTimeout(historyTimer);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
     }
   }
   protected createClient() { return this.artifacts?new ProbeClient(this.client.deployment,this.client.rpc,this.artifacts):new AggregatorClient(this.client.deployment, this.client.rpc); }
