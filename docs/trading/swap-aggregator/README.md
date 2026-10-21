@@ -18,6 +18,8 @@
 
 ## 开发范围
 
+- [Metric 三链接入](metric.md)：BSC、Ethereum、Robinhood 的已部署适配器、官方池目录与路线来源，以及前后端发布边界。
+
 - 开发目录为 `ca/swap/<链名>/`，当前七条 EVM 链均已接入：主入口、候选池、路径、数量预估四个核心合约，以及按链配置的协议适配器；实现 EI（固定输入）和 EO（目标净输出）、多跳、混合协议、税币及 V4 自定义 Hook 场景，按链及样本验证能力。PGP 仅部署本链 V2 适配器。
 - Robinhood 的 Pons V1/V2、Flap/Flap Tax、Long.xyz、Pools Instant、Bankr 已按 [发行平台接入](launchpads.md)实现：新增九合约已部署，选币识别、曲线 EI/EO、详情和普通币/内盘统一市价已接入本地前端；真实 V2/V3/V4 市场继续复用现有适配器。独立测税见 [TaxSimulator](tax-simulator.md)，Ethereum/Base 暂未注册内盘来源。
 - BSC 的 PancakeSwap V2/V3/Infinity、FstSwap 及 FourMeme/OpenFour/Flap/Cheese 按 [BSC 接入](bsc.md)配置；子母币使用通用固定首末腿能力，不限定链名。

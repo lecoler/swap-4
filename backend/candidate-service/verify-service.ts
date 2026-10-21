@@ -68,7 +68,7 @@ async function main(){
   const origin=option('origin','https://muskswap.club');
   const compact=process.argv.includes('--compact');
   const tokens=option('tokens','0x87033d521f1a5db206860f2688ca161719f85187').toLowerCase().split(',');
-  const amount=option('amount','1000000000000000000'),repetitions=process.argv.includes('--repeat')?2:1;
+  const initialAmount=option('amount','1000000000000000000'),repeatAmount=option('repeat-amount',initialAmount),repetitions=process.argv.includes('--repeat')?2:1;
   const chainId=Number(option('chain','56')),inputToken=option('input-token','0x55d398326f99059ff775485246999027b3197955').toLowerCase();
   const inputDecimals=Number(option('input-decimals','18'));
   if(![1,56,8453,42161,196,4663].includes(chainId)||!/^0x[0-9a-f]{40}$/.test(inputToken)||!Number.isInteger(inputDecimals)||inputDecimals<0||inputDecimals>255)throw Error();
@@ -77,7 +77,7 @@ async function main(){
   const connectAddress=option('connect-address','119.8.120.179');
   const requestPrefix=option('request-prefix','');
   if(!/^[a-zA-Z0-9_-]{0,64}$/.test(requestPrefix)||direct&&(!publicCheck||!traceChunks||!isIP(connectAddress)))throw Error();
-  if(!tokens.every(t=>/^0x[0-9a-f]{40}$/.test(t))||!/^[1-9]\d*$/.test(amount)||!Number.isInteger(waitMs)||waitMs<0||waitMs>60000)throw Error();
+  if(!tokens.every(t=>/^0x[0-9a-f]{40}$/.test(t))||![initialAmount,repeatAmount].every(a=>/^[1-9]\d*$/.test(a))||!Number.isInteger(waitMs)||waitMs<0||waitMs>60000)throw Error();
   // Explicit token suites use the caller's verified decimals (18 by default).
   const decimals=Number(option('decimals','18'));
   if(!Number.isInteger(decimals)||decimals<0||decimals>255)throw Error();
@@ -116,6 +116,7 @@ async function main(){
    if(waitMs)await delay(waitMs);
    let warm:Promise<void>|undefined;
    async function run(repeat:number){
+    const amount=repeat?repeatAmount:initialAmount;
     const start=performance.now(),elapsed=()=>Math.round((performance.now()-start)*10)/10;
     let first:number|undefined,firstLine:number|undefined,firstByte:number|undefined,count=0,end=false,complete=false,buffer='',bytes=0,firstGroups=0;
     const identities=new Map<string,number>(),states=new Map<string,number>(),events:unknown[]=[],chunks:unknown[]=[];
@@ -126,6 +127,7 @@ async function main(){
     const input={version:1,requestId:requestPrefix+randomUUID(),chainId,
       tokenIn:inputToken,tokenOut:token,
       amount,exactOutput,maxHops:4,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],children:[],...(history?{history:true}:{}),
+      ...(process.argv.includes('--metric')?{metric:true}:{}),
       tokenDecimals:{[inputToken]:inputDecimals,[token]:decimals},
       account:'0x1111111111111111111111111111111111111111',
       context:{recipient:'0x1111111111111111111111111111111111111111',finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};

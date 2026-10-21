@@ -69,8 +69,12 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
   // Prefer complete legal sequences without zero-active-liquidity pools. A
   // disconnected positive edge is not a route; wraps and internal fixed edges
   // have no ordinary-pool snapshot and are not classified as zero liquidity.
-  const liquid=sequences.map(s=>({...s,columns:s.columns.map(col=>col.filter(e=>
-    e.poolIndex===undefined||c.snapshots?.[e.poolIndex]?.depth!==0n))})).filter(s=>s.columns.every(col=>col.length));
+  const liquid=sequences.map(s=>({...s,columns:s.columns.map(col=>col.filter(e=>{
+    if(e.poolIndex===undefined)return true;
+    const p=c.pools[e.poolIndex],snapshot=c.snapshots?.[e.poolIndex];
+    if(p.protocol===3&&snapshot)return (e.leg.tokenOut.toLowerCase()===p.key.currency0.toLowerCase()?snapshot.reserve0:snapshot.reserve1)>0n;
+    return snapshot?.depth!==0n;
+  }))})).filter(s=>s.columns.every(col=>col.length));
   const selected=liquid.length?liquid:allowZeroLiquidityFallback?sequences:[];
   const used=[...new Map(selected.flatMap(s=>s.columns.flat()).map(e=>[legIdentity(e.leg),e])).values()];
   const amounts=referenceAmounts(c,used,BigInt(input.amount),input.exactOutput);

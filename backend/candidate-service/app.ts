@@ -9,9 +9,10 @@ const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
   const r=value as CandidateStreamRequest;
-  const fields=['version','requestId','chainId','tokenIn','tokenOut','amount','exactOutput','maxHops','context','account','first','last','knownPools','tokenDecimals','children','history'];
+  const fields=['version','requestId','chainId','tokenIn','tokenOut','amount','exactOutput','maxHops','context','account','first','last','knownPools','tokenDecimals','children','history','metric'];
   if(!r||Object.keys(r).some(k=>!fields.includes(k)))throw Error('INVALID_REQUEST_FIELDS');
   if(r.history!==undefined&&typeof r.history!=='boolean')throw Error('INVALID_REQUEST');
+  if(r.metric!==undefined&&typeof r.metric!=='boolean')throw Error('INVALID_REQUEST');
   if(!r||r.version!==1||typeof r.requestId!=='string'||r.requestId.length>128||!Number.isSafeInteger(r.chainId)||r.chainId===860621||
     !address(r.tokenIn)||!address(r.tokenOut)||r.tokenIn.toLowerCase()===r.tokenOut.toLowerCase()||
     typeof r.amount!=='string'||! /^[1-9]\d{0,77}$/.test(r.amount)||BigInt(r.amount)>=(1n<<256n)||
@@ -28,7 +29,7 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
   if(r.first.enabled&&r.first.tokenIn.toLowerCase()!==r.tokenIn.toLowerCase()||r.last.enabled&&r.last.tokenOut.toLowerCase()!==r.tokenOut.toLowerCase())throw Error('BOUNDARY_ENDPOINT_MISMATCH');
   return r;
 }
-export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQuote?:(chainId:number)=>QuoteService,candidateBenchmark=false){
+export function candidateApp(resolve:(chainId:number,metric?:boolean)=>CandidateService,resolveQuote?:(chainId:number,metric?:boolean)=>QuoteService,candidateBenchmark=false){
   const app=Fastify({logger:false,bodyLimit:256*1024});
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});
@@ -36,7 +37,7 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQ
   // exposes v3 quotes; the retired public v2 route is not registered.
   if(candidateBenchmark)app.post('/internal/benchmark/candidates',async(request,reply)=>{
     let input:CandidateStreamRequest,service:CandidateService;
-    try{input=validateRequest(request.body);service=resolve(input.chainId);}catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
+    try{input=validateRequest(request.body);service=resolve(input.chainId,input.metric===true);}catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
     const controller=new AbortController(),stream=new CandidateStream(controller.signal,5000,16*1024*1024,
       request.headers.accept===CANDIDATE_COMPACT_MEDIA);
     stream.once('error',()=>controller.abort());
@@ -51,11 +52,11 @@ export function candidateApp(resolve:(chainId:number)=>CandidateService,resolveQ
     let input:CandidateStreamRequest,service:QuoteService;
     try{
       input=validateRequest(request.body);
-      const deployment=quoteDeployment(input.chainId),adapters=new Set([
+      const deployment=quoteDeployment(input.chainId,input.metric===true),adapters=new Set([
         ...Object.entries(deployment.contracts).flatMap(([name,value])=>name.endsWith('Adapter')&&value?[value.toLowerCase()]:[]),
         ...Object.values(deployment.sourceAdapters??{}).map(a=>a.toLowerCase()),...(deployment.routerMarkets??[]).map(m=>m.adapter.toLowerCase())]);
       for(const boundary of [input.first,input.last])if(boundary.enabled&&boundary.internalMarket&&!adapters.has(boundary.adapter.toLowerCase()))throw Error('UNSUPPORTED_BOUNDARY');
-      service=resolveQuote(input.chainId);
+      service=resolveQuote(input.chainId,input.metric===true);
     }catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
     const controller=new AbortController(),stream=new CandidateStream(controller.signal);
     stream.once('error',()=>controller.abort());

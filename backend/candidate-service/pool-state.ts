@@ -9,9 +9,10 @@ import { WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
+import { METRIC_READER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/metric';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const hintId = (p:SourcePool) => `${p.manager ?? ''}:${p.id}`.toLowerCase();
-const rawId = (p:Pool) => p.protocol >= 2 ? managerPoolId(p) : p.pool;
+const rawId = (p:Pool) => p.protocol === 2 || p.protocol === 4 || p.protocol === 5 ? managerPoolId(p) : p.pool;
 const asHint = (p:Pool):SourcePool => ({ id: rawId(p), protocol: p.protocol as SourcePool['protocol'], manager: p.protocol >= 2 ? p.source : undefined,
   token0: p.key.currency0, token1: p.key.currency1, key: p.key, infinityKey: p.infinityKey, observations: [], sources: [], queriedTokens: [] });
 export const addressIdentityHint = (h:SourcePool) => h.sources.includes('goplus') && (h.protocol === 0 || h.protocol === 1) && /^0x[\da-f]{40}$/i.test(h.id) && h.queriedTokens.length > 0;
@@ -78,6 +79,26 @@ export class PoolState {
     return [...ready,...rows.flatMap(r=>r.status==='fulfilled'&&r.value?[r.value]:[])];
   }
   private async readBatch(hints:SourcePool[]):Promise<(PoolRecord | undefined)[]> {
+    if(hints.some(h=>h.protocol===3)) {
+      const metric=hints.filter(h=>h.protocol===3),ordinary=hints.filter(h=>h.protocol!==3);
+      const rows=await this.client.call<{valid:boolean;token0:Address;token1:Address;balance0:bigint;balance1:bigint}[]>(
+        this.chain.deployment.metric!.adapter,METRIC_READER_ABI,'readPools',[metric.map(h=>h.id)]);
+      const at=Date.now(), found=new Map<string,PoolRecord|undefined>();
+      metric.forEach((h,i)=>{const r=rows[i],pool=this.resolve(h);
+        const reversed=!!pool&&r?.token0.toLowerCase()===pool.key.currency1;
+        if(!r?.valid||!pool||(reversed?r.token1.toLowerCase()!==pool.key.currency0:r.token0.toLowerCase()!==pool.key.currency0||r.token1.toLowerCase()!==pool.key.currency1)){this.negatives.set(hintId(h),at);return;}
+        // Metric can sell from one-sided inventory. Depth is an availability
+        // flag here; balances with different units must not rank oracle pools.
+        found.set(hintId(h),{pool,observedAt:at,snapshot:{state:r.balance0||r.balance1?1:2,depth:r.balance0||r.balance1?1n:0n,
+          reserve0:reversed?r.balance1:r.balance0,reserve1:reversed?r.balance0:r.balance1,sqrtPriceX96:0n,tick:0,lpFee:0,protocolFee:0}});
+      });
+      // Metric inventory is not a constant-product or CL snapshot; formulaAmount
+      // deliberately leaves this protocol to the actual pool swap quotation.
+      this.seed([...found.values()].filter((r):r is PoolRecord=>!!r));
+      while(this.negatives.size>20000)this.negatives.delete(this.negatives.keys().next().value!);
+      if(ordinary.length)(await this.readBatch(ordinary)).forEach((r,i)=>found.set(hintId(ordinary[i]),r));
+      return hints.map(h=>found.get(hintId(h)));
+    }
     const jobs:{ protocol: Pool['protocol'];source: Address;ids: Hex[] }[] = [], jobPools:Pool[][] = [], jobOwners:number[][] = [];
     const queries:{ protocol: 0 | 1;source: Address;reader: Address;id: Hex }[] = [], identityOwners:number[] = [];
     hints.forEach((h, i) => {
@@ -103,6 +124,11 @@ export class PoolState {
     const p = this.chain.profile;
     if (!h.token0 || !h.token1 || h.token0.toLowerCase() === h.token1.toLowerCase()) return;
     const [currency0, currency1] = orderedTokens(h.token0, h.token1), base = { sourceIndex: 0n, reader: ZERO as Address };
+    if(h.protocol===3) {
+      const metric=this.chain.deployment.metric;
+      if(!metric||h.manager?.toLowerCase()!==metric.factory.toLowerCase()||!/^0x[\da-f]{40}$/i.test(h.id))return;
+      return {...base,protocol:3,source:metric.factory,pool:h.id as Address,key:{currency0,currency1,fee:0,tickSpacing:0,hooks:ZERO}};
+    }
     if (h.protocol === 2 || h.protocol === 4 || h.protocol === 5) {
       const source = h.protocol === 2 ? p.sources.v4Sources.find((s) => s.manager.toLowerCase() === h.manager?.toLowerCase()) :
         p.sources.infinitySources?.find((s) => s.protocol === h.protocol && s.manager.toLowerCase() === h.manager?.toLowerCase());
@@ -155,6 +181,7 @@ export class PoolState {
     try {
  bindCandidatePools([pool], this.chain.deployment, { context: { recipient: this.chain.deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } });
       const hash = this.chain.profile.initCodeHashes[pool.source.toLowerCase()];
+      if(pool.protocol===3)return /^0x[\da-f]{40}$/i.test(pool.pool)&&pool.pool!==ZERO&&pool.key.currency0!==ZERO&&pool.key.currency0.toLowerCase()<pool.key.currency1.toLowerCase();
       if (pool.protocol === 0 && hash) return computeV2PoolAddress(pool.source, pool.key.currency0, pool.key.currency1, hash).toLowerCase() === pool.pool.toLowerCase();
       if (pool.protocol === 1 && hash) {
  const s = this.chain.profile.sources.v3Sources.find((s) => s.factory.toLowerCase() === pool.source.toLowerCase())!;

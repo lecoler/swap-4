@@ -1,7 +1,7 @@
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { Candidates, Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { bindCandidatePools } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { managerPoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { managerPoolId, isManagerPool } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { CandidateChain } from './chains';
 import { connectedSequences } from './routes';
@@ -16,7 +16,7 @@ export function connectionScope(input:CandidateStreamRequest, hints:SourcePool[]
     amount: BigInt(input.amount), largestPoolIds: [], depthFiltered: false, context: input.context };
   const used = new Set(connectedSequences(request, c, input,check).flatMap((s) => s.columns.flatMap((col) => col.flatMap((e) => e.poolIndex === undefined ? [] : [e.poolIndex]))));
   const pools = known.filter((_, i) => used.has(i));
-  const identities = new Set(pools.map((p) => `${p.protocol >= 2 ? p.source : ''}:${p.protocol >= 2 ? managerPoolId(p) : p.pool}`.toLowerCase()));
+  const identities = new Set(pools.map((p) => `${p.protocol >= 2 ? p.source : ''}:${isManagerPool(p.protocol) ? managerPoolId(p) : p.pool}`.toLowerCase()));
   const endpoints = [input.first.enabled ? input.first.tokenOut : input.tokenIn, input.last.enabled ? input.last.tokenIn : input.tokenOut].map((t) => t.toLowerCase());
   // Only endpoint-associated address hints join the existing depth call. No
   // token crawling or standalone identity RPC is introduced.

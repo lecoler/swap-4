@@ -11,6 +11,7 @@ import type { SourcePool, PoolSourceRequest } from '../../src/ecosystems/evm/fea
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateChain } from './chains';
 import { uniswapSource } from './uniswap';
+import { metricSources } from './metric';
 // v2 has no source concurrency queue, including the HTTP connection pool.
 // Legacy proxy callers keep their existing transport defaults.
 const sourceAgent = new Agent({ keepAlive: true, maxSockets: Infinity, maxTotalSockets: Infinity, maxFreeSockets: 4 });
@@ -62,6 +63,7 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
   if (tokenIn.toLowerCase() === tokenOut.toLowerCase()) return [];
   const r:PoolSourceRequest = { chainId: input.chainId, tokenIn, tokenOut, tokenDecimals: input.tokenDecimals }, sources:Source[] = [];
   const uniswap = uniswapSource(input, chain, process.env.CANDIDATE_UNISWAP_API_KEY);if (uniswap)sources.push(uniswap);
+  sources.push(...metricSources(input,chain));
   const add = (id:string, quota:string, key:string, timeoutMs:number, run:Source['run']) => sources.push({ id, quota, key, timeoutMs, run });
   const sample = transitSample(r, p);
   if (sample) {

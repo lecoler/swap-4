@@ -113,6 +113,9 @@ export class CandidateService {
     };
     const integrate=async(result:SourceResult,records:PoolRecord[]=[],urgent=false,cachedOnly=false)=>{
       if(!live())return;
+      // Shared storage can already contain Metric pools from newer clients.
+      // An older client must not receive a route using an unknown adapter.
+      records=records.filter(r=>r.pool.protocol!==3||!!this.chain.deployment.metric);
       const upstream=upstreamGroups(input,result.routes,this.state);
       const routeUpdates=upstream.groups.filter(g=>sent.get(g.id)!==g.revision);
       if(routeUpdates.length){
@@ -218,7 +221,7 @@ export class CandidateService {
     if(supplement)jobs.push(supplement.then(pools=>consume(pools.map(pool=>({pool,observedAt:0})))));
     const sources=this.sources(input,this.chain);
     const pairKey=stableHash([input.chainId,endpoints.map(t=>t.toLowerCase()),this.chain.profile.sources,this.chain.deployment]);
-    const pairSources=new Set(['pancake','transit','tokenpocket','uniswap']);
+    const pairSources=new Set(['pancake','transit','tokenpocket','uniswap','metric-route']);
     for(const id of pairSources){
       const saved=this.discovery.pair(`${id}:${pairKey}`,timing.cacheMs);
       if(saved.pools.length||saved.routes.length)jobs.push(integrate(saved));

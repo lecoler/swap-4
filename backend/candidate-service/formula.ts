@@ -68,6 +68,7 @@ export function fixedFeeModel(p:Pool,rules:HookFormulaRules={}):boolean{
 /** Indicative shortlist only; unsupported amounts stay available to the real quote. */
 export function formulaAmount(p:Pool,s:PoolSnapshot|undefined,tokenIn:Address,amount:bigint,eo:boolean,
   v2Fee?:number,rules:HookFormulaRules={}):bigint|undefined{
+  if(p.protocol===3)return undefined; // Metric inventory is not a Uniswap pricing formula.
   if(p.protocol!==2&&p.protocol!==4)return estimatePoolAmount(p,s,tokenIn,amount,eo,v2Fee);
   if(!fixedFeeModel(p,rules)||!s||s.state!==1)return undefined;
   // CL uses the same Q96/L virtual reserves; Infinity's directional protocol

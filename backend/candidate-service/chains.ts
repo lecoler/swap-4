@@ -13,9 +13,10 @@ import { CANDIDATE_SERVICES } from '../../src/ecosystems/evm/domains/swap-aggreg
 // have been established yet. Passive Hooks are identified from their permissions.
 const hookFormulaRules:Readonly<Record<number, HookFormulaRules>> = {};
 const entries = { 56: [bscSourceProfile, BSC_DISCOVERY_POLICY], 1: [ethereumSourceProfile, ETHEREUM_DISCOVERY_POLICY], 8453: [baseSourceProfile, BASE_DISCOVERY_POLICY], 42161: [arbitrumSourceProfile, ARBITRUM_DISCOVERY_POLICY], 4663: [robinhoodSourceProfile, ROBINHOOD_DISCOVERY_POLICY], 196: [xlayerSourceProfile, XLAYER_DISCOVERY_POLICY] } as const;
-export function candidateChain(chainId:number) {
+export function candidateChain(chainId:number,metric=true) {
   const entry = entries[chainId as keyof typeof entries];if (!entry) throw Error('CANDIDATE_CHAIN_UNSUPPORTED');
-  const deployment = getAggregatorDeployment(chainId);if (!deployment) throw Error('CANDIDATE_DEPLOYMENT_MISSING');
+  const configured = getAggregatorDeployment(chainId);if (!configured) throw Error('CANDIDATE_DEPLOYMENT_MISSING');
+  const deployment=metric?configured:{...configured,metric:undefined};
   const original = entry[0](), source = { ...original, networks: { ...original.networks } };
   // Browser profiles intentionally omit some direct APIs. Server support is
   // independent: use the adapters validated for this chain, without proxy URLs.
@@ -39,8 +40,8 @@ export function candidateChain(chainId:number) {
   return { profile: getAggregatorProfile(chainId), source, policy: entry[1], deployment, hookFormulaRules: hookFormulaRules[chainId] ?? {} };
 }
 export type CandidateChain = ReturnType<typeof candidateChain>;
-export function quoteDeployment(chainId:number) {
-  const deployment=candidateChain(chainId).deployment,quoter=CANDIDATE_SERVICES[chainId]?.quoter;
+export function quoteDeployment(chainId:number,metric=true) {
+  const deployment=candidateChain(chainId,metric).deployment,quoter=CANDIDATE_SERVICES[chainId]?.quoter;
   if(!quoter)throw Error('LAYERED_QUOTER_NOT_CONFIGURED');
   return {...deployment,contracts:{...deployment.contracts,LayeredPathQuoter:quoter}};
 }

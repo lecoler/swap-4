@@ -155,7 +155,8 @@ test('quote HTTP streams the compact winner and rejects an unconfigured internal
     await send(event([group(1)]));
     await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
   },async()=>{calls++;return found();});
-  const app=candidateApp(()=>{throw Error('LEGACY_ROUTE_NOT_USED');},()=>s);
+  const capabilities:boolean[]=[];
+  const app=candidateApp(()=>{throw Error('LEGACY_ROUTE_NOT_USED');},(_chain,metric)=>{capabilities.push(metric===true);return s;});
   try{
     for(const url of ['/v2/candidates','/v2/quote','/internal/benchmark/candidates','/health','/v2/health','/v3/health'])
       assert.equal((await app.inject({method:'POST',url,payload:{}})).statusCode,404);
@@ -175,6 +176,11 @@ test('quote HTTP streams the compact winner and rejects an unconfigured internal
         tokenIn:a,tokenOut:b,adapter:'0x0000000000000000000000000000000000000001'}})});
     assert.equal(invalid.statusCode,400);
     assert.equal(calls,1);
+    assert.deepEqual(capabilities,[false]);
+    const updated=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},payload:stringifyCandidates({...input,metric:true})});
+    assert.equal(updated.statusCode,200);assert.deepEqual(capabilities,[false,true]);
+    const malformed=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},payload:stringifyCandidates({...input,metric:'yes'})});
+    assert.equal(malformed.statusCode,400);
   }finally{await app.close();}
 });
 

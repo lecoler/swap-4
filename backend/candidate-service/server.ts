@@ -16,7 +16,7 @@ const mysql=process.env.CANDIDATE_MYSQL_URL,redis=process.env.CANDIDATE_REDIS_UR
 if(!mysql||!redis)throw Error('CANDIDATE_DATABASE_CONFIGURATION_REQUIRED');
 const background=await configuredSubgraphs(code=>console.error(code));
 const store=await MysqlRedisPoolStore.connect(mysql,redis,code=>console.error(code),process.env.CANDIDATE_MYSQL_CA);
-const work=new SharedWork(undefined,code=>console.error(code)),services=new Map<number,CandidateService>();
+const work=new SharedWork(undefined,code=>console.error(code)),services=new Map<string,CandidateService>();
 const probeArtifacts=JSON.parse(await readFile(new URL('./quote-probe.json',import.meta.url),'utf8')) as ProbeArtifacts;
 const computer=new ComputePool(2,undefined,256,()=>{
   console.error('COMPUTE_POOL_FAILED');
@@ -25,20 +25,21 @@ const computer=new ComputePool(2,undefined,256,()=>{
   setTimeout(()=>process.exit(1),5000).unref();
   void app.close().finally(()=>process.exit(1));
 });
-const resolve=(chainId:number)=>{
-  let service=services.get(chainId);if(service)return service;
-  const chain=candidateChain(chainId),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
+const serviceKey=(chainId:number,metric:boolean)=>`${chainId}:${metric&&!!candidateChain(chainId).deployment.metric}`;
+const resolve=(chainId:number,metric=false)=>{
+  const key=serviceKey(chainId,metric);let service=services.get(key);if(service)return service;
+  const chain=candidateChain(chainId,metric),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
   const state=new PoolState(chain,candidateRpc(chainId,url,work));
   service=new CandidateService(chain,state,store,work,undefined,code=>console.error(code),
     input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)),computer);
-  services.set(chainId,service);return service;
+  services.set(key,service);return service;
 };
-const quotes=new Map<number,QuoteService>();
-const app=candidateApp(resolve,chainId=>{
-  let service=quotes.get(chainId);if(service)return service;
-  const candidates=resolve(chainId);
-  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code),store);
-  quotes.set(chainId,service);return service;
+const quotes=new Map<string,QuoteService>();
+const app=candidateApp(resolve,(chainId,metric=false)=>{
+  const key=serviceKey(chainId,metric);let service=quotes.get(key);if(service)return service;
+  const candidates=resolve(chainId,metric);
+  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId,metric),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code),store);
+  quotes.set(key,service);return service;
 });
 app.addHook('onClose',async()=>{
   await background.close();

@@ -26,6 +26,10 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 后端按真实金额选路、执行本轮单腿探测，逐次返回胜出 plan；前端继续固定路线刷新及交易编码。新接口与 Nginx 已部署，未保留公网候选兼容入口。只读探测通过 RPC `stateOverride` 运行，不广播合约部署；节点须支持此能力。字段、未知结果边界及接入方式统一见[流式报价设计](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)。
 
+报价 memo 的区块标记与 RPC 区块号不能混用：Arbitrum 系链（包括 Robinhood）的 `block.number` 是祖先链高度。`LegProbeQuoter` 同次模拟通过 ArbSys 返回本链高度用于后续 `eth_call`，memo 内仍保留原有 `block.number` 校验；其他 EVM 无 ArbSys 时沿用 `block.number`。这不增加 RPC，也不修改已部署主入口。若把 memo 高度直接当 RPC block tag，跨批报价会回滚 `InvalidRequest`。
+
+[Metric 三链接入](../../docs/trading/swap-aggregator/metric.md)包含独立适配器、官方池目录和路线源。支持该适配器的客户端传 `metric: true`；未传时不启用 Metric，包含已缓存池的过滤，保证前后端可分步发布。
+
 Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
 `fast-quote.ts` 提供后端独立快报：BSC 复用旧 QuoteFacade 的路线发现并按当前合约重报，其余五链使用 FastPathQuoter。快报和完整寻优并行，返回路线中的池直接补入本轮候选和目录缓存；不等待前端下一次 `knownPools`。去重、固定边界、子母币和深度时效见[快报规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端独立快报与池来源)。前端仍只有同一条 v3 流，PGP 不变。
@@ -77,7 +81,7 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
 - 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v3-与逐腿报价验证)。
 - 独立快报与完整寻优的同块对照：`benchmark-service.mjs --fast-compare`，参数、来源重放及 RPC 口径见[快报验证工具](../../docs/trading/swap-aggregator/fast-path-quoter.md#验证)。只输出公开池身份和测量结果，不展示运行配置。
-- 历史报价对照：同一工具用 `--history-compare --chains=56 --output=../../.tmp/history-quotes/comparison.json`。两组均启用后端快报/完整报价、空候选缓存及同区块来源重放；仅第二组复用第一组的历史赢家。记录 `historyMs`（路径到达）、首个有效数量、`frontendHistory` RPC、完整流程和最终数量。节点耗时仍可能改变来源合批，不能把历史命中试验宣称为全部冷缓存。公网 `dist/verify-service.mjs --public --history --repeat` 只验证路线事件和实时报价，不冒充浏览器固定重报计时。
+- 历史报价对照：同一工具用 `--history-compare --chains=56 --output=../../.tmp/history-quotes/comparison.json`。两组均启用后端快报/完整报价、空候选缓存及同区块来源重放；仅第二组复用第一组的历史赢家。可加 `--history-amount-multiplier=2`，在同一池来源重放下补测金额翻倍的无历史对照及历史命中；金额变更的对照组不提前更新历史缓存。记录 `historyMs`（路径到达）、首个有效数量、`frontendHistory` RPC、完整流程和最终数量。节点耗时仍可能改变来源合批，不能把历史命中试验宣称为全部冷缓存。公网 `dist/verify-service.mjs --public --history --repeat` 可用 `--repeat-amount=<最小单位整数>` 检查第二次改变金额；只验证路线事件和实时报价，不冒充浏览器固定重报计时。
 - 新报价路径对照：本目录以程序正常加载后端配置后，运行 `node --import tsx benchmark-service.mjs --quote-local --output=../../.tmp/backend-candidates-validation/stream-quote-five.json`；再用 `--quote-replay --input=<前述报告> --output=<另一个报告>` 比较同候选、同区块的公式报价与执行探测。默认使用五个 BSC 样本、10 USDT EI、两个计算线程及 5 秒缓存；本地空内存目录不代表线上 MySQL/Redis/CDN 性能。无余额或授权的测试账户会产生未知探测结果，实际失败腿过滤由有资金/授权的合约夹具单独验证。
 - 细分 RPC 延迟时加 `--rpc-timing`，只记录 HTTP 发送前等待、响应头/正文时间和状态码，不记录 URL、请求头或配置值。`--quote-local` 同时记录来源、范围筛选/路线计算线程耗时、逐条报价交付时刻与最终覆盖状态；加 `--modes=quote` 只测当前 v3，默认保留候选模式对照。重放可加 `--rounds=6 --batches=first --padded`，轮换执行普通报价、附带等量无关代码覆盖的普通报价和实际探测，避免把单次网络波动当成算法差异。发送前等待不能直接当成应用队列；HTTP 响应等待也不能直接当成 EVM 计算时间。
 - 多链内部候选验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测本地缓存请求；压力选项不向正式接口发压测。`--deployed` 使用已核验查询合约，仅注入 Gas 测量器。此工具的旧公网候选模式已不可用；正式 v3 流用上述 `verify-service` 验证。

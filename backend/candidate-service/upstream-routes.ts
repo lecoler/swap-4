@@ -12,6 +12,7 @@ export function upstreamGroups(input:CandidateStreamRequest,routes:SourceRoute[]
   const groups:CandidateGroup[]=[],all:Pool[]=[];
   for(const route of routes){
     const pools=route.pools.map((p,i):Pool|undefined=>{
+      if(p.protocol===3)return state.identify([p])[0];
       const source=route.factories[i],v4=state.chain.profile.sources.v4Sources.find(s=>s.manager.toLowerCase()===source);
       if(p.protocol===undefined||p.protocol>2||!p.token0||!p.token1||p.protocol===2&&!p.key||p.protocol===1&&p.fee===undefined)return;
       return {protocol:p.protocol,source,reader:v4?.stateView??ZERO,sourceIndex:0n,pool:p.protocol===2?ZERO:p.id as Pool['pool'],
