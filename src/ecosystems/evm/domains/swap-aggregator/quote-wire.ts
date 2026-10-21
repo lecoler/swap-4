@@ -1,5 +1,6 @@
 import type { Address, Hex } from 'viem';
 import type { RouteQuote } from './types';
+import type { HistoryRoute } from './history-route';
 
 type WireSegment = {
   segment: RouteQuote['plan']['segments'][number]['segment'];
@@ -12,6 +13,7 @@ export type WireQuote = Omit<RouteQuote, 'amountIn' | 'amountOut' | 'feeAmount' 
 type Envelope = { version: 1; requestId: string; sequence: number };
 export type QuoteStreamEvent = Envelope & (
   { type: 'quote'; routeId: Hex; quote: WireQuote; quotedAt: number; expiresAt: number; blockNumber?: string }
+  | { type: 'history'; routeId: Hex; route: HistoryRoute }
   | { type: 'end'; complete: boolean; sourcesComplete: boolean; evaluationComplete: boolean; hasQuote: boolean }
   | { type: 'error'; code: 'QUOTE_FAILED' | 'SOURCE_PREPARATION_FAILED' }
 );

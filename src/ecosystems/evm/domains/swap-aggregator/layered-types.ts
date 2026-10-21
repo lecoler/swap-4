@@ -14,6 +14,8 @@ export interface CandidateStreamRequest {
   amount: string; exactOutput: boolean; maxHops: number; context: SearchRequest['context'];
   account?: Address; first: Boundary; last: Boundary; knownPools: readonly Pool[];
   tokenDecimals: Record<string, number>;
+  /** Opt-in so already published clients continue accepting the v3 event stream. */
+  history?: boolean;
   children: readonly { token: Address; factory: Address; parents: readonly Address[]; router?: Address }[];
 }
 interface Envelope { version: 1; requestId: string; sequence: number }

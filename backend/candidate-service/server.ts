@@ -37,7 +37,7 @@ const quotes=new Map<number,QuoteService>();
 const app=candidateApp(resolve,chainId=>{
   let service=quotes.get(chainId);if(service)return service;
   const candidates=resolve(chainId);
-  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code));
+  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code),store);
   quotes.set(chainId,service);return service;
 });
 app.addHook('onClose',async()=>{
@@ -45,6 +45,7 @@ app.addHook('onClose',async()=>{
   await computer.close();
   await Promise.all([...services.values()].map(async service=>{if(!await service.flush())console.error('POOL_WRITE_PENDING_AT_CLOSE');}));
   closeSourceConnections();
+  await Promise.all([...quotes.values()].map(service=>service.flushHistory()));
   await store.close();
 });
 await app.listen({host:process.env.CANDIDATE_HOST??'127.0.0.1',port:Number(process.env.CANDIDATE_PORT??18066)});

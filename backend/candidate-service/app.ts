@@ -9,8 +9,9 @@ const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
   const r=value as CandidateStreamRequest;
-  const fields=['version','requestId','chainId','tokenIn','tokenOut','amount','exactOutput','maxHops','context','account','first','last','knownPools','tokenDecimals','children'];
+  const fields=['version','requestId','chainId','tokenIn','tokenOut','amount','exactOutput','maxHops','context','account','first','last','knownPools','tokenDecimals','children','history'];
   if(!r||Object.keys(r).some(k=>!fields.includes(k)))throw Error('INVALID_REQUEST_FIELDS');
+  if(r.history!==undefined&&typeof r.history!=='boolean')throw Error('INVALID_REQUEST');
   if(!r||r.version!==1||typeof r.requestId!=='string'||r.requestId.length>128||!Number.isSafeInteger(r.chainId)||r.chainId===860621||
     !address(r.tokenIn)||!address(r.tokenOut)||r.tokenIn.toLowerCase()===r.tokenOut.toLowerCase()||
     typeof r.amount!=='string'||! /^[1-9]\d{0,77}$/.test(r.amount)||BigInt(r.amount)>=(1n<<256n)||

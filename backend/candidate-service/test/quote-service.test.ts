@@ -12,6 +12,9 @@ import { rpcPriority } from '../work';
 import { candidateApp } from '../app';
 import { stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { FastQuote } from '../fast-quote';
+import { MemoryPoolStore } from '../storage';
+import { historyLegs,historyWrites,historyPairKey,historyScope } from '../../../src/ecosystems/evm/domains/swap-aggregator/history-route';
+import { encodeAbiParameters,parseAbiParameters } from 'viem';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2],zero=EMPTY_BOUNDARY.adapter;
 const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
 const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
@@ -29,6 +32,39 @@ function service(stream:CandidateService['stream'],search:AggregatorClient['sear
   class MockQuoteService extends QuoteService {protected createClient(){return client;}}
   return new MockQuoteService({stream},client,undefined,false);
 }
+
+test('history is a zero-RPC event; live producers start in parallel and a completed winner updates Redis identities',async()=>{
+  const store=new MemoryPoolStore(),scope=historyScope(chain.deployment),seed=quote();
+  seed.plan.segments[0].segment.adapter=chain.deployment.contracts.PancakeV2Adapter!;
+  seed.plan.segments[0].segment.params.hopData=[encodeAbiParameters(parseAbiParameters('address'),[a])];
+  await store.saveHistorical(historyWrites(scope,historyLegs(seed.plan,chain.deployment),Date.now()-100));
+  const release=deferred(),gotHistory=deferred(),out:QuoteStreamEvent[]=[];let fastStarted=false,fullStarted=false,rpc=0;
+  const client=new AggregatorClient(chain.deployment);client.call=async()=>{rpc++;throw Error('UNEXPECTED_RPC');};
+  const fast:FastQuote=async()=>{fastStarted=true;await release.promise;return {pools:[],groups:[group(1)],result:found(seed)};};
+  const s=new QuoteService({stream:async(_r,send)=>{fullStarted=true;await release.promise;await send({version:1,requestId:'round',sequence:1,type:'end',complete:true});}},client,undefined,fast,undefined,store);
+  const running=s.stream({...input,history:true},async e=>{out.push(e);if(e.type==='history')gotHistory.resolve();},new AbortController().signal);
+  await gotHistory.promise;assert.equal(rpc,0);assert.equal(fastStarted,true);assert.equal(fullStarted,true);
+  assert.equal(out[0].type,'history');assert.ok(!JSON.stringify(out[0]).includes('amountOut'));
+  release.resolve();await running;await s.flushHistory();
+  assert.deepEqual(out.map(e=>e.type),['history','quote','end']);
+  assert.deepEqual(out.map(e=>e.sequence),[1,2,3]);
+  const saved=(await store.historical(historyPairKey(scope,a,b)))[0]!;
+  assert.ok(saved.observedAt>Date.now()-100);
+  const old:QuoteStreamEvent[]=[];
+  await s.stream(input,async e=>{old.push(e);},new AbortController().signal);
+  assert.equal(old.some(e=>e.type==='history'),false);
+});
+
+test('slow or failed history cannot hold the first live quote or change quote completion',async()=>{
+  const out:QuoteStreamEvent[]=[],first=deferred(),tail=deferred();
+  const client=new AggregatorClient(chain.deployment);
+  const s=new QuoteService({stream:async(_r,send)=>{await tail.promise;await send({version:1,requestId:'round',sequence:1,type:'end',complete:true});}},client,undefined,
+    async()=>({pools:[],groups:[group(1)],result:found()}),undefined,
+    {historical:()=>new Promise(()=>{}),saveHistorical:async()=>{}});
+  const started=Date.now(),running=s.stream({...input,history:true},async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
+  await first.promise;assert.ok(Date.now()-started<100);tail.resolve();await running;
+  assert.ok(out.at(-1)?.type==='end');assert.equal(out.some(e=>e.type==='history'),false);
+});
 test('decimal wire retains uint256 values and rejects lossy/noncanonical input',()=>{
   const q=quote((1n<<256n)-1n);assert.deepEqual(decodeQuote(JSON.parse(JSON.stringify(encodeQuote(q)))),q);
   for(const value of ['01','-1','1e18',123,((1n<<256n)).toString()])

@@ -29,8 +29,8 @@ export class CandidateStream extends Readable {
   }
   async send(event:CandidateStreamEvent | QuoteStreamEvent){
     if(this.destroyed||this.signal.aborted)throw Error('CANDIDATE_STREAM_CLOSED');
-    const quoteEvent=event.type==='quote'||event.type==='error'||'sourcesComplete' in event;
-    const flush=event.type==='candidates'||event.type==='quote';
+    const quoteEvent=event.type==='quote'||event.type==='history'||event.type==='error'||'sourcesComplete' in event;
+    const flush=event.type==='candidates'||event.type==='quote'||event.type==='history';
     const line=(quoteEvent?JSON.stringify(event):this.compact?JSON.stringify(this.encode(event as CandidateStreamEvent)):stringifyCandidates(event))+'\n'+(flush?deliveryTail:'');
     if(this.readableLength+Buffer.byteLength(line)>this.maxBytes){
       const error=Error('CANDIDATE_STREAM_TOO_LARGE');this.destroy(error);throw error;

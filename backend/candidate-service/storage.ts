@@ -7,6 +7,7 @@ import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/p
 import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { HistoryRoute, HistoryWrite, HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 
 export interface PoolRecord { pool: Pool; observedAt: number; snapshot?: PoolSnapshot }
 export type ReadyRows=(rows:PoolRecord[])=>void|Promise<void>;
@@ -36,7 +37,8 @@ export function mergeRecord(old:PoolRecord|undefined,row:PoolRecord):PoolRecord 
   if(hasState(row)&&(!old||!hasState(old)||row.observedAt>old.observedAt))return row;
   return old??{pool:row.pool,observedAt:0};
 }
-export class MemoryPoolStore implements PoolStore {
+export class MemoryPoolStore implements PoolStore, HistoryStore {
+  private history=new Map<string,HistoryRoute>();
   private rows=new Map<string,PoolRecord>();
   private groups=new Map<string,{expires:number;value:CandidateGroup[]}>();
   constructor(private maxEntries=10000){}
@@ -54,12 +56,22 @@ export class MemoryPoolStore implements PoolStore {
   }
   async candidates(key:string){const entry=this.groups.get(key);if(entry&&entry.expires>Date.now())return entry.value;this.groups.delete(key);}
   async saveCandidates(key:string,value:CandidateGroup[],ttlMs:number){this.groups.set(key,{value,expires:Date.now()+ttlMs});while(this.groups.size>256)this.groups.delete(this.groups.keys().next().value!);}
+  async historical(key:string){return ['direct','derived'].map(kind=>{const k=`${key}:${kind}`,r=this.history.get(k);if(r&&r.expiresAt>Date.now())return r;this.history.delete(k);return undefined;});}
+  async saveHistorical(rows:readonly HistoryWrite[]){
+    for(const {key,route} of rows)if(route.expiresAt>Date.now()&&(!this.history.has(key)||this.history.get(key)!.observedAt<route.observedAt)){
+      this.history.delete(key);this.history.set(key,route);
+    }
+    while(this.history.size>2048)this.history.delete(this.history.keys().next().value!);
+  }
 }
 
 // Late SQL fills must not replace a new index or a newer depth observation.
 const FILL_INDEX="if (redis.call('GET',KEYS[2]) or '0')==ARGV[1] then return redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end return false";
 const FILL_STATE="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(old).observedAt>=tonumber(ARGV[1]) then return old end; redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return ARGV[2]";
-export class MysqlRedisPoolStore implements PoolStore {
+// Production Redis 6.0 supports PX, not PXAT. The record's absolute expiresAt
+// remains authoritative; the key also gets only its remaining lifetime.
+export const FILL_HISTORY="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(old).observedAt>=tonumber(ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return 1";
+export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
   private writtenIdentities=new Map<string,string>();
   private constructor(private db:MysqlPool,private redis:ReturnType<typeof createClient>){}
   static async connect(mysqlUrl:string,redisUrl:string,onError:(kind:string)=>void,caFile?:string) {
@@ -173,5 +185,12 @@ export class MysqlRedisPoolStore implements PoolStore {
   }
   async candidates(key:string){const data=await this.redis.get(`${CANDIDATE_CACHE_REVISION}:groups:${key}`);return data?parseCandidates(data) as CandidateGroup[]:undefined;}
   async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){await this.redis.set(`${CANDIDATE_CACHE_REVISION}:groups:${key}`,stringifyCandidates(groups),{PX:Math.max(1,Math.floor(ttlMs))});}
+  async historical(key:string){return (await this.redis.mGet([`${key}:direct`,`${key}:derived`])).map(data=>data?JSON.parse(data) as HistoryRoute:undefined);}
+  async saveHistorical(rows:readonly HistoryWrite[]){
+    const current=rows.filter(r=>r.route.expiresAt>Date.now());if(!current.length)return;
+    const tx=this.redis.multi();
+    for(const {key,route} of current)tx.eval(FILL_HISTORY,{keys:[key],arguments:[String(route.observedAt),JSON.stringify(route),String(Math.max(1,route.expiresAt-Date.now()))]});
+    await tx.exec();
+  }
   async close(){await Promise.all([this.db.end(),this.redis.quit()]);}
 }

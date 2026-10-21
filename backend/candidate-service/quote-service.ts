@@ -11,11 +11,16 @@ import { rpcPriority, WorkPriority } from './work';
 import { rpcSignal } from './rpc';
 import { contractFastQuote, type FastQuote } from './fast-quote';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
+import { historyLegs, historyScope, historyPairKey, historyRouteId, historyWrites, validateHistoryRoute, type HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
+import { allowedSequence } from './routes';
+import { candidateChain } from './chains';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
+  private writes=new Set<Promise<void>>();
+  async flushHistory(){await Promise.all(this.writes);}
   constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
-    private fast:FastQuote|false=contractFastQuote,private report:(code:string)=>void=()=>{}) {}
+    private fast:FastQuote|false=contractFastQuote,private report:(code:string)=>void=()=>{},private history?:HistoryStore) {}
   async stream(input: CandidateStreamRequest, send: (event: QuoteStreamEvent) => Promise<void>, signal: AbortSignal) {
     const client = this.createClient();
     let sequence = 0, done = false, fastDone=!this.fast, sourcesComplete = false, evaluationComplete = true, sourceFailed = false, quoteFailed = false;
@@ -54,6 +59,27 @@ export class QuoteService {
         routeId: stableHash(planStructure(quote.plan)), quote: encodeQuote(quote), quotedAt: at, expiresAt: at + 5000,
         ...(blockNumber===undefined?{}:{blockNumber:blockNumber.toString()}) });
     };
+    const scope=this.history?historyScope(client.deployment):'';
+    // Redis is optional for this lane. It cannot hold up the two quote producers.
+    let historyTimer:ReturnType<typeof setTimeout>|undefined;
+    const historical=input.history&&this.history?Promise.race([
+      this.history.historical(historyPairKey(scope,input.tokenIn,input.tokenOut)),
+      new Promise<undefined>(resolve=>{historyTimer=setTimeout(()=>resolve(undefined),150);}),
+    ]).then(rows=>{
+      clearTimeout(historyTimer);
+      if(!rows||!current())return;
+      for(const route of rows){
+        if(!route)continue;
+        try{
+          validateHistoryRoute(route,input,client.deployment);
+          const chain=candidateChain(input.chainId);
+          if(!allowedSequence([input.tokenIn,...route.legs.map(l=>l.tokenOut)],{...input,wrappedNative:chain.profile.wrappedNative,commonTokens:chain.source.common},true))continue;
+        }catch{continue;} // A stale boundary/configuration is a history miss, not a quote failure.
+        const job=publishing.then(async()=>{if(current()&&!winner)await send({version:1,requestId:input.requestId,sequence:++sequence,
+          type:'history',routeId:historyRouteId(route.legs),route});});
+        publishing=job.catch(()=>{});return job;
+      }
+    }).catch(()=>{clearTimeout(historyTimer);if(current())this.report('HISTORY_READ_UNAVAILABLE');}):Promise.resolve();
     const fastController=new AbortController(),fastSignal=AbortSignal.any([controller.signal,fastController.signal]);
     const fastBudget=setTimeout(()=>fastController.abort(),candidateTiming(input.chainId).roundMs);
     let stopFast:()=>void=()=>{};
@@ -124,14 +150,22 @@ export class QuoteService {
         if (done&&fastDone) break;
         await new Promise<void>(resolve => { wake = resolve;if (!current()) notify(); });
       }
+      await historical;
       if (!current()) return;
       if (sourceFailed || quoteFailed) await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'error',
         code: sourceFailed ? 'SOURCE_PREPARATION_FAILED' : 'QUOTE_FAILED' });
       sourcesComplete &&= !sourceFailed;
+      if(this.history&&winner&&sourcesComplete&&evaluationComplete&&!quoteFailed){
+        try{
+          const rows=historyWrites(scope,historyLegs(winner.plan,client.deployment),winnerAt);
+          const write=this.history.saveHistorical(rows).catch(()=>this.report('HISTORY_WRITE_UNAVAILABLE'));
+          this.writes.add(write);void write.finally(()=>this.writes.delete(write));
+        }catch{this.report('HISTORY_ROUTE_NOT_SHAREABLE');}
+      }
       await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'end',
         complete: sourcesComplete && evaluationComplete, sourcesComplete, evaluationComplete, hasQuote: !!winner });
     } finally {
-      controller.abort();clearTimeout(fastBudget);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
+      controller.abort();clearTimeout(fastBudget);clearTimeout(historyTimer);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
     }
   }
   protected createClient() { return this.artifacts?new ProbeClient(this.client.deployment,this.client.rpc,this.artifacts):new AggregatorClient(this.client.deployment, this.client.rpc); }
