@@ -19,7 +19,7 @@
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
 | 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph/DEX/Gecko 反代、Transit 池信息、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket dexs 路线](../backend/quote3.md)；Graph 多 Key 维护与上传工具也在此说明，Worker/K 线公共请求接入见池来源文档 |
-| 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测及 RPC 均衡已部署；v2 与健康接口已移除，前端保留固定路线刷新和编码 |
+| 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测、RPC 均衡及[七天历史路线](trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)已部署；前端历史重报已接入、静态站点需独立发布，v2 与健康接口已移除 |
 | 独立快速报价 | [FastPathQuoter 与后端快报](trading/swap-aggregator/fast-path-quoter.md)：六链在后端 v3 内并行快报及完整寻优，快报池身份同轮复用；前端不另发快报 RPC |
 | 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒、允许域名/本地开发及取消全局 32 并发；后端及 Nginx 已部署核验，前端客户端改动尚未发布 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |

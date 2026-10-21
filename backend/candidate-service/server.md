@@ -2,6 +2,8 @@
 
 应用核验日期：2026-10-21。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。Uniswap 来源认证已启用，PGP 不接入；本次不发布静态站点。数据库及主机配置沿用现有值。
 
+七天历史路线缓存已随后端部署，复用现有 Redis 6.0 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
+
 [首报、共享调度与入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已发布核验：已知池首报、共享发现、两个常驻计算线程和流式背压生效；v2 取消全局 32 并发，启用真实客户端 IP 限流及候选专属来源规则。BSC Pancake V2 地址及部署修订已同步[当前链级部署配置](../../docs/trading/swap-aggregator/bsc.md#v2-有效入金)，其余线上程序保持原版本；MySQL TLS、Redis 和 EI/EO 流已通过部署检查。前端客户端改动仍需静态站点发布；公网冷首批仍受来源、深度读取及网络影响，不保证一秒完成。
 
 线上已使用身份哈希复用、按目录批次独立启动深度及按实际使用状态判定计算过期；连接范围已移入两个常驻 `WorkerThread`，重复池处理合并、首批 I/O 让出及统一 5 秒缓存已发布，服务与线程产物哈希已核对。五个 BSC 币对的 10 USDT EI 公网流已验证首批及后续候选，首次查询仍可能超过一秒；本机开发 Origin 已通过。排查速度时分别测主线程整理、深度等待、线程计算与公网交付，不能仅凭线程数量或健康检查认定性能正常。
