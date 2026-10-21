@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decodeFunctionData, encodeErrorResult, type Address, type Hex } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeErrorResult, type Address, type Hex } from 'viem';
+import { METRIC_HOP } from '../../src/ecosystems/evm/domains/swap-aggregator/metric';
 import { ROBINHOOD_WETH_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getSwapRefreshIntervalMs } from '../../src/ecosystems/evm/config/quote-lifetime';
 import { TAX_SIMULATOR_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/TaxSimulator';
@@ -52,6 +53,16 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('mode path base tax integration', () => {
+  it('preserves a Metric fixed leg and its extension payload in the generic tax request', async () => {
+    const raw = fixture(ROBINHOOD_WETH_ADDRESS), segment = raw.quote.plan.segments[0].segment;
+    const hop = encodeAbiParameters(METRIC_HOP, [{ pool: addr(78), extensionData: '0xabcdef' }]);
+    segment.adapter = addr(77);segment.params.hopData = [hop];
+    expect(await probeAggregatorPathTax(raw, signal())).toEqual({ source: 'path-simulation', bps: 200 });
+    const decoded = decodeFunctionData({ abi: TAX_SIMULATOR_ABI, data: mocks.call.mock.calls[0][0].data });
+    expect(decoded.args?.[0]).toMatchObject({ plan: { segments: [{ segment: { params: { hopData: [hop] } } }] } });
+    expect(decoded.args?.[0].plan.segments[0].segment.adapter.toLowerCase()).toBe(addr(77));
+    expect(mocks.quote).not.toHaveBeenCalled();
+  });
   it.each([false, true])('uses the fixed directed route for an uncompensated EI reference sample (user EO=%s)', async (eo) => {
     const raw = fixture(ZERO_ADDRESS, eo), before = structuredClone(raw);
     expect(await probeAggregatorPathTax(raw, signal())).toEqual({ source: 'path-simulation', bps: 200 });

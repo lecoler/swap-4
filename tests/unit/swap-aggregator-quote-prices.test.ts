@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, getAddress, parseAbiParameters, type Address, type Hex } from 'viem';
-import { BSC_AGGREGATOR_DEPLOYMENT as deployment } from '../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc';
+import { getAggregatorDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/config';
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
 import { computeV2PoolAddress, computeV3PoolAddress, INFINITY_HOP } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { quotedPriceLegs, quotePricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-price-path';
@@ -11,8 +11,10 @@ import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handle
 import { buildHandlerPriceContextKey } from '../../src/ecosystems/evm/domains/handler/handler-price-context';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Candidates, RawAggregatorQuote, RouteQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { METRIC_HOP } from '../../src/ecosystems/evm/domains/swap-aggregator/metric';
 
 const mocks = vi.hoisted(() => ({ prices: vi.fn(), classify: vi.fn(), peek: vi.fn() }));
+const deployment = getAggregatorDeployment(56)!;
 const profile = getAggregatorProfile(56), wrapped = profile.wrappedNative;
 const usd = '0x55d398326f99059ff775485246999027b3197955' as Address;
 const a = (n:number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
@@ -44,6 +46,18 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('market prices follow the selected quote pools', () => {
+  it('uses the registered Metric pool for both directions, including mixed routes, without another pool query', () => {
+    const metric = deployment.metric!;
+    const data = encodeAbiParameters(METRIC_HOP, [{ pool: a(909), extensionData: '0x' }]);
+    for (const tokens of [[usd, a(71)], [a(71), usd]]) {
+      const value = raw([step(metric.adapter, tokens, [data])]);
+      expect(path(value, a(71))).toMatchObject([{ protocol: 7, factory: metric.factory }]);
+      expect(path(value, a(71))?.[0].pool.toLowerCase()).toBe(a(909));
+    }
+    const mixed = raw([v2(usd, a(72)).step, step(metric.adapter, [a(72), a(71)], [data])]);
+    expect(path(mixed, a(71))?.map(p => p.protocol)).toEqual([7, 1]);
+    expect(path(raw([step(a(999), [usd, a(71)], [data])]), a(71))).toBeUndefined();
+  });
   it('reuses backend depth without renewing its observation time or replacing newer state', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
     const token = a(876), pricePool = quotedPriceLegs(raw([v2(token, usd).step]))[0].pool!;

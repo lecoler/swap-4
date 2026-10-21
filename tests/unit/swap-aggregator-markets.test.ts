@@ -7,6 +7,7 @@ import { PONS_HOOK_FEES_ABI, marketFeeScope } from '../../src/ecosystems/evm/dom
 import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
 import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
+import { TOKEN_PRICE_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/TokenPriceLens';
 import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, mapMarketDetails, marketPairTokens, marketDiscoveryTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { createBscMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/config/bsc-markets';
@@ -27,6 +28,17 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  it.each([false, true])('enables Metric price pools only after a verified price-lens deployment (enabled=%s)', async (metricPrices) => {
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: TOKEN_PRICE_LENS_ABI, functionName: 'getTokenPrices', result: [] }) });
+    const client = new MarketClient({ ...config, sources: [], deployment: { ...deployment, metricPrices } }, { call } as never);
+    const pool = { ...classification(a(30)).pool, protocol: 7, factory: a(88), pool: a(89) };
+    await client.prices([a(30)], new Map([[a(30), [pool]]]));
+    expect(call).toHaveBeenCalledOnce();
+    const request = call.mock.calls[0][0];
+    expect(request.account).toBe(a(0));
+    const decoded = decodeFunctionData({ abi: TOKEN_PRICE_LENS_ABI, data: request.data });
+    expect(decoded.args?.[0][0].path).toHaveLength(metricPrices ? 1 : 0);
+  });
   it('maps a verified Flap V3 graduation into ordinary discovery with its configured Pancake fee', () => {
     const bsc:MarketDeployment = { ...deployment, chainId: 56, contracts: { ...deployment.contracts,
       FourMemeReader: a(60), OpenFourReader: a(61), CheeseReader: a(62) } };

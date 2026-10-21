@@ -3,6 +3,7 @@ import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { poolIdentity, INFINITY_HOP, isInfinity } from './pool-address';
 import type { Boundary, RouteSearchRequest, QuoteLeg, RouteGraph } from './types';
 import { matchesCommonRoutePrefix } from './route-policy';
+import { METRIC_HOP } from './metric';
 
 export interface RouteEdge { leg: QuoteLeg; id: Hex; largest: boolean; poolIndex?: number }
 type Edge = RouteEdge;
@@ -32,6 +33,7 @@ export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
     for (const reverse of [false, true]) {
       const data = pool.protocol === 0 ? encodeAbiParameters(parseAbiParameters('address'), [pool.pool])
         : pool.protocol === 1 ? encodeAbiParameters(parseAbiParameters('address,uint24'), [pool.pool, pool.key.fee])
+          : pool.protocol === 3 ? encodeAbiParameters(METRIC_HOP, [{ pool: pool.pool, extensionData: '0x' }])
           : isInfinity(pool.protocol) ? encodeAbiParameters(INFINITY_HOP, [{ key: pool.infinityKey!, hookData: reverse ? binding.reverseHookData : binding.forwardHookData }])
             : encodeAbiParameters(V4_HOP, [{ key: pool.key, hookData: reverse ? binding.reverseHookData : binding.forwardHookData }]);
       add({ id, poolIndex: i, largest: largest.has(id.toLowerCase()), leg: {

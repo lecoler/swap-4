@@ -43,6 +43,7 @@ export async function* readQuoteStream(response: Response, requestId: string, si
 export function validateServerPlan(q: RouteQuote, input: CandidateStreamRequest, client: AggregatorClient) {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const allowed = new Set([...Object.values(client.deployment.sourceAdapters ?? {}),
+    ...(client.deployment.metric ? [client.deployment.metric.adapter] : []),
     ...Object.entries(client.deployment.contracts).flatMap(([name, value]) => name.endsWith('Adapter') && value ? [value] : []),
     ...(client.deployment.routerMarkets ?? []).map((m) => m.adapter), input.first.adapter, input.last.adapter,
     '0x0000000000000000000000000000000000000000'].map((a) => a.toLowerCase()));
@@ -84,7 +85,8 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
   const input: CandidateStreamRequest = { version: 1, requestId: stableHash([request, options.amount, options.context, options.account, Date.now(), Math.random()]),
     chainId: client.deployment.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut, amount: options.amount.toString(),
     exactOutput: options.exactOutput, maxHops: Number(request.maxHops), context: options.context, account: options.account,
-    first, last, knownPools, tokenDecimals: options.tokenDecimals ?? {}, children, ...(options.onHistoryRoute ? { history: true } : {}) };
+    first, last, knownPools, tokenDecimals: options.tokenDecimals ?? {}, children, ...(options.onHistoryRoute ? { history: true } : {}),
+    ...(client.deployment.metric ? { metric: true } : {}) };
   options.onCoverage?.(false);
   try {
     // Let an actual amount cancel a selection-only request while its remote
@@ -113,7 +115,7 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
         // Keep reading live quotes while the browser prices history. A failed
         // historical route is optional and must not cancel either live producer.
         historyPending = true;options.onSourceWait?.(false);
-        history = options.onHistoryRoute!(event.route).catch(error => {
+        history = options.onHistoryRoute!(event.route).catch((error) => {
           if (controller.signal.aborted || !options.current()) throw error;
         }).finally(() => {
           historyPending = false;

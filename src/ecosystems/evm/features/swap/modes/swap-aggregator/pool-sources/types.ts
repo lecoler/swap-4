@@ -4,7 +4,7 @@ import type { SubgraphSource } from './subgraph/types';
 import type { GoPlusData } from '../../../../../domains/token-security/goplus-source';
 import type { HoneypotPairsData } from '../../../../../domains/token-security/honeypot-pairs-source';
 
-export type SourceId = 'dexscreener' | 'geckoterminal' | 'subgraph' | 'transit' | 'pancake' | 'quote3' | 'rhpools' | 'goplus' | 'honeypot' | 'uniswap';
+export type SourceId = 'dexscreener' | 'geckoterminal' | 'subgraph' | 'transit' | 'pancake' | 'quote3' | 'rhpools' | 'goplus' | 'honeypot' | 'uniswap' | 'metric';
 export type Stage = 'light' | 'full';
 export interface MarketDiscoveryContext {
   input: Address; output: Address; fixedHops: number;
@@ -37,7 +37,7 @@ export interface DepthObservation {
   fetchedAt: number; updatedAt?: number;
 }
 export interface SourcePool {
-  id: Hex; protocol?: 0 | 1 | 2 | 4 | 5; manager?: Address;
+  id: Hex; protocol?: 0 | 1 | 2 | 3 | 4 | 5; manager?: Address;
   infinityKey?: InfinityKey;
   token0?: Address; token1?: Address; key?: Pool['key']; fee?: number;
   queriedTokens: Address[]; observations: DepthObservation[]; sources: SourceId[];

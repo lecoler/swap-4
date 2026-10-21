@@ -30,7 +30,8 @@ export class MarketClient {
   }
   private async call<T>(to:Address, abi:Abi, fn:string, args:readonly unknown[]):Promise<T> {
     abi = marketAbi(abi, this.config.deployment.poolParameters);
-    const value = await this.rpc.call({ to, data: encodeFunctionData({ abi, functionName: fn, args }), gas: 12_000_000n, blockTag: 'latest', batch: false });
+    const value = await this.rpc.call({ to, data: encodeFunctionData({ abi, functionName: fn, args }), gas: 12_000_000n, blockTag: 'latest', batch: false,
+      ...(fn === 'getTokenPrices' ? { account: ZERO_ADDRESS } : {}) });
     if (!value.data) throw new Error('MARKET_EMPTY_RESPONSE');
     return decodeFunctionResult({ abi, functionName: fn, data: value.data }) as T;
   }
@@ -103,11 +104,12 @@ export class MarketClient {
     const classified = await this.classify(tokens);
     const extended = this.config.deployment.poolParameters;
     const pool = (p:PricePool) => extended ? extendedPricePool(p) : p;
+    const pricePath = (path:readonly PricePool[]) => !this.config.deployment.metricPrices && path.some(p => p.protocol === 7) ? [] : path.map(pool);
     return this.call(this.config.deployment.contracts.TokenPriceLens, TOKEN_PRICE_LENS_ABI, 'getTokenPrices', [tokens.map((token, i) => ({ token,
       snapshot: { provided: true, chainId: BigInt(this.config.deployment.chainId), lens: this.config.deployment.contracts.MarketLens, sourcesRevision: this.sourcesRevision,
         classification: { ...classified[i], pool: pool(classified[i].pool) } },
-      path: (paths.get(token.toLowerCase()) ?? []).map(pool),
-    })), { ...this.config.priceSources, anchorsPath: this.config.priceSources.anchorsPath.map(pool) }]);
+      path: pricePath(paths.get(token.toLowerCase()) ?? []),
+    })), { ...this.config.priceSources, anchorsPath: this.config.priceSources.anchorsPath.filter(p => this.config.deployment.metricPrices || p.protocol !== 7).map(pool) }]);
   }
 }
 const clients = new Map<string, MarketClient>();

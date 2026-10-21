@@ -5,7 +5,7 @@ import { AggregatorClient, stableHash, planStructure } from '../../src/ecosystem
 import { createDiscoveryRequest, EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { getAggregatorDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/config';
 import { parseCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import type { RouteQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { RouteQuote, RoutesRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { AggregatorQuoteSource } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
 import { clearAggregatorRouteMemoryForTests } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
 import { withSelectionQuote } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection-quote';
@@ -20,6 +20,26 @@ const q:RouteQuote = { amountIn: 10n, amountOut: 20n, feeToken: a, feeAmount: 0n
  fundingAmount: 10n, amountInMax: 10n, amountOut: 20n }] } };
 const context = { recipient: a, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } as const;
 beforeEach(() => clearAggregatorRouteMemoryForTests());
+
+it('accepts Metric only after its chain deployment is enabled', () => {
+ const adapter = '0x1111111111111111111111111111111111111111';
+ const input:CandidateStreamRequest = { version: 1, requestId: 'metric', chainId: 56, tokenIn: a, tokenOut: b, amount: '10', exactOutput: false, maxHops: 4,
+  context, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY, knownPools: [], children: [], tokenDecimals: {} };
+ const quote = { ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter } })) } } as RouteQuote;
+ expect(() => validateServerPlan(quote, input, client)).toThrow('QUOTE_STREAM_ROUTE');
+ const enabled = new AggregatorClient({ ...deployment, metric: { factory: '0x2a53833cc95548cf52c7b159110e22d3a9018f32', adapter } });
+ expect(() => validateServerPlan(quote, input, enabled)).not.toThrow();
+});
+
+it('accepts Metric only after its chain deployment is enabled', () => {
+ const adapter = '0x1111111111111111111111111111111111111111';
+ const input:CandidateStreamRequest = { version: 1, requestId: 'metric', chainId: 56, tokenIn: a, tokenOut: b, amount: '10', exactOutput: false, maxHops: 4,
+  context, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY, knownPools: [], children: [], tokenDecimals: {} };
+ const quote = { ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter } })) } } as RouteQuote;
+ expect(() => validateServerPlan(quote, input, client)).toThrow('QUOTE_STREAM_ROUTE');
+ const enabled = new AggregatorClient({ ...deployment, metric: { factory: '0x2a53833cc95548cf52c7b159110e22d3a9018f32', adapter } });
+ expect(() => validateServerPlan(quote, input, enabled)).not.toThrow();
+});
 
 function streamFixture(exactOutput = false) {
  const quoteContext: QuoteRequestContext = { chainId: 56, account: a,
@@ -58,52 +78,53 @@ function streamFixture(exactOutput = false) {
  return { source, quoteContext, streams, fetcher, rpc, client };
 }
 
-it.each([false,true])('prices one historical path with the current amount, in parallel with the stream (EO=%s)',async eo=>{
- const f=streamFixture(eo),progress=vi.fn();let release!:(r:unknown)=>void;
- f.rpc.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
- const running=f.source.quote(f.quoteContext,{requestKey:'history',onProgress:progress});
- await vi.waitFor(()=>expect(f.streams).toHaveLength(1));
+it.each([false, true])('prices one historical path with the current amount, in parallel with the stream (EO=%s)', async (eo) => {
+ const f = streamFixture(eo), progress = vi.fn();let release!:(r:unknown) => void;
+ f.rpc.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+ const running = f.source.quote(f.quoteContext, { requestKey: 'history', onProgress: progress });
+ await vi.waitFor(() => expect(f.streams).toHaveLength(1));
  expect(f.streams[0].input.history).toBe(true);f.streams[0].emitHistory();
- await vi.waitFor(()=>expect(f.rpc).toHaveBeenCalledOnce());
- const [, , method, args]=f.rpc.mock.calls[0];
- expect(method).toBe(eo?'quoteRoutesExactOutput':'quoteRoutesExactInput');
- const payload=(args as any)[0];expect(payload.routes).toHaveLength(1);expect(payload.amount).toBe(10n);
+ expect(f.streams[0].input.metric).toBe(deployment.metric ? true : undefined);
+ await vi.waitFor(() => expect(f.rpc).toHaveBeenCalledOnce());
+ const [, , method, args] = f.rpc.mock.calls[0];
+ expect(method).toBe(eo ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput');
+ const [payload] = args as [RoutesRequest];expect(payload.routes).toHaveLength(1);expect(payload.amount).toBe(10n);
  expect(payload.routes[0][0].context).toBe('0x');expect(payload.context.recipient).toBe(a);
  // The slow historical RPC does not delay the live stream's first quote.
- f.streams[0].emitQuote();await vi.waitFor(()=>expect(progress).toHaveBeenCalled());
+ f.streams[0].emitQuote();await vi.waitFor(() => expect(progress).toHaveBeenCalled());
  f.streams[0].end();
- release({result:{status:0,quote:{...q,amountIn:eo?6n:10n,amountOut:eo?10n:19n}},evaluated:1n,done:true,retryRequired:false});
- const result=await running;
- expect(result.inputAmount).toBe(eo?'5':'10');expect(result.outputAmount).toBe(eo?'10':'20');
+ release({ result: { status: 0, quote: { ...q, amountIn: eo ? 6n : 10n, amountOut: eo ? 10n : 19n } }, evaluated: 1n, done: true, retryRequired: false });
+ const result = await running;
+ expect(result.inputAmount).toBe(eo ? '5' : '10');expect(result.outputAmount).toBe(eo ? '10' : '20');
  expect(f.fetcher).toHaveBeenCalledOnce();expect(f.rpc).toHaveBeenCalledOnce();
 });
 
-it('a failed historical route leaves live quotes available; later history of an already priced path adds no RPC',async()=>{
- const f=streamFixture(),progress=vi.fn(),running=f.source.quote(f.quoteContext,{requestKey:'failed-history',onProgress:progress});
- await vi.waitFor(()=>expect(f.streams).toHaveLength(1));f.streams[0].emitHistory();
- await vi.waitFor(()=>expect(f.rpc).toHaveBeenCalledOnce());f.streams[0].emitQuote();f.streams[0].end();
+it('a failed historical route leaves live quotes available; later history of an already priced path adds no RPC', async () => {
+ const f = streamFixture(), progress = vi.fn(), running = f.source.quote(f.quoteContext, { requestKey: 'failed-history', onProgress: progress });
+ await vi.waitFor(() => expect(f.streams).toHaveLength(1));f.streams[0].emitHistory();
+ await vi.waitFor(() => expect(f.rpc).toHaveBeenCalledOnce());f.streams[0].emitQuote();f.streams[0].end();
  expect((await running).outputAmount).toBe('20');
  clearAggregatorRouteMemoryForTests();
- const other=streamFixture(),next=other.source.quote(other.quoteContext,{requestKey:'live-first',onProgress:progress});
- await vi.waitFor(()=>expect(other.streams).toHaveLength(1));other.streams[0].emitQuote();
- await vi.waitFor(()=>expect(progress).toHaveBeenCalledTimes(2));other.streams[0].emitHistory();other.streams[0].end();
+ const other = streamFixture(), next = other.source.quote(other.quoteContext, { requestKey: 'live-first', onProgress: progress });
+ await vi.waitFor(() => expect(other.streams).toHaveLength(1));other.streams[0].emitQuote();
+ await vi.waitFor(() => expect(progress).toHaveBeenCalledTimes(2));other.streams[0].emitHistory();other.streams[0].end();
  await next;expect(other.rpc).not.toHaveBeenCalled();
 });
 
-it('does not mark a pending historical RPC as source-only waiting after a live quote',async()=>{
- const waiting=vi.fn();let finish!:()=>void;
- const at=Date.now()-1000,legs=historyLegs(q.plan,deployment);
- const fetcher=vi.fn(async(_url,init)=>{
-  const {requestId}=parseCandidates(String(init?.body)) as CandidateStreamRequest;
-  const events=[{type:'history',routeId:historyRouteId(legs),route:{legs,observedAt:at,expiresAt:at+HISTORY_ROUTE_MS}},
-   {type:'quote',routeId:stableHash(planStructure(q.plan)),quote:encodeQuote(q),quotedAt:at,expiresAt:at+5000},
-   {type:'end',complete:true,sourcesComplete:true,evaluationComplete:true,hasQuote:true}];
-  return new Response(events.map((e,i)=>JSON.stringify({...e,version:1,requestId,sequence:i+1})+'\n').join(''));
+it('does not mark a pending historical RPC as source-only waiting after a live quote', async () => {
+ const waiting = vi.fn();let finish!:() => void;
+ const at = Date.now() - 1000, legs = historyLegs(q.plan, deployment);
+ const fetcher = vi.fn(async (_url, init) => {
+  const { requestId } = parseCandidates(String(init?.body)) as CandidateStreamRequest;
+  const events = [{ type: 'history', routeId: historyRouteId(legs), route: { legs, observedAt: at, expiresAt: at + HISTORY_ROUTE_MS } },
+   { type: 'quote', routeId: stableHash(planStructure(q.plan)), quote: encodeQuote(q), quotedAt: at, expiresAt: at + 5000 },
+   { type: 'end', complete: true, sourcesComplete: true, evaluationComplete: true, hasQuote: true }];
+  return new Response(events.map((e, i) => JSON.stringify({ ...e, version: 1, requestId, sequence: i + 1 }) + '\n').join(''));
  }) as typeof fetch;
- const stream=backendQuotes(request,client,{amount:10n,exactOutput:false,context,tokens:[],current:()=>true,onSourceWait:waiting,
-  onHistoryRoute:()=>new Promise<void>(resolve=>{finish=resolve;})},'https://example.test/v3/quote',[],fetcher);
+ const stream = backendQuotes(request, client, { amount: 10n, exactOutput: false, context, tokens: [], current: () => true, onSourceWait: waiting,
+  onHistoryRoute: () => new Promise<void>((resolve) => { finish = resolve; }) }, 'https://example.test/v3/quote', [], fetcher);
  expect((await stream.next()).value?.result.quote).toEqual(q);
- const done=stream.next();await Promise.resolve();
+ const done = stream.next();await Promise.resolve();
  expect(waiting).toHaveBeenLastCalledWith(false);
  finish();expect((await done).done).toBe(true);
 });

@@ -1,0 +1,20 @@
+{
+  "1": {
+    "marketLens": "0xd1bB73552f1b005eA0dE502e20144079D5194D06",
+    "classifier": "0xa270A777C2E834719b3311f929eDA4160F4AA7F8",
+    "address": "0xfe26faB32A1d0bE58C9fCa59020fF582fC23a711",
+    "revision": "metric-prices-4912ee03d75c"
+  },
+  "56": {
+    "marketLens": "0xd725AE02c05d59CBa77c90EA4804140150190a68",
+    "classifier": "0x82B16374Ccf2a7603adfE876531d26CD1e553Ca3",
+    "address": "0x861453060b8A464b828D5cd58F23a27C2B729680",
+    "revision": "metric-prices-6a45727654e6"
+  },
+  "4663": {
+    "marketLens": "0x0A42Dad2730072027E416fB744Acec54dDF969Aa",
+    "classifier": "0xcdEc12779B698983a20E3E2022e0DEa7c840772D",
+    "address": "0xf49CcF2033dFc69B9f1D1B5a7f5C5d355ab77c79",
+    "revision": "metric-prices-4912ee03d75c"
+  }
+}

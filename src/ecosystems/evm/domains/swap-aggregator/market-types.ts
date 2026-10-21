@@ -10,12 +10,13 @@ export type MarketInfo = ContractFunctionReturnType<typeof MARKET_LENS_ABI, 'vie
 };
 export type MarketSource = ContractFunctionArgs<typeof POOL_CLASSIFIER_ABI, 'view', 'classifyTokens'>[1][number];
 export type PricePool = Classification['pool'] & { parameters?: Hex };
-export type PriceRequest = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[0][number];
-export type PriceSources = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[1];
-export type TokenPriceResult = ContractFunctionReturnType<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[number];
+export type PriceRequest = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'nonpayable', 'getTokenPrices'>[0][number];
+export type PriceSources = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'nonpayable', 'getTokenPrices'>[1];
+export type TokenPriceResult = ContractFunctionReturnType<typeof TOKEN_PRICE_LENS_ABI, 'nonpayable', 'getTokenPrices'>[number];
 export interface MarketDeployment {
   /** ABI with complete Infinity parameters; existing deployments keep their original ABI. */
   poolParameters?: boolean;
+  metricPrices?: boolean;
   chainId: number;
   revision: string;
   executor: Address;

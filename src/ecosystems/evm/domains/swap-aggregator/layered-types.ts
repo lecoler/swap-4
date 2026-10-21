@@ -16,6 +16,8 @@ export interface CandidateStreamRequest {
   tokenDecimals: Record<string, number>;
   /** Opt-in so already published clients continue accepting the v3 event stream. */
   history?: boolean;
+  /** The client can decode and validate the deployed Metric adapter. */
+  metric?: boolean;
   children: readonly { token: Address; factory: Address; parents: readonly Address[]; router?: Address }[];
 }
 interface Envelope { version: 1; requestId: string; sequence: number }

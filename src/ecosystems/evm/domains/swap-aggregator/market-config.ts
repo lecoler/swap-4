@@ -16,6 +16,7 @@ import { createBaseMarketConfig } from './config/base-markets';
 import { BSC_MARKET_DEPLOYMENT } from './deployments/bsc';
 import { BSC_GENIUS_DEPLOYMENT } from './deployments/bsc-genius';
 import { createBscMarketConfig } from './config/bsc-markets';
+import metricPrices from './deployments/metric-prices.json';
 
 export function createRobinhoodMarketConfig(deployment: MarketDeployment): MarketConfig {
   const sources = robinhoodMarketSources(deployment.contracts as MarketReaders);
@@ -33,7 +34,7 @@ let bsc: MarketConfig | undefined;
 let xlayer: MarketConfig | undefined;
 let arbitrum: MarketConfig | undefined;
 let pgp: MarketConfig | undefined;
-export function getMarketConfig(chainId: number): MarketConfig | undefined {
+function baseMarketConfig(chainId: number): MarketConfig | undefined {
   if (chainId === 860621 && PGP_MARKET_DEPLOYMENT) return pgp ??= createPgpMarketConfig(PGP_MARKET_DEPLOYMENT);
   if (chainId === 196 && XLAYER_MARKET_DEPLOYMENT) return xlayer ??= createXlayerMarketConfig(XLAYER_MARKET_DEPLOYMENT);
   if (chainId === 42161 && ARBITRUM_MARKET_DEPLOYMENT) return arbitrum ??= createArbitrumMarketConfig(ARBITRUM_MARKET_DEPLOYMENT);
@@ -47,4 +48,15 @@ export function getMarketConfig(chainId: number): MarketConfig | undefined {
   if (chainId === 1 && ETHEREUM_MARKET_DEPLOYMENT) return ethereum ??= createEthereumMarketConfig(ETHEREUM_MARKET_DEPLOYMENT);
   if (chainId !== 4663 || !ROBINHOOD_MARKET_DEPLOYMENT) return undefined;
   return robinhood ??= createRobinhoodMarketConfig(ROBINHOOD_MARKET_DEPLOYMENT);
+}
+
+export function getMarketConfig(chainId: number): MarketConfig | undefined {
+  const config = baseMarketConfig(chainId);
+  const prices = (metricPrices as Partial<Record<number, { marketLens: string; classifier: string; address: `0x${string}`; revision: string }>>)[chainId];
+  if (!config || !prices) return config;
+  const { contracts } = config.deployment;
+  if (prices.marketLens.toLowerCase() !== contracts.MarketLens.toLowerCase() || prices.classifier.toLowerCase() !== contracts.PoolClassifier.toLowerCase())
+    throw new Error('METRIC_PRICE_LENS_BINDING');
+  return { ...config, deployment: { ...config.deployment, revision: `${config.deployment.revision}:${prices.revision}`, metricPrices: true,
+    contracts: { ...contracts, TokenPriceLens: prices.address } } };
 }

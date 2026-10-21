@@ -1,0 +1,20 @@
+{
+  "1": {
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
+    "adapter": "0x394CD0f51F9E4351bADE4fF023E003F930195938",
+    "revision": "ethereum-metric-c7aa8624bf67"
+  },
+  "56": {
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
+    "adapter": "0x4Be709EBe00aBbb08Aab423D6F7d1e20668C6F0b",
+    "revision": "bsc-metric-c7aa8624bf67"
+  },
+  "4663": {
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
+    "adapter": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
+    "revision": "robinhood-metric-c7aa8624bf67"
+  }
+}

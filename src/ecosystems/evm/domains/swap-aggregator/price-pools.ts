@@ -103,7 +103,7 @@ export function restorePricePoolHints(scope:string, pools:readonly Pool[] | unde
   if (valid.length)remember(scope, valid.map((pool) => ({ pool, at: Date.now() })));
 }
 export function toPricePool(pool:Pool):PricePool {
-  return { protocol: pool.protocol + 1, factory: isManagerPool(pool.protocol) ? ZERO_ADDRESS : pool.source, pool: pool.pool,
+  return { protocol: pool.protocol === 3 ? 7 : pool.protocol + 1, factory: isManagerPool(pool.protocol) ? ZERO_ADDRESS : pool.source, pool: pool.pool,
     manager: isManagerPool(pool.protocol) ? pool.source : ZERO_ADDRESS, stateView: pool.reader, key: pool.key,
     ...(pool.infinityKey ? { parameters: pool.infinityKey.parameters } : {}) };
 }

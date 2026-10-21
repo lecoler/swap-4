@@ -4,6 +4,7 @@ import { getChain } from '../../config/chains';
 import type { AdvancedRouteDetails, AdvancedRouteLeg } from '../trading/advanced-route-details';
 import type { AggregatorDeployment, RouteQuote } from './types';
 import { INFINITY_HOP, computeInfinityPoolId } from './pool-address';
+import { METRIC_HOP } from './metric';
 
 const V4_KEY = parseAbiParameters('(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks)');
 const V4_HOP = parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)');
@@ -17,17 +18,19 @@ export function aggregatorRoutePresentation(quote: RouteQuote, deployment: Aggre
   quote.plan.segments.forEach(({ segment }, segmentIndex) => {
     const address = segment.adapter.toLowerCase();
     const metadata = deployment.adapterMetadata?.[address];
+    const metric = address === deployment.metric?.adapter.toLowerCase();
     const pc2 = address === deployment.contracts.PancakeV2Adapter?.toLowerCase(), pc3 = address === deployment.contracts.PancakeV3Adapter?.toLowerCase();
     const fst = address === deployment.contracts.FstSwapV2Adapter?.toLowerCase();
     const cl = address === deployment.contracts.InfinityCLAdapter?.toLowerCase(), bin = address === deployment.contracts.InfinityBinAdapter?.toLowerCase();
     const protocol = metadata?.protocolType ?? (cl ? 5 : bin ? 6 : pc2 || fst ? 2 : pc3 ? 3 : address === ZERO_ADDRESS ? 0 : address === deployment.contracts.UniswapV2Adapter.toLowerCase() ? 2
       : address === deployment.contracts.UniswapV3Adapter?.toLowerCase() ? 3 : address === deployment.contracts.UniswapV4Adapter?.toLowerCase() ? 4 : -1);
-    const label = metadata?.label ?? (cl ? 'PancakeSwap Infinity CL' : bin ? 'PancakeSwap Infinity Bin' : fst ? 'FstSwap V2' : pc2 || pc3 ? `PancakeSwap V${protocol}`
+    const label = metric ? 'Metric' : metadata?.label ?? (cl ? 'PancakeSwap Infinity CL' : bin ? 'PancakeSwap Infinity Bin' : fst ? 'FstSwap V2' : pc2 || pc3 ? `PancakeSwap V${protocol}`
       : protocol === 0 ? nativeWrapLabel : protocol > 0 ? `Uniswap V${protocol}` : 'Swap');
     segment.params.hopData.forEach((data, i) => {
       const leg: AdvancedRouteLeg = { index: legs.length, protocolType: protocol, protocolLabel: label, adapter: segment.adapter,
         tokenIn: segment.params.tokens[i], tokenOut: segment.params.tokens[i + 1], poolHops: protocol === 0 ? 0 : 1, decodeStatus: 'none' };
       try {
+        if (metric) { const [hop] = decodeAbiParameters(METRIC_HOP, data);leg.poolAddress = hop.pool;leg.decodeStatus = 'ok'; }
         if (protocol === 2) { [leg.poolAddress] = decodeAbiParameters(parseAbiParameters('address'), data); leg.fee = metadata?.fee ?? (pc2 ? 2500 : 3000); }
         if (protocol === 3) [leg.poolAddress, leg.fee] = decodeAbiParameters(parseAbiParameters('address,uint24'), data);
         if (protocol === 4) {

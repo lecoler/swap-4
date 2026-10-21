@@ -4,6 +4,7 @@ import { getAggregatorCoreDeployment } from './deployments';
 import { AGGREGATOR_ABI_REVISION_PREFIX } from './abi/version';
 import { getMarketConfig } from './market-config';
 import { BSC_ROUTER_MARKETS } from './deployments/bsc-router-markets';
+import metricAdapters from './deployments/metric-adapters.json';
 
 export function getAggregatorDeployment(chainId: number): AggregatorDeployment | undefined {
   if (!isAggregatorChain(chainId)) return undefined;
@@ -12,7 +13,10 @@ export function getAggregatorDeployment(chainId: number): AggregatorDeployment |
     || deployment.revision.includes(AGGREGATOR_ABI_REVISION_PREFIX)) ? deployment : undefined;
 }
 export function getKnownAggregatorDeployment(chainId: number): AggregatorDeployment | undefined {
-  const core = getAggregatorCoreDeployment(chainId);
+  const original = getAggregatorCoreDeployment(chainId);
+  const metric = (metricAdapters as Partial<Record<number, { executor: string;factory: `0x${string}`;adapter: `0x${string}`;revision: string }>>)[chainId];
+  const core = original && metric?.executor.toLowerCase() === original.contracts.SwapExecutor.toLowerCase()
+    ? { ...original, metric: { factory: metric.factory, adapter: metric.adapter }, revision: `${original.revision}:${metric.revision}` } : original;
   const extension = chainId === 56 ? BSC_ROUTER_MARKETS : undefined;
   const base = core && extension?.executor.toLowerCase() === core.contracts.SwapExecutor.toLowerCase()
     ? { ...core, revision: `${core.revision}:${extension.revision}`, routerMarkets: [...core.routerMarkets ?? [], ...extension.sources] } : core;

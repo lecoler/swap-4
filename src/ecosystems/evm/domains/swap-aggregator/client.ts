@@ -98,12 +98,13 @@ export const betterRouteQuote = (a: RouteQuote, b: RouteQuote, eo: boolean) => {
 export function bindCandidatePools(pools: readonly Pool[], deployment: AggregatorDeployment, prepare: QuotePreparation): SearchRequest['bindings'] {
   const profile = getAggregatorProfile(deployment.chainId), SOURCES = profile.sources;
   return pools.map((pool) => {
-    const configuredSource = pool.protocol === 0 ? SOURCES.v2Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
+    const metric = pool.protocol === 3 && deployment.metric?.factory.toLowerCase() === pool.source.toLowerCase();
+    const configuredSource = metric || (pool.protocol === 0 ? SOURCES.v2Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
       : pool.protocol === 1 ? SOURCES.v3Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
         : isInfinity(pool.protocol) ? SOURCES.infinitySources?.some((s) => s.protocol === pool.protocol && s.manager.toLowerCase() === pool.source.toLowerCase())
-          : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase());
+          : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase()));
     if (!configuredSource) throw new Error('AGGREGATOR_SOURCE_UNSUPPORTED');
-    const adapter = deployment.sourceAdapters
+    const adapter = metric ? deployment.metric!.adapter : deployment.sourceAdapters
       ? deployment.sourceAdapters[pool.source.toLowerCase()]
       : [deployment.contracts.UniswapV2Adapter, deployment.contracts.UniswapV3Adapter, deployment.contracts.UniswapV4Adapter][pool.protocol];
     if (!adapter) throw new Error('AGGREGATOR_ADAPTER_UNAVAILABLE');
@@ -378,9 +379,9 @@ export class AggregatorClient {
   }
   /** One specified historical path, one RPC. The contract rebuilds fee/segment boundaries, not pool discovery. */
   async quoteHistory(legs: readonly Omit<QuoteLeg, 'context'>[], amount: bigint, exactOutput: boolean, prepare: QuotePreparation): Promise<RouteQuote> {
-    const route = legs.map(l => { const leg: QuoteLeg = { ...l, context: '0x' }; return { ...leg, context: prepare.legContext?.(leg) ?? '0x' }; });
+    const route = legs.map((l) => { const leg: QuoteLeg = { ...l, context: '0x' }; return { ...leg, context: prepare.legContext?.(leg) ?? '0x' }; });
     const payload: RoutesRequest = { tokenIn: route[0].tokenIn, tokenOut: route[route.length - 1].tokenOut,
-      maxHops: BigInt(route.filter(l => l.adapter !== ZERO_ADDRESS).length || 1), routes: [route], amount, context: prepare.context };
+      maxHops: BigInt(route.filter((l) => l.adapter !== ZERO_ADDRESS).length || 1), routes: [route], amount, context: prepare.context };
     const result = await this.call<RoutesResult>(this.deployment.contracts.PathQuoter, PATH_QUOTER_ABI,
       exactOutput ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput', [payload, ZERO_HASH, ROUTE_BATCH_POLICY.maximumRouteGas], prepare.account);
     if (result.result.status !== 0 || result.evaluated !== 1n || !result.done || result.retryRequired) throw Error('HISTORY_QUOTE_UNAVAILABLE');

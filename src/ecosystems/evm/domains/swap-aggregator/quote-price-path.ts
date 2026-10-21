@@ -4,6 +4,7 @@ import { getAggregatorProfile } from './config/profiles';
 import { computeV2PoolAddress, computeV3PoolAddress, INFINITY_HOP, orderedTokens } from './pool-address';
 import type { PricePool } from './market-types';
 import type { RawAggregatorQuote } from './types';
+import { METRIC_HOP } from './metric';
 
 const V2_HOP = parseAbiParameters('address');
 const V3_HOP = parseAbiParameters('address,uint24');
@@ -23,6 +24,11 @@ export function quotedPriceLegs(raw:RawAggregatorQuote):readonly PriceLeg[] {
     const base:Omit<PricePool, 'protocol'> = { factory: ZERO_ADDRESS, pool: ZERO_ADDRESS, manager: ZERO_ADDRESS, stateView: ZERO_ADDRESS,
       key: { currency0, currency1, fee: 0, tickSpacing: 0, hooks: ZERO_ADDRESS } };
     try {
+      if (deployment.metric && same(adapter, deployment.metric.adapter)) {
+        const [hop] = decodeAbiParameters(METRIC_HOP, data);
+        leg.pool = { ...base, protocol: 7, factory: deployment.metric.factory, pool: hop.pool };
+        return leg;
+      }
       const v2 = profile.sources.v2Sources.filter((s) => same(adapterFor(s.factory, c.UniswapV2Adapter), adapter));
       if (v2.length) {
         const [pool] = decodeAbiParameters(V2_HOP, data);

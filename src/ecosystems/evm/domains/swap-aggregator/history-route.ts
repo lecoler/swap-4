@@ -4,6 +4,7 @@ import { getAggregatorProfile } from './config/profiles';
 import { ROUTE_POLICY_REVISION, matchesCommonRoutePrefix } from './route-policy';
 import { createRouteEdges, matchesBoundary } from './route-enumeration';
 import { INFINITY_HOP } from './pool-address';
+import { METRIC_HOP } from './metric';
 import type { CandidateStreamRequest } from './layered-types';
 import type { AggregatorDeployment, ExecutionPlan, QuoteLeg } from './types';
 
@@ -27,6 +28,7 @@ export const historyPairKey = (scope: string, a: string, b: string) => `candidat
 function protocol(adapter: string, deployment: AggregatorDeployment): number {
   const c = deployment.contracts, metadata = deployment.adapterMetadata?.[adapter.toLowerCase()];
   if (same(adapter, ZERO)) return 0;
+  if (deployment.metric && same(adapter, deployment.metric.adapter)) return 3;
   if (metadata) return metadata.protocolType - 2;
   if (c.InfinityCLAdapter && same(adapter, c.InfinityCLAdapter)) return 4;
   if (c.InfinityBinAdapter && same(adapter, c.InfinityBinAdapter)) return 5;
@@ -36,13 +38,14 @@ function protocol(adapter: string, deployment: AggregatorDeployment): number {
     if (name.endsWith('V3Adapter') || name.includes('Algebra')) return 1;
     if (name.endsWith('Adapter')) return 3;
   }
-  if (deployment.routerMarkets?.some(m => same(m.adapter, adapter))) return 3;
+  if (deployment.routerMarkets?.some((m) => same(m.adapter, adapter))) return 3;
   throw Error('HISTORY_ADAPTER_UNSUPPORTED');
 }
 export function historyLegs(plan: ExecutionPlan, deployment: AggregatorDeployment): HistoryLeg[] {
   const profile = getAggregatorProfile(deployment.chainId);
   return plan.segments.flatMap(({ segment: s }) => s.params.hopData.map((data, i) => {
     const kind = protocol(s.adapter, deployment);
+    if (deployment.metric && same(s.adapter, deployment.metric.adapter) && decodeAbiParameters(METRIC_HOP, data)[0].extensionData !== '0x') throw Error('HISTORY_PRIVATE_HOOK_DATA');
     if ([2, 4, 5].includes(kind)) {
       const [{ key, hookData }] = kind === 2 ? decodeAbiParameters(V4_HOP, data) : decodeAbiParameters(INFINITY_HOP, data);
       if (hookData !== (profile.hookData[key.hooks.toLowerCase()] ?? '0x')) throw Error('HISTORY_PRIVATE_HOOK_DATA');
@@ -50,7 +53,7 @@ export function historyLegs(plan: ExecutionPlan, deployment: AggregatorDeploymen
     return { adapter: s.adapter, protocol: kind, tokenIn: s.params.tokens[i], tokenOut: s.params.tokens[i + 1], data };
   }));
 }
-export const historyRouteId = (legs: readonly HistoryLeg[]): Hex => stableHash(legs.map(l =>
+export const historyRouteId = (legs: readonly HistoryLeg[]): Hex => stableHash(legs.map((l) =>
   [l.adapter.toLowerCase(), l.protocol, l.tokenIn.toLowerCase(), l.tokenOut.toLowerCase(), l.data.toLowerCase()]));
 /** All forward contiguous intervals, including every single leg. */
 export function historyWrites(scope: string, legs: HistoryLeg[], observedAt: number): HistoryWrite[] {
@@ -79,28 +82,33 @@ export function validateHistoryRoute(route: HistoryRoute, input: CandidateStream
       || l.protocol !== protocol(l.adapter, deployment)) throw Error('HISTORY_ROUTE_INVALID');
     if (same(l.adapter, ZERO) && !(l.data === '0x' && (same(l.tokenIn, ZERO) && same(l.tokenOut, profile.wrappedNative)
       || same(l.tokenOut, ZERO) && same(l.tokenIn, profile.wrappedNative)))) throw Error('HISTORY_WRAP_INVALID');
+    if (deployment.metric && same(l.adapter, deployment.metric.adapter)) {
+      const [hop] = decodeAbiParameters(METRIC_HOP, l.data);
+      if (hop.pool === ZERO || hop.extensionData !== '0x') throw Error('HISTORY_PRIVATE_HOOK_DATA');
+    }
     if ([2, 4, 5].includes(l.protocol)) {
       const [{ key, hookData }] = l.protocol === 2 ? decodeAbiParameters(V4_HOP, l.data) : decodeAbiParameters(INFINITY_HOP, l.data);
       if (hookData !== (profile.hookData[key.hooks.toLowerCase()] ?? '0x')) throw Error('HISTORY_PRIVATE_HOOK_DATA');
     }
-    for (const c of input.children) if ([l.tokenIn, l.tokenOut].some(t => same(t, c.token))) {
+    for (const c of input.children) if ([l.tokenIn, l.tokenOut].some((t) => same(t, c.token))) {
       if (l.protocol !== 0 || !same(deployment.sourceAdapters?.[c.factory.toLowerCase()] ?? ZERO, l.adapter)
-        || !c.parents.some(p => same(p, same(l.tokenIn, c.token) ? l.tokenOut : l.tokenIn))) throw Error('HISTORY_CHILD_MISMATCH');
+        || !c.parents.some((p) => same(p, same(l.tokenIn, c.token) ? l.tokenOut : l.tokenIn))) throw Error('HISTORY_CHILD_MISMATCH');
     }
     token = l.tokenOut;
   }
-  const swaps = legs.filter(l => !same(l.adapter, ZERO));
+  const swaps = legs.filter((l) => !same(l.adapter, ZERO));
+  const internal = (l:HistoryLeg) => l.protocol === 3 && (!deployment.metric || !same(l.adapter, deployment.metric.adapter));
   if (!same(token, input.tokenOut) || swaps.length > input.maxHops) throw Error('HISTORY_ROUTE_INVALID');
   for (const [boundary, actual] of [[input.first, swaps[0]], [input.last, swaps[swaps.length - 1]]] as const) {
-    if (!boundary.enabled) { if (actual?.protocol === 3) throw Error('HISTORY_BOUNDARY_MISMATCH'); continue; }
+    if (!boundary.enabled) { if (actual && internal(actual)) throw Error('HISTORY_BOUNDARY_MISMATCH'); continue; }
     const expected = boundary.internalMarket ? boundary : createRouteEdges({ candidates: {
       tokenIn: input.tokenIn, tokenOut: input.tokenOut, wrappedNative: profile.wrappedNative, maxHops: BigInt(input.maxHops),
       first: input.first, last: input.last, pools: [boundary.pool] }, bindings: bindCandidatePools([boundary.pool], deployment, { context: input.context }),
-      amount: 1n, context: input.context, largestPoolIds: [], depthFiltered: false }).find(e => matchesBoundary(e, boundary))?.leg;
+      amount: 1n, context: input.context, largestPoolIds: [], depthFiltered: false }).find((e) => matchesBoundary(e, boundary))?.leg;
     if (!actual || !expected || !same(actual.adapter, expected.adapter) || !same(actual.data, expected.data)
       || !same(actual.tokenIn, expected.tokenIn) || !same(actual.tokenOut, expected.tokenOut)) throw Error('HISTORY_BOUNDARY_MISMATCH');
   }
-  if (swaps.slice(1, -1).some(l => l.protocol === 3)) throw Error('HISTORY_BOUNDARY_MISMATCH');
-  const tokens = [input.tokenIn, ...legs.map(l => l.tokenOut)], normalized = tokens.map(t => same(t, ZERO) ? profile.wrappedNative.toLowerCase() : t.toLowerCase()).filter((t, i, a) => !i || t !== a[i - 1]);
+  if (swaps.slice(1, -1).some(internal)) throw Error('HISTORY_BOUNDARY_MISMATCH');
+  const tokens = [input.tokenIn, ...legs.map((l) => l.tokenOut)], normalized = tokens.map((t) => same(t, ZERO) ? profile.wrappedNative.toLowerCase() : t.toLowerCase()).filter((t, i, a) => !i || t !== a[i - 1]);
   if (new Set(normalized).size !== normalized.length || !matchesCommonRoutePrefix(tokens, { ...input, wrappedNative: profile.wrappedNative, commonTokens: profile.intermediates })) throw Error('HISTORY_ROUTE_POLICY');
 }
