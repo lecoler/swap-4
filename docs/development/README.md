@@ -17,5 +17,6 @@
 - 用户提供的热门币头像用 `scripts/import-token-icons.mjs <chainId> <manifest.json> [node-module-directory]` 导入；清单包含 `symbol/address/url`，使用本地 sharp，输出到 `public/assets/tokens/<chainId>/`，复用重复图片，最长边 112px、单张 12KiB，随后更新链 Token Profile 并执行静态图片门禁。
 - 池子/发行平台图标复用同一脚本的 `--pools <manifest.json> [node-module-directory]`，清单使用 `symbol/url`，输出到 `public/assets/pools/`；最长边 64px、单张 8KiB，接入既有 `pool-asset-manifest.ts`，不在公共 UI 加平台分支。
 - 已经通过浏览器下载的图片可在清单项增加 `file` 本地路径，保留 `url` 记录原始来源，复用同一压缩与去重流程。
+- 图标导入比较无损 WebP 与 quality 80 的结果，保留较小文件，透明通道使用 quality 100。既有无损头像/池图标可用 `scripts/import-token-icons.mjs --optimize [node-module-directory]` 预览，确认后加 `--write`；保留尺寸与路径，不再次压缩已有有损图。更新后检查实际展示尺寸和透明边缘。
 - 根路径部署保持 `/` 与服务器路由回退，版本事实源为 public/version.json。`package:zip` 包含版本递增和外部分发，不当作普通本地压缩命令。
 - 合并 master、发布与真实资金操作遵守用户明确授权；环境变量规则见 [AGENTS.md](../../AGENTS.md)。
