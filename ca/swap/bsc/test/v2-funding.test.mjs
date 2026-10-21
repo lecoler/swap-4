@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodeErrorResult, encodeAbiParameters, parseAbiParameters } from 'viem';
+import { decodeAbiParameters, decodeErrorResult, encodeAbiParameters, parseAbiParameters } from 'viem';
 import { compileBsc } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, MAX } from '../../robinhood/test/vm.mjs';
-import { createAddressFromString, hexToBytes } from '@ethereumjs/util';
+import { createAccount, createAddressFromString, hexToBytes } from '@ethereumjs/util';
 
 export const v2FundingBuild = compileBsc({ tests: true, transformInput(input) {
   // FastPathMocks belongs to its standalone compiler/source root, not this adapter fixture.
@@ -74,6 +74,18 @@ for (const eo of [false,true]) for(const middle of [false,true]) test(`batch exe
   const checked=await e.call(overlay,'quote',[request,e.quoter.address,layered.address,e.wrapped.address,4000000n,eo,0n,'0x',funding]);
   assert.equal(checked.status,0);assert.equal(checked.evaluationComplete,true);assert.ok(checked.failures>0n);
   assert.equal(checked.quote.plan.segments.at(-1).segment.adapter,adapter.address);
+  assert.equal(checked.blockNumber,ordinary.blockNumber);
+  if(!middle){
+    const arbSys=createAddressFromString('0x0000000000000000000000000000000000000064');
+    await e.vm.stateManager.putAccount(arbSys,createAccount({}));
+    // Native RPC height is 12345, while NUMBER remains the fixture's parent height.
+    await e.vm.stateManager.putCode(arbSys,hexToBytes('0x61303960005260206000f3'));
+    const native=await e.call(overlay,'quote',[request,e.quoter.address,layered.address,e.wrapped.address,4000000n,eo,0n,checked.memo,funding]);
+    assert.equal(native.blockNumber,12345n);
+    assert.equal(decodeAbiParameters(parseAbiParameters('uint256,bytes32[],uint256[],bool[]'),native.memo)[0],ordinary.blockNumber);
+    assert.equal(native.quote.amountIn,checked.quote.amountIn);assert.equal(native.quote.amountOut,checked.quote.amountOut);
+    await e.vm.stateManager.putCode(arbSys,hexToBytes('0x'));
+  }
   assert.deepEqual(await Promise.all([e.pool,alternative,fundingPool].map(p=>e.call(p,'getReserves'))),before);
   assert.equal(await e.call(e.input,'balanceOf',[USER]),payerBefore);
   assert.equal(await e.call(e.output,'balanceOf',[OTHER]),recipientBefore);

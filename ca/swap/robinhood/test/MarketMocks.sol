@@ -4,6 +4,28 @@ import {MarketTypes as M, IMarketReader} from "../../shared/market-lens/MarketTy
 import {PriceMath as P} from "../../shared/market-lens/PriceMath.sol";
 import {MarketRead as R} from "../../shared/market-lens/MarketRead.sol";
 
+contract MetricPriceMockProvider {
+    address public token0; address public token1; uint256 public reads; uint8 public mode;
+    constructor(address a, address b) { token0=a; token1=b; }
+    function set(uint8 m) external { mode=m; }
+    function getQuote() external returns(uint128 bid,uint128 ask,uint128 referencePrice) {
+        require(mode != 1, "FEED_STALLED"); ++reads;
+        return (uint128(2<<64)-1,mode==2?type(uint128).max:uint128(2<<64)+1,uint128(2<<64));
+    }
+}
+contract MetricPriceMockFactory {
+    mapping(address=>bool) public isPool;
+    function register(address pool,bool value) external { isPool[pool]=value; }
+}
+contract MetricPriceMockPool {
+    address public factory; address public token0; address public token1; address public provider; bool public immutableProvider;
+    constructor(address f,address a,address b,address p,bool immutable_) { factory=f;token0=a;token1=b;provider=p;immutableProvider=immutable_; }
+    function getImmutables() external view returns(address,address,address,uint256,uint256,uint256,uint256,uint256,address) {
+        return(factory,token0,token1,1,1,1,1,1,immutableProvider?provider:address(0));
+    }
+    function extsload(bytes32 slot) external view returns(bytes32){require(uint256(slot)==3);return bytes32(uint256(uint160(provider)));}
+}
+
 contract MarketMockReader is IMarketReader {
     uint256 public mode;
     uint256 public identity = 1;

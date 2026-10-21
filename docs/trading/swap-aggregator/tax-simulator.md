@@ -10,6 +10,8 @@
 
 `ca/swap/robinhood/TaxSimulator.sol` 使用新聚合 ExecutionPlan，部署时绑定 owner、SwapExecutor、FixedRouteQuoter；不硬编码链、协议或币种。其他 EVM 部署沿用相同 ABI，分别绑定该链新聚合合约。无需重部署现有交易、报价或市场辅助合约。
 
+Metric 沿用同一执行计划：BSC、Ethereum、Robinhood 的已部署 TaxSimulator 已通过真实 Metric 池双向 EI/EO 与转账税只读模拟，无需为 Metric 重部署测税合约。市价辅助合约的独立补齐及统一验证入口见 [Metric](metric.md#市价与模拟辅助合约)。
+
 | 方法 | 口径 |
 | --- | --- |
 | `simulatePathTax(PathRequest)` | 用自有原生币取得输入样本，按指定固定路线报价并真实执行。EI 比较预期输出与实际到账；EO 执行目标净输出并比较实际净支出，保留扣款、退款和费用明细。EO 输入成本不称为买卖税 |

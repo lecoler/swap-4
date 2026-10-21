@@ -44,6 +44,11 @@ contract LegProbeQuoter {
         if(layered!=address(0)||wrapped_==address(0)||layeredQuoter==address(this))revert Unauthorized();
         wrapped=wrapped_;layered=layeredQuoter;payer=msg.sender;initialToken=r.tokenIn;
         result=LayeredPathQuoter(layeredQuoter).quoteChecked(r,fixedQuoter,address(this),probeGas,eo,startGroup,memo,funding);
+        // Nitro's NUMBER is the parent-chain height, not the RPC block tag.
+        // Keep that height inside the memo; expose the native height for the
+        // next eth_call so it evaluates the same state without an extra RPC.
+        (bool nativeNumber,bytes memory number)=address(100).staticcall(abi.encodeWithSignature("arbBlockNumber()"));
+        if(nativeNumber&&number.length==32)result.blockNumber=abi.decode(number,(uint256));
         delete wrapped;delete layered;delete payer;delete initialToken;
     }
 

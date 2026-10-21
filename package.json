@@ -5,6 +5,8 @@
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
+    "validate:swap:metric:helpers": "node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs ca/swap/shared/validate-metric.mjs --helpers",
+    "deploy:swap:metric:prices": "node --env-file=ca/bsc/.env --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs ca/swap/shared/deploy-metric-prices.mjs",
     "validate:swap:pool-catalog": "node scripts/validate-swap-pool-catalog.mjs",
     "backend:graph:check": "node backend/scripts/configure-graph.mjs",
     "backend:graph:sync": "node backend/scripts/configure-graph.mjs --apply",

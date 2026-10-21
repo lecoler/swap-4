@@ -13,12 +13,18 @@ contract LiveRoundtrip {
     receive() external payable {}
     function funded(address executor,address quoter,T.QuoteLeg[] memory path,uint256 input,bool eo)
         external returns(T.SwapResult memory buy,T.SwapResult memory sell)
+    { return _funded(executor,quoter,path,input,eo,type(uint256).max,type(uint256).max); }
+    function fundedFees(address executor,address quoter,T.QuoteLeg[] memory path,uint256 input,bool eo,uint256 buyFee,uint256 sellFee)
+        external returns(T.SwapResult memory buy,T.SwapResult memory sell)
+    { return _funded(executor,quoter,path,input,eo,buyFee,sellFee); }
+    function _funded(address executor,address quoter,T.QuoteLeg[] memory path,uint256 input,bool eo,uint256 buyFee,uint256 sellFee)
+        private returns(T.SwapResult memory buy,T.SwapResult memory sell)
     {
         address quote=path[0].tokenIn; address token=path[path.length-1].tokenOut;
         T.QuoteContext memory context=T.QuoteContext(address(this),0,0,0);
-        T.RouteQuote memory q=IQuoterProbe(quoter).quotePath(path,type(uint256).max,false,input,context);
+        T.RouteQuote memory q=IQuoterProbe(quoter).quotePath(path,buyFee,false,input,context);
         uint256 target=q.amountOut/2;
-        if(eo) q=IQuoterProbe(quoter).quotePath(path,type(uint256).max,true,target,context);
+        if(eo) q=IQuoterProbe(quoter).quotePath(path,buyFee,true,target,context);
         SwapAssets.approve(quote,executor,input);
         T.SwapRequest memory request=T.SwapRequest(quote,token,address(this),eo?target:input,eo?input:q.amountOut,q.plan);
         buy=eo?IRouterProbe(executor).swapExactOutput(request):IRouterProbe(executor).swapExactInput(request);
@@ -26,8 +32,8 @@ contract LiveRoundtrip {
         SwapAssets.approve(token,executor,balance);
         T.QuoteLeg[] memory reverse=new T.QuoteLeg[](path.length);
         for(uint256 i;i<path.length;++i){T.QuoteLeg memory l=path[path.length-i-1];reverse[i]=T.QuoteLeg(l.tokenOut,l.tokenIn,l.adapter,l.data,l.context,l.protocol);}
-        q=IQuoterProbe(quoter).quotePath(reverse,type(uint256).max,false,balance,context);target=q.amountOut/2;
-        if(eo)q=IQuoterProbe(quoter).quotePath(reverse,type(uint256).max,true,target,context);
+        q=IQuoterProbe(quoter).quotePath(reverse,sellFee,false,balance,context);target=q.amountOut/2;
+        if(eo)q=IQuoterProbe(quoter).quotePath(reverse,sellFee,true,target,context);
         request=T.SwapRequest(token,quote,address(this),eo?target:balance,eo?balance:q.amountOut,q.plan);
         sell=eo?IRouterProbe(executor).swapExactOutput(request):IRouterProbe(executor).swapExactInput(request);
         require(buy.amountInSpent>0 && buy.amountOutReceived>0 && sell.amountInSpent>0 && sell.amountOutReceived>0,"empty trade");

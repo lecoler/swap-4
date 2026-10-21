@@ -5,6 +5,7 @@ import {MarketRead as R} from "./MarketRead.sol";
 import {PriceMath as P} from "./PriceMath.sol";
 import {MarketLens} from "./MarketLens.sol";
 import {PoolClassifier} from "./PoolClassifier.sol";
+import {MetricPrice} from "./MetricPrice.sol";
 
 contract TokenPriceLens {
     MarketLens public immutable marketLens;
@@ -22,7 +23,8 @@ contract TokenPriceLens {
         return pool.protocol == M.Protocol.V4 ? keccak256(abi.encode(block.chainid, pool.manager, keccak256(abi.encode(pool.key))))
             : keccak256(abi.encode(block.chainid, pool.protocol, pool.factory, pool.pool));
     }
-    function getTokenPrices(M.PriceRequest[] calldata requests, M.PriceSources calldata sources) external view returns (M.PriceResult[] memory results) {
+    // Metric providers use CALL (including oracle accounting). Invoke via eth_call, never a transaction.
+    function getTokenPrices(M.PriceRequest[] calldata requests, M.PriceSources calldata sources) external returns (M.PriceResult[] memory results) {
         results = new M.PriceResult[](requests.length);
         uint256 count = sources.anchorsPath.length;
         for (uint256 i; i < requests.length; ++i) count += requests[i].path.length + 1;
@@ -70,14 +72,20 @@ contract TokenPriceLens {
             catch { results[i].token = requests[i].token; results[i].status = M.PriceStatus.ReadFailed; }
         }
     }
-    function addPool(Observation[] memory values, uint256 used, M.Pool memory pool, uint8 nativeDecimals) private view returns (uint256) {
+    function addPool(Observation[] memory values, uint256 used, M.Pool memory pool, uint8 nativeDecimals) private returns (uint256) {
         bytes32 id = poolId(pool);
         for (uint256 i; i < used; ++i) if (values[i].id == id) return used;
         values[used].id = id;
         try this.observePool{gas: 600000}(pool, nativeDecimals) returns (Observation memory p) { values[used] = p; } catch {}
         return used + 1;
     }
-    function observePool(M.Pool calldata pool, uint8 nativeDecimals) external view returns (Observation memory p) {
+    function observePool(M.Pool calldata pool, uint8 nativeDecimals) external returns (Observation memory p) {
+        if (pool.protocol == M.Protocol.Metric) {
+            p.id = poolId(pool);
+            (p.token0, p.token1, p.price0) = MetricPrice.read(pool.factory, pool.pool);
+            p.valid = true;
+            return p;
+        }
         return observePoolState(pool, nativeDecimals, false);
     }
     function observePoolState(M.Pool memory pool, uint8 nativeDecimals, bool fundraising) private view returns (Observation memory p) {

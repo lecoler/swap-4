@@ -5,10 +5,41 @@ import { encodeAbiParameters, parseAbiParameters, keccak256 } from 'viem';
 import { compile, ROOT } from '../scripts/compile.mjs';
 import { localVM, ZERO, USER, OTHER } from './vm.mjs';
 
-const build = compile({ tests: true, root: path.resolve(ROOT, '..') });
+const build = compile({ tests: true, root: path.resolve(ROOT, '..'), transformInput(input) {
+  for (const file of Object.keys(input.sources)) if (file.includes('/test/') && !file.endsWith('/MarketMocks.sol')) delete input.sources[file];
+  const fields=['abi','evm.bytecode.object','evm.deployedBytecode.object'];
+  input.settings.outputSelection=Object.fromEntries(Object.keys(input.sources).filter(f=>f.endsWith('/MarketMocks.sol')||f.includes('/market-lens/')).map(f=>[f,{'*':fields}]));
+  return input;
+} });
 const source = reader => ({ reader, version: 1, registry: OTHER, config: '0x' });
 const req = token => ({ token, hints: [] });
 const sourceTypes = parseAbiParameters('(address reader,uint16 version,address registry,bytes config)[]');
+
+for (const immutable_ of [true,false]) test(`Metric price uses official whole-token reference with ${immutable_?'immutable':'mutable'} provider, isolates failed feeds`, async () => {
+  const e=await setup(), a=await e.deploy('MarketMockToken',[18]), b=await e.deploy('MarketMockToken',[6]);
+  // Metric does not impose address ordering; ERC-20 decimals must not scale the provider ratio.
+  const [token0,token1]=[a.address,b.address].sort().reverse();
+  const factory=await e.deploy('MetricPriceMockFactory'), provider=await e.deploy('MetricPriceMockProvider',[token0,token1]);
+  const market=await e.deploy('MetricPriceMockPool',[factory.address,token0,token1,provider.address,immutable_]);
+  await e.call(factory,'register',[market.address,true]);
+  const pool={protocol:7,factory:factory.address,pool:market.address,manager:ZERO,stateView:ZERO,key:{currency0:ZERO,currency1:ZERO,fee:0,tickSpacing:0,hooks:ZERO},parameters:'0x'+'00'.repeat(32)};
+  const cfg={markets:[],wrappedNative:OTHER,nativeDecimals:18,anchors:[],anchorsPath:[]};
+  const [c]=await e.call(e.classifier,'classifyTokens',[[req(token0)],[]]);
+  const request={token:token0,snapshot:{provided:true,chainId:4663n,lens:e.lens.address,sourcesRevision:keccak256(encodeAbiParameters(sourceTypes,[[]])),classification:c},path:[pool]};
+  const reverse={...request,token:token1,snapshot:{...request.snapshot,classification:{...c,token:token1}}};
+  const values=await e.call(e.price,'getTokenPrices',[[request,reverse,request],cfg],{from:ZERO});
+  assert.deepEqual(values.map(v=>Number(v.quotePrice.mantissa)*10**v.quotePrice.exponent10),[2,0.5,2]);
+  assert.equal(await e.call(provider,'reads'),1n,'one provider read for duplicate pools');
+  for(const mode of [1,2]){
+    await e.call(provider,'set',[mode]);
+    const [result]=await e.call(e.price,'getTokenPrices',[[request],cfg],{from:ZERO});assert.equal(result.quoteValid,false);
+  }
+  await e.call(provider,'set',[0]);
+  await assert.rejects(e.call(e.price,'observePool',[pool,18]));
+  await assert.rejects(e.call(e.price,'observePool',[{...pool,factory:OTHER},18],{from:ZERO}));
+  await e.call(factory,'register',[market.address,false]);
+  await assert.rejects(e.call(e.price,'observePool',[pool,18],{from:ZERO}));
+});
 async function setup() {
   const { artifacts } = await build; const e = await localVM(artifacts);
   const lens = await e.deploy('MarketLens'); const classifier = await e.deploy('PoolClassifier', [lens.address]);

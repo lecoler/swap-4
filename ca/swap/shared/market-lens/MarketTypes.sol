@@ -5,7 +5,7 @@ library MarketTypes {
     uint16 internal constant SCHEMA = 1;
     enum ReadStatus { NotMatched, Matched, ReadFailed, Conflict, Unsupported }
     enum Stage { NotLaunchpad, Raising, Transition, Graduated, Live, Unknown }
-    enum Protocol { None, V2, V3, V4, Curve, InfinityCL, InfinityBin }
+    enum Protocol { None, V2, V3, V4, Curve, InfinityCL, InfinityBin, Metric }
     enum PriceStatus { Unavailable, Ready, NoPriceSource, ReadFailed, StageChanged, NoUsdAnchor }
     uint256 internal constant IDENTITY = 1;
     uint256 internal constant MARKET = 2;

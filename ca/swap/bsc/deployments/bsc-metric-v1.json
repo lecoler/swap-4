@@ -1,0 +1,40 @@
+{
+  "chainId": 56,
+  "sourceHash": "1cc7aa8624bf67b2592d08d7c4c79fae14cf67bbee32ec6b05fb8fe46a8b6c35",
+  "previewHash": "0x134af2099bb09a8b318049a78d91b47e81e0a2211ad1a2a7c3e1d46249dd54cf",
+  "status": "complete",
+  "deployment": {
+    "chainId": 56,
+    "slug": "bsc",
+    "name": "MetricAdapter",
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
+    "mainRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+    "factoryRuntimeHash": "0xe34ec675aad2fc67175956d951b49d182c1289638daa4438fbf80d2ade12291e",
+    "feeConfigHash": "0x9694ac4d0e555dd8925cd0a50114616455de205b4de5b7ff20af775f18d478e4",
+    "address": "0x4Be709EBe00aBbb08Aab423D6F7d1e20668C6F0b",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 89,
+    "valueWei": "0",
+    "estimatedGas": "2257838",
+    "gasLimit": "2709406",
+    "gasPriceCapWei": "100000000",
+    "estimatedCostWei": "112891900000000",
+    "maximumCostWei": "270940600000000",
+    "balanceWei": "12345625937117075",
+    "funded": true,
+    "constructorArgs": [
+      "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "0x2a53833cc95548cf52c7b159110e22d3a9018f32"
+    ],
+    "creationHash": "0xed96e05742faf1635e8461f61d953d30b3cfa201399bcb90cccfc05de3e0c927",
+    "runtimeHash": "0xc8dff3b52c631222045a57510aa274d63db0c5cdef05b6e6df763223039798e9",
+    "status": "confirmed",
+    "transactionHash": "0x6f1d21358f727c18c0c25f8c2cb56c1828ff6d314ab58e2bdfaa67db17e3b76b",
+    "gasPriceWei": "60000000",
+    "blockNumber": "128904822",
+    "gasUsed": "2238902",
+    "effectiveGasPrice": "60000000"
+  },
+  "verifiedAt": "2026-10-21T08:52:01.728Z"
+}

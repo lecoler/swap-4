@@ -77,6 +77,7 @@ ABI 主结构与固定枚举按版本维护；新增可选字段用明确的有�
 | 市场 | 合约内部的价格来源 |
 | --- | --- |
 | 普通 V2 | 已核验池的储备比例，校正方向和两币精度 |
+| Metric（BSC / Ethereum / Robinhood） | 官方 PriceProvider 的整币 Q64.64 referencePrice，验证工厂、池和提供器币对；不使用库存比。部署与读取边界见 [Metric](metric.md#市价与模拟辅助合约) |
 | 普通 V3/V4 | 已核验池的 sqrtPriceX96、初始化/有效流动性，校正方向和精度；V4 使用真实 Manager/PoolKey |
 | Pons V2、Flap/Tax 曲线 | MarketLens 调度 Reader 取得曲线边际价或标准化原币价格观察，再换算募集币美元价 |
 | 已毕业币、Pons V1、Long/Bankr/Pools Instant | 使用当前真实普通池；发行品牌和历史曲线不改变价格公式 |

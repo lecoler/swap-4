@@ -1,0 +1,40 @@
+{
+  "chainId": 4663,
+  "sourceHash": "1cc7aa8624bf67b2592d08d7c4c79fae14cf67bbee32ec6b05fb8fe46a8b6c35",
+  "previewHash": "0x134af2099bb09a8b318049a78d91b47e81e0a2211ad1a2a7c3e1d46249dd54cf",
+  "status": "complete",
+  "deployment": {
+    "chainId": 4663,
+    "slug": "robinhood",
+    "name": "MetricAdapter",
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
+    "mainRuntimeHash": "0x0c8a3e31900fd6792056d1a78b60649bbe2148e89cf96c02df0b5448dfabce40",
+    "factoryRuntimeHash": "0xe34ec675aad2fc67175956d951b49d182c1289638daa4438fbf80d2ade12291e",
+    "feeConfigHash": "0x69e4eb457033e537bc3c7393aa82f70f604e6df193fb781238ef8bb18c16b527",
+    "address": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 65,
+    "valueWei": "0",
+    "estimatedGas": "2257838",
+    "gasLimit": "2709406",
+    "gasPriceCapWei": "40456000",
+    "estimatedCostWei": "45671547064000",
+    "maximumCostWei": "109611729136000",
+    "balanceWei": "3766625796105807",
+    "funded": true,
+    "constructorArgs": [
+      "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "0x2a53833cc95548cf52c7b159110e22d3a9018f32"
+    ],
+    "creationHash": "0xed96e05742faf1635e8461f61d953d30b3cfa201399bcb90cccfc05de3e0c927",
+    "runtimeHash": "0x8f2985820c42d6cfacdab36614091260b3a960da1258fb6e0bc43f1294f552cf",
+    "status": "confirmed",
+    "transactionHash": "0xf8e6275a18e09b6bd76b8d9d8272962d04c0bd5d688739562cdcd84ef71e3b02",
+    "gasPriceWei": "24096000",
+    "blockNumber": "94140766",
+    "gasUsed": "2238902",
+    "effectiveGasPrice": "20106000"
+  },
+  "verifiedAt": "2026-10-21T08:52:11.390Z"
+}

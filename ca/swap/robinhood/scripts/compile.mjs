@@ -41,7 +41,7 @@ export async function compile(options = {}) {
   const artifacts = {};
   const sourceHash = compilerInputHash(input);
   for (const [file, contracts] of Object.entries(output.contracts)) for (const [name, c] of Object.entries(contracts)) {
-    if (!c.evm.bytecode.object) continue;
+    if (!c.evm?.bytecode?.object) continue;
     const size = c.evm.deployedBytecode.object.length / 2;
     if (!/(^|\/)test\//.test(file) && (size > 24576 || c.evm.bytecode.object.length / 2 > 49152)) {
       throw Error(`${name}: contract size limit exceeded (${size} runtime bytes)`);
