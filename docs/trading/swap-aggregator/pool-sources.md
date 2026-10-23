@@ -30,7 +30,7 @@ PGP 本地候选继续由当前 PathQuoter 核算数量。六链的生产候选�
 | `bsc-fast-routes/` | BSC 只读 QuoteFacade 小模块：最小 ABI、独立配置、主路线转换、固定边界数量与同调用复用 |
 | 领域层 `local-pair-scope.ts` | 按本链常用/热门币限定 V2/V3 探测边，不产生全热门两两配对 |
 | 领域层 `pool-identity-cache.ts` | 按链、来源配置和币对共享静态池身份；不保存深度或胜出池 |
-| 领域层 `pool-catalog.ts`、`pool-catalogs/` | 逐链按需加载本地验证的常用/热门币池身份；替代已收录币对的模板探测，仍批量读取实时状态 |
+| 领域层 `pool-catalog.ts`、`pool-catalogs/` | 前端仅按需加载 PGP 池身份并批量读取实时状态；其他六链 JSON 保留给离线验证工具，不进入前端发布包 |
 | 模式与领域 `quote-source.ts` | 接入正常报价生命周期；固定路线重报优先，full 仅在更优时换路 |
 
 Worker 只提供池元数据，不查询钱包、不新增链上 RPC，不计算交易数量。既有候选合约读当前状态，路径合约计算真实 EI/EO 数量与费用。公共 UI 仍只消费标准报价与详情接口。
@@ -38,9 +38,9 @@ Worker 只提供池元数据，不查询钱包、不新增链上 RPC，不计算
 ## 逐链静态池目录
 
 - `pool-catalogs/{pgp,xlayer,arbitrum,ethereum,base,bsc,robinhood}.json` 分别保存常用币、热门币及包装币两两组合中，经本链当前 Factory、fee、Hook/Infinity 模板核验的池身份。保留多个费率和已初始化但当前零流动性的池；不保存储备、价格、深度或胜出路线。没有通用模板的 Infinity Bin 仍由已有来源补充，目录不声明全市场覆盖。
-- 目录在新模式准备候选时动态加载，单链独立资源，不并入首屏或请求其他链目录；加载失败和来源配置不匹配时沿原探测流程。PGP 从真实 Factory `getPair` 验证地址，完整命中时直接批量读储备；混合未知币对仍用原来的合并发现/读取方法，避免新增 RPC。
+- 前端仅在 PGP 准备候选时动态加载目录；其他六链走后端 v3，不在前端运行时导入对应 JSON，后端也不自动导入这些文件。六链目录仍供离线工具读取、校验和显式传入候选对照。PGP 目录加载失败或来源配置不匹配时沿原探测流程；完整命中时直接批量读储备，混合未知币对仍由真实 Factory `getPair` 合并发现并读取，避免新增 RPC。
 - 已收录币对使用目录中的池，未收录币对继续探测；Worker、身份缓存、Classifier 及固定首末腿提供的新池独立合并，不受目录名单过滤。实时深度仍由原候选合约读取，EI/EO、四跳、内盘和子母币约束及数量比较不变；离线全组合不扩大在线中间币范围。
-- 目录是发布时验证的池集合。新增池、常用/热门币、Factory、fee 或 Hook 配置后，运行 `pnpm run validate:swap:pool-catalog -- --chain <链名> --write --compare --quotes` 更新对应文件；纯复核现有配置使用 `--compare-only --quotes`。源码中 Factory、费率、模板或 initCodeHash 不匹配会回退发现，Robinhood 特殊模板继续使用其内容 revision。
+- 目录是离线核验时的池集合。新增池、常用/热门币、Factory、fee 或 Hook 配置后，运行 `pnpm run validate:swap:pool-catalog -- --chain <链名> --write --compare --quotes` 更新对应文件；纯复核现有配置使用 `--compare-only --quotes`。源码中 Factory、费率、模板或 initCodeHash 不匹配会回退发现，Robinhood 特殊模板继续使用其内容 revision。
 - 工具只访问公开 RPC，不加载环境文件、不签名。扫描按批完成，有读取错误则不覆盖正式配置；报告保留核验区块、覆盖范围和前后候选/EI/EO 对比。延迟取决于链和网络，不以一次样本承诺固定加速比例。
 
 ## V2/V3 本地候选

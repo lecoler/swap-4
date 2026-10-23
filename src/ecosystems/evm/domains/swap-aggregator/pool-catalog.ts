@@ -40,14 +40,10 @@ export function indexPoolCatalog(file: PoolCatalogFile, profile: AggregatorChain
 }
 export type PoolCatalog = NonNullable<ReturnType<typeof indexPoolCatalog>>;
 
+// Only PGP uses the catalog at runtime. Other chains' JSON stays available to
+// offline validation tools without becoming part of the frontend bundle.
 const loaders: Record<number, () => Promise<{ default: unknown }>> = {
   860621: () => import('./pool-catalogs/pgp.json'),
-  196: () => import('./pool-catalogs/xlayer.json'),
-  42161: () => import('./pool-catalogs/arbitrum.json'),
-  56: () => import('./pool-catalogs/bsc.json'),
-  8453: () => import('./pool-catalogs/base.json'),
-  1: () => import('./pool-catalogs/ethereum.json'),
-  4663: () => import('./pool-catalogs/robinhood.json'),
 };
 const loaded = new Map<number, Promise<PoolCatalogFile | undefined>>();
 const indices = new Map<number, { scope: string; value: PoolCatalog | undefined }>();
