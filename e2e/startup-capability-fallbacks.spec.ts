@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installMockWallet } from './mocks/wallet';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { mockGoPlus } from './mocks/goplus';
 import { installMockSolanaWallets, mockSolanaSwapApis } from './mocks/solana-wallet';
 
@@ -20,7 +20,7 @@ for (const ecosystem of ['evm', 'solana'] as const) {
     page.on('pageerror', (error) => errors.push(error.message));
     if (ecosystem === 'evm') {
       await installMockWallet(page);
-      await mockRouteFi(page);
+      await mockAggregator(page);
       await mockGoPlus(page);
     } else {
       await installMockSolanaWallets(page);

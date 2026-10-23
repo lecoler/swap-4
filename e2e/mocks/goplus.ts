@@ -4,6 +4,7 @@ export async function mockGoPlus(page: Page) {
   await page.route('**/token_security/**', async (route) => {
     await route.fulfill({
       json: {
+        code: 1,
         result: {
           '0x55d398326f99059ff775485246999027b3197955': {
             buy_tax: '0',

@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { mockGoPlus } from './mocks/goplus';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 import { installMockSolanaWallets, mockSolanaSwapApis } from './mocks/solana-wallet';
 
 test('EVM settings and approval management share one dialog lifecycle', async ({ page }) => {
   await installMockWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGoPlus(page);
   await page.goto('/');
   await connectMockWallet(page);

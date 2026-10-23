@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installMockWallet } from './mocks/wallet';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { installMockSolanaWallets, mockSolanaSwapApis } from './mocks/solana-wallet';
 
 const languages = [
@@ -20,7 +20,7 @@ for (const ecosystem of ['EVM', 'Solana']) {
       await mockSolanaSwapApis(page);
     } else {
       await installMockWallet(page);
-      await mockRouteFi(page);
+      await mockAggregator(page);
     }
     await page.goto('/');
     for (const language of languages) {

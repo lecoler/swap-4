@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { decodeFunctionData, type Abi } from 'viem';
-import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI as unifiedExecutorAbiJson } from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import { EXECUTOR_ABI } from '../src/ecosystems/evm/domains/swap-aggregator/abi/SwapExecutor';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 
 test('user can quote and submit an exact-input swap', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -16,7 +16,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await page.getByLabel('支付').fill('100');
 
   await expect(page.getByLabel('接收')).toHaveValue('99');
-  await expect(page.locator('.route-hop-badge[title="Pancake Infinity CL"]')).toBeVisible();
+  await expect(page.locator('.route-hop-badge[title="PancakeSwap Infinity CL"]')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await expect(page.getByText('总税率', { exact: true })).toBeVisible();
   const taxBreakdownToggle = page.getByRole('button', { name: '展开税率明细' });
@@ -27,14 +27,10 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(page.locator('.trade-tax-breakdown')).toContainText('代币交易附加税');
   await page.getByRole('button', { name: '详情' }).click();
   await expect(page.getByText('高级路线详情')).toBeVisible();
-  await expect(page.getByText('Pancake Infinity CL')).toBeVisible();
+  await expect(page.getByText('PancakeSwap Infinity CL')).toBeVisible();
   await expect(page.getByText('Pool ID')).toBeVisible();
   await expect(page.getByText('Hooks')).toBeVisible();
   await page.getByRole('dialog', { name: '高级路线详情' }).getByRole('button', { name: '关闭' }).click();
-  await expect(page.getByText('Preview quote is not signed')).toHaveCount(0);
-  await expect(page.getByText('Preview quote is bucketed')).toHaveCount(0);
-  await expect(page.getByText('Desired-output preview uses exact-input execution')).toHaveCount(0);
-  await expect(page.getByText('antiAbuseRiskLevel=LOW')).toHaveCount(0);
   await expect(page.getByText('报价来源')).toHaveCount(0);
   await expect(page.getByText('缓存状态')).toHaveCount(0);
 
@@ -56,7 +52,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
 
 test('a resolved zero input balance disables the swap and never submits a transaction', async ({ page }) => {
   await installMockWallet(page);
-  await mockRouteFi(page, { nativeBalance: 0n });
+  await mockAggregator(page, { nativeBalance: 0n });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -72,7 +68,7 @@ test('a resolved zero input balance disables the swap and never submits a transa
 
 test('quick amounts use the same significant-digit limit as manual input', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page, { nativeBalance: 1_234_567_891_234_567_890n });
+  await mockAggregator(page, { nativeBalance: 1_234_567_891_234_567_890n });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -94,7 +90,7 @@ test('quick amounts use the same significant-digit limit as manual input', async
 
 test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -108,12 +104,11 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
 
   const submitted = (await getMockWalletTransactions(page))[0];
   const decoded = decodeFunctionData({
-    abi: unifiedExecutorAbiJson as Abi,
+    abi: EXECUTOR_ABI as Abi,
     data: submitted.data as `0x${string}`,
   });
-  expect(decoded.functionName).toBe('swapExactInputV7');
-  expect(decoded.args?.[0]).toMatchObject({ amountIn: 100n * 10n ** 18n });
-  expect(decoded.args?.[1]).toMatchObject({ mainRoute: { legs: expect.any(Array) } });
+  expect(decoded.functionName).toBe('swapExactInput');
+  expect(decoded.args?.[0]).toMatchObject({ amount: 100n * 10n ** 18n, plan: { segments: expect.any(Array) } });
   expect(submitted).toMatchObject({
     gas: '0x3a980',
     gasPrice: '0x3d648d80',
@@ -124,7 +119,7 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
 
 test('wallet rejection exits loading and keeps the quoted trade retryable', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false, rejectSendTransaction: true });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { installMockSolanaWallet, mockSolanaSwapApis, SOLANA_RPC_URL } from './mocks/solana-wallet';
 import { installMockWallet } from './mocks/wallet';
 
@@ -8,7 +8,7 @@ test.use({ locale: 'en-US' });
 test('switching from the EVM network selector opens the Solana swap shell', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await installMockSolanaWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await page.addInitScript(() => {
     localStorage.setItem('w.userPreferences.v2', JSON.stringify({
       schemaVersion: 2,
@@ -38,7 +38,7 @@ test('switching from the EVM network selector opens the Solana swap shell', asyn
 test('restored Solana balances recover from failed EVM-to-Solana reads without reloading', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await installMockSolanaWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockSolanaSwapApis(page);
   await page.addInitScript(() => {
     localStorage.setItem('w.userPreferences.v2', JSON.stringify({

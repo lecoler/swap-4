@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('history opens as a dialog with an empty state', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -20,7 +20,7 @@ test('history opens as a dialog with an empty state', async ({ page }) => {
 
 test('submitted swaps are shown in the history dialog', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -47,7 +47,7 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
 
 test('confirmed execution prices use buy and sell semantic colors while price-less records remain visible', async ({ page }) => {
   await installMockWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
   const wallet = '0x1111111111111111111111111111111111111111';

@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { installMockWallet } from './mocks/wallet';
 
 test('custom token management entry points are available', async ({ page }) => {
   await installMockWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
 
   await page.goto('/');
   await expect(page).toHaveTitle('MuskSwap');
@@ -20,7 +20,7 @@ test('custom token management entry points are available', async ({ page }) => {
 
 test('custom token management can copy compact address and clear all tokens', async ({ page }) => {
   await installMockWallet(page);
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await page.addInitScript(() => {
     localStorage.setItem(
       'w.customTokens.v1',

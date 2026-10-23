@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
-import { mockBscRpc } from './mocks/bsc-rpc';
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -21,14 +21,14 @@ async function presetPair(page: Page, tokenIn: string, tokenOut: string) {
 
 async function setupNativeWrapPage(page: Page, tokenIn: string, tokenOut: string) {
   await installMockWallet(page, { mockRpc: false });
-  await mockBscRpc(page);
+  await mockAggregator(page);
   await presetPair(page, tokenIn, tokenOut);
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
   await page.goto('/');
 }
 
-test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
+test('user can wrap BNB into WBNB without an aggregator quote', async ({ page }) => {
   await page.setViewportSize({ width: 438, height: 601 });
   await setupNativeWrapPage(page, ZERO_ADDRESS, WBNB);
 
@@ -59,7 +59,7 @@ test('user can wrap BNB into WBNB without RouteFi', async ({ page }) => {
   expect(tx.value).toBe('0xde0b6b3a7640000');
 });
 
-test('user can unwrap WBNB into BNB without RouteFi', async ({ page }) => {
+test('user can unwrap WBNB into BNB without an aggregator quote', async ({ page }) => {
   await setupNativeWrapPage(page, WBNB, ZERO_ADDRESS);
 
   await expect(page.locator('.token-button').first()).toContainText('WBNB');

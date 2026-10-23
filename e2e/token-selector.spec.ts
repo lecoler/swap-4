@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { mockBscRpc } from './mocks/bsc-rpc';
-import { mockRouteFi } from './mocks/routefi';
+
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('pancake-style token selector supports search, balances, copy address, manage entry, and inline import', async ({ page }) => {
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await installMockWallet(page, { mockRpc: false });
-  await mockBscRpc(page);
+
   await page.addInitScript(() => {
     localStorage.setItem(
       'w.customTokens.v1',
@@ -90,7 +90,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
 });
 
 test('token selector remains usable on mobile viewport', async ({ page }) => {
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await installMockWallet(page);
   await page.setViewportSize({ width: 390, height: 740 });
 

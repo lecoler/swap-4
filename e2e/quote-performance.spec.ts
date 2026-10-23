@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { installMockWallet } from './mocks/wallet';
 
 test('slow preview keeps loading feedback and only applies the latest input', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page, { previewDelayMs: 800 });
+  await mockAggregator(page, { previewDelayMs: 800 });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 

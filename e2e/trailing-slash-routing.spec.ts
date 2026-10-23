@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { mockBscRpc } from './mocks/bsc-rpc';
+import { mockAggregator } from './mocks/aggregator';
 import { installMockWallet } from './mocks/wallet';
 
 test('trailing-slash URLs render their requested routes', async ({ page }) => {
   await installMockWallet(page);
-  await mockBscRpc(page);
+  await mockAggregator(page);
 
   await page.goto('/liquidity/');
   await expect(page.locator('.liquidity-page')).toBeVisible();

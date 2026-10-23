@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
 
-test('valuation panel renders third-party price data', async ({ page }) => {
+test('valuation panel renders current TokenPriceLens USD data', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
 
   await page.goto('/');
@@ -19,9 +19,10 @@ test('BNB never inherits the taxed token buy and sell rates across repeated reve
   const token = '0x26bfefbad1bc1f6979ad92e544171f0b600c8888';
   const native = '0x0000000000000000000000000000000000000000';
   await installMockWallet(page, { mockRpc: false });
-  await mockRouteFi(page);
+  await mockAggregator(page);
   await mockGeckoTerminal(page);
   await page.route('**/token_security/**', (route) => route.fulfill({ json: {
+    code: 1,
     result: { [token]: { buy_tax: '0.03', sell_tax: '0.031', is_honeypot: '0', is_blacklisted: '0' } },
   } }));
   await page.route('**/v2/IsHoneypot?**', (route) => route.fulfill({ json: null }));

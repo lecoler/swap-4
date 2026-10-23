@@ -1,16 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { mockBscRpc } from './mocks/bsc-rpc';
+
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
-import { mockRouteFi } from './mocks/routefi';
+import { mockAggregator } from './mocks/aggregator';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
 test('seed quote enables instant local estimates while confirmation is pending', async ({ page }) => {
   let resolveSeedQuote!: () => void;
   const seedQuoteReady = new Promise<void>((resolve) => { resolveSeedQuote = resolve; });
   await installMockWallet(page, { mockRpc: false });
-  await mockBscRpc(page);
-  await mockRouteFi(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
+
+  await mockAggregator(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
@@ -31,8 +31,8 @@ test('estimated quote can be submitted after a silent exact refresh', async ({ p
   let resolveSeedQuote!: () => void;
   const seedQuoteReady = new Promise<void>((resolve) => { resolveSeedQuote = resolve; });
   await installMockWallet(page, { mockRpc: false });
-  await mockBscRpc(page);
-  await mockRouteFi(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
+
+  await mockAggregator(page, { previewDelayMs: 800, onQuoteResponse: resolveSeedQuote });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
 
