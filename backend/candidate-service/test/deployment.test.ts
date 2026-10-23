@@ -35,3 +35,10 @@ test('Uniswap authentication is optional, server-only and validated without expo
   assert.equal(app.CANDIDATE_UNISWAP_API_KEY, 'test-only-authorized-key');
   assert.throws(() => deploymentConfig({ ...config(), CANDIDATE_UNISWAP_API_KEY: 'invalid\nsecret' }), (e:any) => e.message === 'CANDIDATE_UNISWAP_API_KEY 格式错误。');
 });
+
+test('DexPaprika credentials follow the deployment allowlist without exposing invalid values', () => {
+  const name = 'CANDIDATE_DEXPAPRIKA_API_KEY';
+  assert.equal(deploymentConfig({ ...config(), [name]: 'api_test-only-dexpaprika' }).app[name], 'api_test-only-dexpaprika');
+  assert.equal(deploymentConfig(config()).app[name], undefined);
+  assert.throws(() => deploymentConfig({ ...config(), [name]: 'invalid\nsecret' }), (e:any) => e.message === `${name} 格式错误。`);
+});

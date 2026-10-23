@@ -27,9 +27,9 @@ export function deploymentConfig(env) {
   const app = { CANDIDATE_MYSQL_URL: `mysql://candidate:${encodeURIComponent(env.CANDIDATE_MYSQL_PASSWORD)}@192.168.0.234:3306/muskswap_candidates`,
     CANDIDATE_REDIS_URL: `redis://candidate:${encodeURIComponent(env.CANDIDATE_REDIS_PASSWORD)}@192.168.0.234:6379/0`,
     CANDIDATE_MYSQL_CA: '/etc/muskswap-candidate/mysql-ca.pem', GRAPH_API_KEYS: keys.join(',') };
-  if (env.CANDIDATE_UNISWAP_API_KEY) {
-    if (!/^[A-Za-z0-9_-]{16,256}$/.test(env.CANDIDATE_UNISWAP_API_KEY)) throw Error('CANDIDATE_UNISWAP_API_KEY 格式错误。');
-    app.CANDIDATE_UNISWAP_API_KEY = env.CANDIDATE_UNISWAP_API_KEY;
+  for (const name of ['CANDIDATE_UNISWAP_API_KEY', 'CANDIDATE_DEXPAPRIKA_API_KEY']) if (env[name]) {
+    if (!/^[A-Za-z0-9_-]{16,256}$/.test(env[name])) throw Error(`${name} 格式错误。`);
+    app[name] = env[name];
   }
   for (const chain of [1, 56, 8453, 42161, 4663, 196]) {
     const name = `CANDIDATE_RPC_${chain}`;if (!env[name]) continue;
@@ -55,20 +55,22 @@ const scp = (files, destination) => run('scp', [...options, '-P', '22', ...files
 export { run, ssh, scp, hosts };
 
 export async function main(args = process.argv.slice(2)) {
-  const mode = args[0] ?? '--preview';if (args.length > 1 || !['--preview', '--package', '--check-config', '--apply', '--apply-app', '--apply-code', '--sync-uniswap-key'].includes(mode)) throw Error('不支持的部署参数');
+  const mode = args[0] ?? '--preview';if (args.length > 1 || !['--preview', '--package', '--check-config', '--apply', '--apply-app', '--apply-code', '--sync-uniswap-key', '--sync-dexpaprika-key'].includes(mode)) throw Error('不支持的部署参数');
   console.log('目标：新应用 119.8.120.179；MySQL 8.0.37/Redis 119.8.61.95，经内网连接。');
   console.log('不广播链上交易，不切换前端，不修改旧服务器。');
   if (mode === '--preview') return;
-  if (mode === '--sync-uniswap-key') {
+  if (mode === '--sync-uniswap-key' || mode === '--sync-dexpaprika-key') {
+    const provider = mode === '--sync-uniswap-key' ? 'uniswap' : 'dexpaprika';
+    const name = `CANDIDATE_${provider.toUpperCase()}_API_KEY`;
     let values;
     try { values = parseEnv(await readFile(path.join(root, 'backend/.env'), 'utf8')); } catch { throw Error('无法由程序加载 backend/.env；不展示文件内容。'); }
-    const key = values.CANDIDATE_UNISWAP_API_KEY;
-    if (!key || !/^[A-Za-z0-9_-]{16,256}$/.test(key)) throw Error('缺少有效的 CANDIDATE_UNISWAP_API_KEY。');
+    const key = values[name];
+    if (!key || !/^[A-Za-z0-9_-]{16,256}$/.test(key)) throw Error(`缺少有效的 ${name}。`);
     const stage = '/root/muskswap-candidate-service-' + randomUUID();
     await ssh('app', `install -d -m 700 '${stage}'`);
     await scp([path.join(directory, 'deploy/provision-app.py')], `${hosts.app}:${stage}/provision-app.py`);
-    await ssh('app', `python3 '${stage}/provision-app.py' --merge-uniswap`, { input: JSON.stringify({ CANDIDATE_UNISWAP_API_KEY: key }) });
-    console.log('Uniswap 认证项已同步，服务器其他配置保留；下次应用启动生效。');
+    await ssh('app', `python3 '${stage}/provision-app.py' --merge-${provider}`, { input: JSON.stringify({ [name]: key }) });
+    console.log(`${provider} 认证项已同步，服务器其他配置保留；下次应用启动生效。`);
     return;
   }
   if (mode === '--apply-code')
