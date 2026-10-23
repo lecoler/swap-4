@@ -4,7 +4,7 @@ MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，�
 
 ## 本地开发
 
-项目使用 pnpm，仓库声明的版本为 `pnpm@11.9.0`。
+项目使用 Node.js 24.22.1（见 `.nvmrc`）和仓库声明的 `pnpm@11.9.0`。安装或切换运行时后，用 `node --version`、`pnpm --version` 核对实际版本；依赖仍按锁文件安装。
 
 ```bash
 pnpm install
