@@ -9,7 +9,7 @@ import type { CandidateStreamRequest, CandidateStreamEvent, CandidateQuoteGroup 
 import type { RouteQuote } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { CandidateService } from '../service';
 import { rpcPriority } from '../work';
-import { candidateApp } from '../app';
+import { candidateApp,validateRequest } from '../app';
 import { stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { FastQuote } from '../fast-quote';
 import { MemoryPoolStore } from '../storage';
@@ -238,4 +238,59 @@ test('cancelling an unfinished fast producer ends the round and ignores its late
   const s=new QuoteService({stream:async()=>{}},client,undefined,async()=>{start.resolve();await release.promise;return {pools:[],groups:[group(1)],result:found()};});
   const running=s.stream(input,async e=>{out.push(e);},controller.signal);
   await start.promise;controller.abort();await running;release.resolve();await new Promise(r=>setImmediate(r));assert.equal(out.length,0);
+});
+
+test('a transient failed batch is retried once; a duplicate source cannot mark it completed or bypass backoff',async()=>{
+  let calls=0;const out:QuoteStreamEvent[]=[];
+  const s=service(async(_r,send)=>{
+    await send(event([group(1)]));await new Promise(r=>setTimeout(r,10));
+    await send(event([group(1)]));await send({version:1,requestId:'round',sequence:3,type:'end',complete:true});
+  },async()=>{if(++calls===1)throw Error('fetch failed');return found();});
+  await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
+  assert.equal(calls,2);assert.equal(out.some(e=>e.type==='error'),false);
+  assert.ok(out.at(-1)?.type==='end'&&(out.at(-1) as any).complete);assert.equal(out.filter(e=>e.type==='quote').length,1);
+});
+
+test('batch out of gas splits the work, preserves every group and continues publishing a winner',async()=>{
+  const seen:string[]=[],out:QuoteStreamEvent[]=[];
+  const s=service(async(_r,send)=>{await send(event([1,2,3,4].map(group)));await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});},async selection=>{
+    assert.ok('groups' in selection);if(selection.groups.length>1)throw Error('out of gas');
+    seen.push(selection.groups[0].id);return found(quote(200n+BigInt(seen.length)));
+  });
+  await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
+  assert.deepEqual(seen.sort(),['1','2','3','4']);assert.equal((out.at(-1) as any).complete,true);
+});
+
+test('429 recovery respects Retry-After while a different group can publish; persistent failures are bounded',async()=>{
+  for(const persistent of [false,true]){
+    const calls:number[]=[],times:number[]=[],out:QuoteStreamEvent[]=[];const started=Date.now();
+    const s=service(async(_r,send)=>{
+      await send(event([group(1)]));await new Promise(r=>setTimeout(r,10));await send(event([group(1),group(2)]));
+      await send({version:1,requestId:'round',sequence:3,type:'end',complete:true});
+    },async selection=>{
+      assert.ok('groups' in selection);const id=Number(selection.groups[0].id);calls.push(id);times.push(Date.now()-started);
+      if(id===1&&(persistent||calls.filter(n=>n===1).length===1))throw Object.assign(Error('RPC_HTTP_ERROR'),{status:429,retryAfter:'1'});
+      return found(quote(id===1?300n:200n));
+    });
+    await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
+    assert.deepEqual(calls,[1,2,1]);assert.ok(times[1]<900);assert.ok(times[2]>=1000);
+    assert.equal(out.filter(e=>e.type==='quote').length,persistent?1:2);
+    assert.equal((out.at(-1) as any).evaluationComplete,!persistent);assert.equal((out.at(-1) as any).hasQuote,true);
+  }
+});
+
+test('cancelling during retry backoff ends immediately without a late RPC',async()=>{
+  const controller=new AbortController();let calls=0;
+  const s=service(async(_r,send)=>{await send(event([group(1)]));},async()=>{calls++;throw Object.assign(Error('RPC_HTTP_ERROR'),{status:429,retryAfter:'5'});});
+  const running=s.stream(input,async()=>{throw Error('UNEXPECTED_EVENT');},controller.signal);
+  await new Promise(r=>setTimeout(r,10));controller.abort();await running;assert.equal(calls,1);
+});
+
+test('invalid mixed-case addresses fail at the HTTP boundary, before creating a quote service',async()=>{
+  const bad='0x7130d2a12b9bcBFAe4f2634d864A1Ee1Ce3Ead9c';let calls=0;
+  assert.throws(()=>validateRequest({...input,tokenOut:bad}),/INVALID_REQUEST/);
+  assert.equal(validateRequest({...input,tokenOut:bad.toLowerCase()}).tokenOut,bad.toLowerCase());
+  assert.throws(()=>validateRequest({...input,knownPools:[{...EMPTY_BOUNDARY.pool,infinityKey:{currency0:a,currency1:b,hooks:bad,poolManager:a,fee:500,parameters:`0x${'0'.repeat(64)}`}}]}),/INVALID_REQUEST/);
+  const app=candidateApp(()=>{throw Error('UNEXPECTED');},()=>{calls++;throw Error('UNEXPECTED');});
+  try{const result=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},payload:stringifyCandidates({...input,tokenOut:bad})});assert.equal(result.statusCode,400);assert.equal(calls,0);}finally{await app.close();}
 });

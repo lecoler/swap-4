@@ -1,6 +1,6 @@
 import { AggregatorClient, betterRouteQuote, planStructure, stableHash, type TimedSearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
-import { candidateGroupIdentity, uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { candidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import type { CandidateQuoteGroup, CandidateStreamRequest, LayeredCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { encodeQuote, type QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -14,18 +14,22 @@ import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { historyLegs, historyScope, historyPairKey, historyRouteId, historyWrites, validateHistoryRoute, type HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 import { allowedSequence } from './routes';
 import { candidateChain } from './chains';
+import { QuoteQueue, quoteCost } from './quote-queue';
+import { reportFailure, type Reporter } from './diagnostics';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
   private writes=new Set<Promise<void>>();
   async flushHistory(){await Promise.all(this.writes);}
   constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
-    private fast:FastQuote|false=contractFastQuote,private report:(code:string)=>void=()=>{},private history?:HistoryStore) {}
+    private fast:FastQuote|false=contractFastQuote,private report:Reporter=()=>{},private history?:HistoryStore) {}
   async stream(input: CandidateStreamRequest, send: (event: QuoteStreamEvent) => Promise<void>, signal: AbortSignal) {
     const client = this.createClient();
-    let sequence = 0, done = false, fastDone=!this.fast, sourcesComplete = false, evaluationComplete = true, sourceFailed = false, quoteFailed = false;
+    let sequence = 0, done = false, fastDone=!this.fast, sourcesComplete = false, evaluationComplete = true, sourceFailed = false;
     let wake: (() => void) | undefined, winner: RouteQuote | undefined, winnerAt = 0;
-    const pending = new Map<string, CandidateQuoteGroup>(), delivered = new Set<string>(), pools = new Map<string, Pool>();
+    const queue=new QuoteQueue(),pools = new Map<string, Pool>();
+    const retryDeadline=Date.now()+candidateTiming(input.chainId).roundMs;
+    const report=(code:string,error:unknown)=>reportFailure(this.report,code,error,{chainId:input.chainId,requestId:input.requestId});
     const controller = new AbortController(), cancel = () => { controller.abort();notify(); };
     const notify = () => { wake?.();wake = undefined; };
     const current = () => !signal.aborted && !controller.signal.aborted;
@@ -85,8 +89,8 @@ export class QuoteService {
     let stopFast:()=>void=()=>{};
     const expired=new Promise<undefined>(resolve=>{stopFast=()=>resolve(undefined);fastSignal.addEventListener('abort',stopFast,{once:true});});
     const fast=this.fast?rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(true),()=>this.fast&&this.fast(input,this.client,fastSignal))):Promise.resolve(undefined);
-    const discovered=Promise.race([Promise.resolve(fast),expired]).catch(()=>{
-      if(current()&&!fastSignal.aborted)this.report('FAST_QUOTE_UNAVAILABLE');return undefined;
+    const discovered=Promise.race([Promise.resolve(fast),expired]).catch(error=>{
+      if(current()&&!fastSignal.aborted)report('FAST_QUOTE_UNAVAILABLE',error);return undefined;
     });
     const fastWork=discovered.then(async value=>{
       if(!value||!current()||fastSignal.aborted)return [];
@@ -94,29 +98,29 @@ export class QuoteService {
       if(value.result){
         // This plan was fully quoted inside FastPathQuoter. Do not send it to
         // PathQuoter again when the same route arrives from another source.
-        const unquoted=value.groups.some(group=>!delivered.has(candidateGroupIdentity(group)));
-        for(const group of value.groups){const key=candidateGroupIdentity(group);delivered.add(key);pending.delete(key);}
+        const unquoted=value.groups.some(group=>!queue.completed.has(candidateGroupIdentity(group)));
+        queue.complete(value.groups);
         if(unquoted)await publish(value.result);
       }else{
-        const groups=uniqueCandidateGroups(value.groups,delivered);
-        for(const group of groups)pending.delete(candidateGroupIdentity(group));
+        const groups=queue.claim(value.groups);
         if(groups.length){
           try{
             const result=await rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(!winner),()=>
               this.createClient().search(selection(groups),BigInt(input.amount),input.exactOutput,prepare,()=>current()&&!fastSignal.aborted,publish)));
-            evaluationComplete&&=result.evaluationComplete;await publish(result);
-          }catch{
+            await publish(result);
+            if(result.evaluationComplete)queue.complete(groups);else queue.release(groups);
+          }catch(error){
             if(current()){
-              this.report('FAST_ROUTE_QUOTE_UNAVAILABLE');
+              report('FAST_ROUTE_QUOTE_UNAVAILABLE',error);
               // Failed transport is not evidence against a route. Let the
               // normal queue evaluate it instead of marking it delivered.
-              for(const group of groups){const key=candidateGroupIdentity(group);delivered.delete(key);pending.set(key,group);}
+              queue.release(groups);
             }
           }
         }
       }
       notify();return value.pools;
-    }).catch(()=>{if(current()&&!fastSignal.aborted)this.report('FAST_QUOTE_UNAVAILABLE');return [];})
+    }).catch(error=>{if(current()&&!fastSignal.aborted)report('FAST_QUOTE_UNAVAILABLE',error);return [];})
       .finally(()=>{clearTimeout(fastBudget);fastSignal.removeEventListener('abort',stopFast);fastDone=true;notify();});
     const supplement=discovered.then(value=>value&&current()&&!fastSignal.aborted?value.pools:[]);
     const reading = this.candidates.stream(input, event => {
@@ -124,36 +128,42 @@ export class QuoteService {
       if (event.type === 'end') sourcesComplete = event.complete;
       else {
         for (const pool of event.pools) pools.set(`${pool.source.toLowerCase()}:${poolIdentity(pool)}`, pool);
-        for (const group of event.groups) {
-          const key = candidateGroupIdentity(group);
-          if (!delivered.has(key)) pending.set(key, group);
-        }
+        queue.add(event.groups);
       }
       notify();
-    }, controller.signal,true,supplement).catch(() => { sourceFailed = true; }).finally(() => { done = true;notify(); });
+    }, controller.signal,true,supplement).catch(error => { if(current()){sourceFailed = true;report('SOURCE_PREPARATION_FAILED',error);} }).finally(() => { done = true;notify(); });
     try {
       while (current()) {
-        if (pending.size) {
-          const groups = uniqueCandidateGroups([...pending.values()], delivered);pending.clear();
-          if (!groups.length) continue;
+        const job=queue.take();
+        if (job) {
+          const {groups}=job;
           try {
             const result = await rpcSignal.run(controller.signal,()=>rpcPriority.run(new WorkPriority(!winner),() =>
               client.search(selection(groups), BigInt(input.amount), input.exactOutput, prepare, current, publish)));
-            evaluationComplete &&= result.evaluationComplete;
             await publish(result);
+            if(result.evaluationComplete)queue.complete(groups);
+            else {
+              // No-progress/return-budget exhaustion is not completed coverage.
+              const error=Error('QUOTE_BATCH_INCOMPLETE');
+              const recovery=queue.recover(job,error,retryDeadline);
+              reportFailure(this.report,'QUOTE_BATCH_INCOMPLETE',error,{chainId:input.chainId,requestId:input.requestId,...quoteCost(groups),recovery});
+            }
           } catch (error) {
             if (!current()) break;
-            const message=error instanceof Error?error.message:'';
-            this.report(`QUOTE_SEARCH_FAILED:${input.chainId}:${/^[A-Z][A-Z_0-9]{1,80}$/.test(message)?message:'RPC_OR_ENCODING_ERROR'}`);
-            quoteFailed = true;evaluationComplete = false;
+            const recovery=queue.recover(job,error,retryDeadline);
+            reportFailure(this.report,'QUOTE_SEARCH_FAILED',error,{chainId:input.chainId,requestId:input.requestId,...quoteCost(groups),recovery});
           }
           continue;
         }
-        if (done&&fastDone) break;
-        await new Promise<void>(resolve => { wake = resolve;if (!current()) notify(); });
+        if (done&&fastDone&&!queue.waiting) break;
+        await new Promise<void>(resolve => {
+          const timer=queue.delay===undefined?undefined:setTimeout(()=>notify(),queue.delay);
+          wake=()=>{clearTimeout(timer);resolve();};if (!current()) notify();
+        });
       }
       await historical;
       if (!current()) return;
+      const quoteFailed=queue.failed.size>0;evaluationComplete&&=!quoteFailed;
       if (sourceFailed || quoteFailed) await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'error',
         code: sourceFailed ? 'SOURCE_PREPARATION_FAILED' : 'QUOTE_FAILED' });
       sourcesComplete &&= !sourceFailed;

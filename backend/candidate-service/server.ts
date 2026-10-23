@@ -11,12 +11,13 @@ import { QuoteService } from './quote-service';
 import { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { readFile } from 'node:fs/promises';
 import type { ProbeArtifacts } from './probe-client';
+import { logReport } from './diagnostics';
 // Credentials are loaded by the process only, never logged or returned to callers.
 const mysql=process.env.CANDIDATE_MYSQL_URL,redis=process.env.CANDIDATE_REDIS_URL;
 if(!mysql||!redis)throw Error('CANDIDATE_DATABASE_CONFIGURATION_REQUIRED');
-const background=await configuredSubgraphs(code=>console.error(code));
-const store=await MysqlRedisPoolStore.connect(mysql,redis,code=>console.error(code),process.env.CANDIDATE_MYSQL_CA);
-const work=new SharedWork(undefined,code=>console.error(code)),services=new Map<string,CandidateService>();
+const background=await configuredSubgraphs(logReport);
+const store=await MysqlRedisPoolStore.connect(mysql,redis,logReport,process.env.CANDIDATE_MYSQL_CA);
+const work=new SharedWork(undefined,logReport),services=new Map<string,CandidateService>();
 const probeArtifacts=JSON.parse(await readFile(new URL('./quote-probe.json',import.meta.url),'utf8')) as ProbeArtifacts;
 const computer=new ComputePool(2,undefined,256,()=>{
   console.error('COMPUTE_POOL_FAILED');
@@ -30,7 +31,7 @@ const resolve=(chainId:number,metric=false)=>{
   const key=serviceKey(chainId,metric);let service=services.get(key);if(service)return service;
   const chain=candidateChain(chainId,metric),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
   const state=new PoolState(chain,candidateRpc(chainId,url,work));
-  service=new CandidateService(chain,state,store,work,undefined,code=>console.error(code),
+  service=new CandidateService(chain,state,store,work,undefined,logReport,
     input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)),computer);
   services.set(key,service);return service;
 };
@@ -38,7 +39,7 @@ const quotes=new Map<string,QuoteService>();
 const app=candidateApp(resolve,(chainId,metric=false)=>{
   const key=serviceKey(chainId,metric);let service=quotes.get(key);if(service)return service;
   const candidates=resolve(chainId,metric);
-  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId,metric),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,code=>console.error(code),store);
+  service=new QuoteService(candidates,new AggregatorClient(quoteDeployment(chainId,metric),candidateRpc(chainId,process.env[`CANDIDATE_RPC_${chainId}`]!,work)),probeArtifacts,undefined,logReport,store);
   quotes.set(key,service);return service;
 });
 app.addHook('onClose',async()=>{

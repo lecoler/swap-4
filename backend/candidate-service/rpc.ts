@@ -70,15 +70,18 @@ export function candidateRpc(chainId:number,url:string,work:SharedWork):Aggregat
           const node=choices[0];
           if(!node)break;
           tried.add(node.index);cursor=(node.index+1)%nodes.length;node.active++;
+          let started=false;
           try{
             return await work.quota(`rpc:${chainId}:${node.index}`,deadline,async innerSignal=>{
               if(node.until>Date.now())throw Error('RPC_NODE_COOLDOWN');
               if(override&&node.overrideUnsupported)throw Error('RPC_OVERRIDE_UNSUPPORTED');
-              return node.transport.request(args,{...requestOptions,signal:innerSignal,retryCount:0});
+              started=true;return node.transport.request(args,{...requestOptions,signal:innerSignal,retryCount:0});
             },rpcPriority.getStore(),{signal,handleFailure:()=>{}});
           }catch(error){
             last=error;
             if(signal?.aborted)throw signal.reason;
+            if(!(error instanceof Error&&['RPC_NODE_COOLDOWN','RPC_OVERRIDE_UNSUPPORTED','SOURCE_QUEUE_FULL'].includes(error.message)))
+              work.reportFailure(started?'RPC_REQUEST_FAILED':'RPC_QUEUE_FAILED',error,{chainId,node:node.index+1,stage:args.method});
             if(Date.now()>=deadline)throw Error('RPC_DEADLINE_EXCEEDED');
             if(error instanceof Error&&['RPC_NODE_COOLDOWN','RPC_OVERRIDE_UNSUPPORTED','SOURCE_QUEUE_FULL'].includes(error.message))continue;
             const kind=failure(error,override);
@@ -86,6 +89,13 @@ export function candidateRpc(chainId:number,url:string,work:SharedWork):Aggregat
             if(kind.unsupportedOverride)node.overrideUnsupported=true;
             else node.until=Math.max(node.until,kind.limited?cooldown(kind.retryAfter):Date.now()+(kind.unavailable?60000:3000));
           }finally{node.active--;}
+        }
+        const eligible=nodes.filter(n=>!(override&&n.overrideUnsupported)),now=Date.now();
+        if(eligible.length&&eligible.every(n=>n.until>now)){
+          // The batch retry must wait for an actually usable node, including
+          // 5xx/network cooldowns, rather than spend its retry while all are held.
+          throw Object.assign(Error('RPC_NODES_UNAVAILABLE',{cause:last}),{
+            retryAfter:String(Math.max(1,Math.ceil((Math.min(...eligible.map(n=>n.until))-now)/1000)))});
         }
         throw last??Error(override&&nodes.every(n=>n.overrideUnsupported)?'RPC_OVERRIDE_UNSUPPORTED':'RPC_NODES_UNAVAILABLE');
       }) as EIP1193RequestFn

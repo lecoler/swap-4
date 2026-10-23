@@ -152,7 +152,7 @@ flowchart TD
 
 | 用途 | 允许来源 |
 | --- | --- |
-| 生产 | `https://muskswap.ai`、`https://muskswap.club`、`https://app.muskswap.club`、`https://www.muskswap.club` |
+| 生产 | `https://muskswap.ai`、`https://www.muskswap.ai`、`https://muskswap.club`、`https://app.muskswap.club`、`https://www.muskswap.club` |
 | 本机回环开发 | HTTP/HTTPS 的 `localhost`、`127.0.0.1`、`[::1]`，允许开发端口；匹配完整主机边界 |
 | 已确认的局域网开发 | `http://192.168.31.200:3000` |
 

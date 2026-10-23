@@ -1,11 +1,13 @@
 import Fastify from 'fastify';
+import { isAddress } from 'viem';
 import { parseCandidates,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateService } from './service';
 import { CandidateStream } from './candidate-stream';
 import { CANDIDATE_COMPACT_MEDIA } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
 import type { QuoteService } from './quote-service';
 import { quoteDeployment } from './chains';
-const address=(a:unknown)=>typeof a==='string'&&/^0x[\da-f]{40}$/i.test(a);
+// Match the ABI encoder: lowercase and valid EIP-55 are accepted; invalid mixed case is a 400.
+const address=(a:unknown)=>typeof a==='string'&&isAddress(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
 export function validateRequest(value:unknown):CandidateStreamRequest{
   const r=value as CandidateStreamRequest;
@@ -23,7 +25,9 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
     !r.tokenDecimals||Object.keys(r.tokenDecimals).length>128||Object.entries(r.tokenDecimals).some(([a,n])=>!address(a)||!Number.isInteger(n)||n<0||n>255))throw Error('INVALID_REQUEST');
   const validPool=(p:CandidateStreamRequest['knownPools'][number])=>p&&[0,1,2,4,5].includes(p.protocol)&&address(p.source)&&address(p.reader)&&address(p.pool)&&
     p.key&&address(p.key.currency0)&&address(p.key.currency1)&&address(p.key.hooks)&&Number.isInteger(p.key.fee)&&p.key.fee>=0&&p.key.fee<=0xffffff&&
-    Number.isInteger(p.key.tickSpacing)&&p.key.tickSpacing>=-8388608&&p.key.tickSpacing<=8388607&&typeof p.sourceIndex==='bigint'&&p.sourceIndex>=0n&&p.sourceIndex<(1n<<256n);
+    Number.isInteger(p.key.tickSpacing)&&p.key.tickSpacing>=-8388608&&p.key.tickSpacing<=8388607&&typeof p.sourceIndex==='bigint'&&p.sourceIndex>=0n&&p.sourceIndex<(1n<<256n)&&
+    (p.infinityKey===undefined||p.infinityKey&&[p.infinityKey.currency0,p.infinityKey.currency1,p.infinityKey.hooks,p.infinityKey.poolManager].every(address)&&
+      Number.isInteger(p.infinityKey.fee)&&p.infinityKey.fee>=0&&p.infinityKey.fee<=0xffffff&&typeof p.infinityKey.parameters==='string'&&/^0x[\da-f]{64}$/i.test(p.infinityKey.parameters));
   if(r.knownPools.some(p=>!validPool(p))||r.children.some(c=>!address(c.token)||!address(c.factory)||c.router!==undefined&&!address(c.router)||!Array.isArray(c.parents)||!c.parents.length||c.parents.length>16||!c.parents.every(address)))throw Error('INVALID_REQUEST');
   for(const b of [r.first,r.last])if(!b||typeof b.enabled!=='boolean'||typeof b.internalMarket!=='boolean'||!address(b.tokenIn)||!address(b.tokenOut)||!address(b.adapter)||!hex(b.data)||!validPool(b.pool))throw Error('INVALID_BOUNDARY');
   if(r.first.enabled&&r.first.tokenIn.toLowerCase()!==r.tokenIn.toLowerCase()||r.last.enabled&&r.last.tokenOut.toLowerCase()!==r.tokenOut.toLowerCase())throw Error('BOUNDARY_ENDPOINT_MISMATCH');

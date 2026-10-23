@@ -6,9 +6,10 @@ import type { CandidateChain } from './chains';
 import type { PoolState } from './pool-state';
 import type { PoolRecord } from './storage';
 import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
+import { failureDetails,reportFailure,type Reporter } from './diagnostics';
 
 export type GraphRead=(id:string,authorization:undefined,body:string,signal:AbortSignal)=>Promise<unknown>;
-type Job={key:string;run:(signal:AbortSignal)=>Promise<void>};
+type Job={key:string;chainId:number;requestId:string;run:(signal:AbortSignal)=>Promise<void>};
 /** Independent background queue. No RPC, no stream emission, no amount/account cache key. */
 export class SubgraphBackground {
   private queue:Job[]=[];
@@ -17,7 +18,7 @@ export class SubgraphBackground {
   private active=new Map<AbortController,Promise<void>>();
   private stopped=false;
   constructor(private ids:ReadonlyMap<string,string>,private read:GraphRead,
-    private report:(code:string)=>void,private refreshMs=CANDIDATE_CACHE_MS,private timeoutMs=10000){}
+    private report:Reporter,private refreshMs=CANDIDATE_CACHE_MS,private timeoutMs=10000){}
   trigger(input:CandidateStreamRequest,chain:CandidateChain,state:Pick<PoolState,'identify'>,
     save:(rows:PoolRecord[])=>Promise<void>){
     if(this.stopped)return;
@@ -36,7 +37,7 @@ export class SubgraphBackground {
       if(this.pending.has(key)||(this.next.get(key)??0)>Date.now())continue;
       if(this.queue.length>=256){this.report('SUBGRAPH_QUEUE_FULL');break;}
       this.pending.add(key);
-      this.queue.push({key,run:async signal=>{
+      this.queue.push({key,chainId:input.chainId,requestId:input.requestId,run:async signal=>{
         const data=await this.read(id,undefined,body,signal);
         const hints=parseSubgraphPools(JSON.stringify(data),request,chain.source,source,Date.now());
         // TVL/index timestamp is not a fresh price snapshot. No depth RPC here.
@@ -53,9 +54,11 @@ export class SubgraphBackground {
       const running=Promise.resolve().then(()=>job.run(controller.signal)).then(()=>{
         this.next.set(job.key,Date.now()+this.refreshMs);
       },error=>{
+        if(this.stopped&&controller.signal.aborted)return;
         const seconds=Number((error as {retryAfter?:string})?.retryAfter);
         this.next.set(job.key,Date.now()+Math.max(30000,Number.isFinite(seconds)?seconds*1000:0));
-        this.report(controller.signal.aborted?'SUBGRAPH_BACKGROUND_TIMEOUT':'SUBGRAPH_BACKGROUND_FAILED');
+        reportFailure(this.report,controller.signal.aborted||failureDetails(error).timeout?'SUBGRAPH_BACKGROUND_TIMEOUT':'SUBGRAPH_BACKGROUND_FAILED',
+          controller.signal.aborted?Error('SUBGRAPH_TIMEOUT'):error,{chainId:job.chainId,requestId:job.requestId});
       }).finally(()=>{
         clearTimeout(timer);this.active.delete(controller);this.pending.delete(job.key);
         while(this.next.size>10000)this.next.delete(this.next.keys().next().value!);

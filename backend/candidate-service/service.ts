@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { ScopeResult,ScopeTask } from './compute';
+import { failureDetails,reportFailure,type Reporter } from './diagnostics';
 const GROUP_FILTER_REVISION='nonzero-liquidity-first-1';
 const computationKey=(value:unknown)=>createHash('sha256').update(stringifyCandidates(value)).digest('hex');
 type Message=CandidateStreamEvent extends infer E?E extends CandidateStreamEvent?Omit<E,'version'|'requestId'|'sequence'>:never:never;
@@ -33,7 +34,7 @@ export class CandidateService {
   private writing?:Promise<void>;
   private scopes=new Map<string,{at:number;value:ScopeResult}>();
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
-    private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:(code:string)=>void=()=>{},
+    private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:Reporter=()=>{},
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=new SourceDiscovery(work);}
   async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>){
     this.background?.(input);
@@ -46,6 +47,10 @@ export class CandidateService {
     let initializedIdentities=false,scopeDirty=false,scopeUrgent=false,rpcAllowed=false,urgentRpc=false,scoping:Promise<void>|undefined;
     const lifetime=new AbortController(),budget=setTimeout(()=>lifetime.abort(),Math.max(1,deadline-Date.now()));
     const current=AbortSignal.any([signal,lifetime.signal]),live=()=>!ended&&!current.aborted;
+    const problem=(code:string,error:unknown,source?:string)=>{
+      if(current.aborted&&failureDetails(error).cancelled)return;
+      complete=false;reportFailure(this.report,code,error,{chainId:input.chainId,requestId:input.requestId,...(source?{source}:{})});
+    };
     let stop:(()=>void)|undefined;
     try{
     // Route hints and computed graphs publish independently. Serialize only
@@ -99,7 +104,7 @@ export class CandidateService {
           // Depth I/O never holds the structural merge loop. PoolState merges
           // in-flight reads, while ready individual states publish immediately.
           const reading=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly,onReady:accept})
-            .then(accept,()=>{complete=false;this.report('POOL_STATE_UNAVAILABLE');})
+            .then(accept,error=>problem('POOL_STATE_UNAVAILABLE',error))
             .finally(()=>progress.delete(reading));
           progress.add(reading);
         }
@@ -164,7 +169,7 @@ export class CandidateService {
         const calculation=this.computer?this.computer.compute(key,task,computeSignal):this.work.run(`compute:${key}`,async()=>computeGroups(task));
         // A slow/missing Redis candidate entry must not hold a graph whose
         // complete depth is already available. Cancel only this CPU subscriber.
-        const remote=ttl>0?this.store.candidates(key).catch(()=>{this.report('CANDIDATE_CACHE_READ_FAILED');return undefined;}):Promise.resolve(undefined);
+        const remote=ttl>0?this.store.candidates(key).catch(error=>{reportFailure(this.report,'CANDIDATE_CACHE_READ_FAILED',error,{chainId:input.chainId,requestId:input.requestId});return undefined;}):Promise.resolve(undefined);
         try{groups=await Promise.race([calculation,remote.then(value=>value??calculation)]);}
         finally{cached.abort();}
         const remaining=at+timing.depthMs-Date.now();
@@ -189,7 +194,7 @@ export class CandidateService {
           dirty=false;
           await publishGroups();
         }
-      })().catch(()=>{complete=false;this.report('CANDIDATE_PREPARATION_FAILED');}).finally(()=>{
+      })().catch(error=>problem('CANDIDATE_PREPARATION_FAILED',error)).finally(()=>{
         publishing=undefined;if(dirty&&live())requestPublish();
       });
     };
@@ -199,46 +204,50 @@ export class CandidateService {
     const consumeReady=(records:PoolRecord[])=>{
       // Start missing depth as soon as a DB/Redis page arrives. Do not make
       // subsequent directory pages wait for that RPC to finish.
-      const job=consume(records).catch(()=>{complete=false;this.report('CACHE_READ_FAILED');})
+      const job=consume(records).catch(error=>problem('POOL_INTEGRATION_FAILED',error))
         .finally(()=>progress.delete(job));
       progress.add(job);
     };
     // Start local/known identities before external discovery, without waiting
     // for the whole SQL adjacency result or holding a shared I/O queue.
+    const readStore=async(read:()=>Promise<PoolRecord[]>)=>{
+      try{return await read();}catch(error){problem('POOL_STORE_READ_FAILED',error);return [];}
+    };
     const jobs:Promise<void>[]=[(async()=>{
       const tokens=[...endpoints,...this.chain.source.common];
       try{
-        const memory=await this.memory.adjacent(input.chainId,tokens);
+        const memory=await readStore(()=>this.memory.adjacent(input.chainId,tokens));
         const first=consume(memory,true);
         const knownPools=this.state.identify([],input.knownPools);
         await Promise.all([first,
-          knownPools.length?this.store.byIdentity(input.chainId,knownPools,consumeReady).then(rows=>consume(rows)):Promise.resolve(),
-          this.store.adjacent(input.chainId,tokens,consumeReady).then(rows=>consume(rows))]);
-      }catch{complete=false;this.report('CACHE_READ_FAILED');}
+          knownPools.length?readStore(()=>this.store.byIdentity(input.chainId,knownPools,consumeReady)).then(rows=>consume(rows)):Promise.resolve(),
+          readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady)).then(rows=>consume(rows))]);
+      }catch(error){problem('POOL_INTEGRATION_FAILED',error);}
     })()];
     // The fast producer belongs to this same round. Learn identities without
     // inventing a depth timestamp, then reuse PoolState's in-flight/fresh reads.
-    if(supplement)jobs.push(supplement.then(pools=>consume(pools.map(pool=>({pool,observedAt:0})))));
+    if(supplement)jobs.push(supplement.then(pools=>consume(pools.map(pool=>({pool,observedAt:0})))).catch(error=>problem('POOL_INTEGRATION_FAILED',error)));
     const sources=this.sources(input,this.chain);
     const pairKey=stableHash([input.chainId,endpoints.map(t=>t.toLowerCase()),this.chain.profile.sources,this.chain.deployment]);
     const pairSources=new Set(['pancake','transit','tokenpocket','uniswap','metric-route']);
     for(const id of pairSources){
       const saved=this.discovery.pair(`${id}:${pairKey}`,timing.cacheMs);
-      if(saved.pools.length||saved.routes.length)jobs.push(integrate(saved));
+      if(saved.pools.length||saved.routes.length)jobs.push(integrate(saved).catch(error=>problem('SOURCE_INTEGRATION_FAILED',error,id)));
     }
     const partial=(result:SourceResult)=>{
-      const job=integrate(result).catch(()=>{complete=false;this.report('SOURCE_PROGRESS_FAILED');}).finally(()=>progress.delete(job));
+      const job=integrate(result).catch(error=>problem('SOURCE_PROGRESS_FAILED',error)).finally(()=>progress.delete(job));
       progress.add(job);
     };
     jobs.push(...sources.map(async source=>{
+      let result:SourceResult;
       try{
-        const result=await this.discovery.read(source,timing.cacheMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial);
-        if(result.complete===false)complete=false;
-        await integrate(result);
-        if(result.rateLimit)this.report(`SOURCE_RATE_LIMITED:${source.id}`);
-        else if(result.failure)this.report(`${result.failure}:${source.id}`);
-      }catch(e){complete=false;const code=e instanceof Error?e.message:'';
-        this.report(`${code==='SOURCE_COOLDOWN'?'SOURCE_COOLDOWN':/TIMEOUT|abort/i.test(code)?'SOURCE_TIMEOUT':'SOURCE_FAILED'}:${source.id}`);}
+        result=await this.discovery.read(source,timing.cacheMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial);
+      }catch(error){const code=error instanceof Error?error.message:'';
+        problem(`${code==='SOURCE_COOLDOWN'?'SOURCE_COOLDOWN':failureDetails(error).timeout?'SOURCE_TIMEOUT':'SOURCE_FAILED'}:${source.id}`,error,source.id);return;}
+      if(result.complete===false)complete=false;
+      try{await integrate(result);}catch(error){problem('SOURCE_INTEGRATION_FAILED',error,source.id);}
+      if(result.rateLimit)this.report(`SOURCE_RATE_LIMITED:${source.id}`);
+      else if(result.failure)this.report(`${result.failure}:${source.id}`);
     }));
     const stopped=new Promise<void>(resolve=>{stop=()=>resolve();if(current.aborted)resolve();else current.addEventListener('abort',stop,{once:true});});
     await Promise.race([(async()=>{await Promise.all(jobs);while(progress.size)await Promise.all(progress);})(),stopped]);

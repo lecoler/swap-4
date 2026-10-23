@@ -3,8 +3,9 @@ import { validateKeys } from '../graph/key-config.mjs';
 import { createGraphKeyReader } from '../graph/key-pool.mjs';
 import { readGraph } from '../graph/query.mjs';
 import { SubgraphBackground } from './subgraph-background';
+import type { Reporter } from './diagnostics';
 
-export async function configuredSubgraphs(report:(code:string)=>void){
+export async function configuredSubgraphs(report:Reporter){
   // The same public alias table as the existing proxy; no caller-controlled URL/ID.
   const text=await readFile(new URL('./subgraphs.conf',import.meta.url),'utf8');
   const ids=new Map<string,string>();

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { failureDetails } from '../diagnostics';
 import assert from 'node:assert/strict';
 import { candidateRpc, rpcSignal } from '../rpc';
 import { SharedWork } from '../work';
@@ -58,6 +59,23 @@ test('an unauthorized endpoint cannot fail the request while another node works'
   const rpc=candidateRpc(56,urls,new SharedWork());
   await rpc.request({method:'eth_chainId'});await rpc.request({method:'eth_chainId'});
   assert.deepEqual(calls,['a.example.test','b.example.test','b.example.test']);
+});
+
+test('batch retry waits until the first usable node after 5xx or unequal 429 cooldowns',async t=>{
+  let now=100000,calls=0,limited=false,healthy=false;t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL)=>{
+    calls++;if(healthy)return success();
+    return new Response('',{status:limited?429:503,headers:limited?{'retry-after':host(input)==='a.example.test'?'1':'60'}:{}});
+  });
+  for(const rateLimit of [false,true]){
+    limited=rateLimit;healthy=false;calls=0;const rpc=candidateRpc(56,urls,new SharedWork());
+    await assert.rejects(rpc.request({method:'eth_chainId'}),error=>{
+      const result=failureDetails(error);assert.equal(result.retry,true);assert.equal(result.retryAfterMs,rateLimit?1000:3000);return true;
+    });
+    assert.equal(calls,2);now+=(rateLimit?1000:3000)-1;
+    await assert.rejects(rpc.request({method:'eth_chainId'}));assert.equal(calls,2);
+    now++;healthy=true;await rpc.request({method:'eth_chainId'});assert.equal(calls,3);
+  }
 });
 
 test('execution revert is not retried or counted as an unhealthy node; writes are never sent',async t=>{

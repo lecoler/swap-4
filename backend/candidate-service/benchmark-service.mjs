@@ -226,7 +226,7 @@ async function quoteLocal(){
  }
  try{
  for(const token of tokens)for(const mode of modes.length?modes:tokens.indexOf(token)%2?['quote','candidates']:['candidates','quote']){
-  const events=[],work=new SharedWork(undefined,code=>events.push({code})),base=candidateRpc(56,url,work),rpcs=[],requests=new Map();
+  const events=[],record=(code,details)=>events.push({code,...details}),work=new SharedWork(undefined,record),base=candidateRpc(56,url,work),rpcs=[],requests=new Map();
   const quota=work.quota.bind(work);
   work.quota=(scope,deadline,run,priority,options)=>{const t=performance.now(),row=ctx.getStore()?.rpc;return quota(scope,deadline,signal=>{
     if(row){row.queueMs=ms(performance.now()-t);(row.nodes??=[]).push(scope);}return run(signal);},priority,options);};
@@ -242,8 +242,8 @@ async function quoteLocal(){
    try{const result=await source.run(signal,context?{...context,progress}:undefined);row.pools=result.pools.length;return result;}
    catch(e){row.error=safeError(e);throw e;}finally{row.ms=ms(performance.now()-start);}
   }}));
-  const service=new CandidateService(chain,state,store,work,sources,code=>events.push({code}),undefined,computer);
-  const qs=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts);
+  const service=new CandidateService(chain,state,store,work,sources,record,undefined,computer);
+  const qs=new QuoteService(service,new AggregatorClient(deployment,rpc),artifacts,undefined,record);
   const produce=service.stream.bind(service);
   service.stream=(input,send,...rest)=>{
     const measurement=requests.get(input.requestId);
@@ -290,7 +290,7 @@ async function quoteLocal(){
     }
    }catch(e){row.error=safeError(e);}
    finally{clearTimeout(timer);controller.abort();row.totalMs=ms(performance.now()-start);row.pools=ids.size;
-     Object.assign(row,{serverGroups:measurement.serverGroups,firstPreparedMs:measurement.firstPreparedMs,firstSentMs:measurement.firstSentMs,
+     Object.assign(row,{serverPools:measurement.ids.size,serverGroups:measurement.serverGroups,firstPreparedMs:measurement.firstPreparedMs,firstSentMs:measurement.firstSentMs,
        sources:measurement.sources,computes:measurement.computes,coverage:measurement.coverage});
      row.rpcs=rpcs.filter(r=>r.owner===round).map(({start:t,...r})=>({...r,atMs:ms(t-start)}));
      if(mode==='quote'&&round==='cold')await fs.writeFile(output.replace(/\.json$/,`-${token}-candidates.json`),
@@ -355,6 +355,56 @@ async function quoteReplay(){
   console.log(JSON.stringify({token:row.token,block:row.block,pools:row.pools,groups:row.groups,
    versions:row.versions.map(({calls,...v})=>({...v,rpcMs:calls[0]?.rpcMs}))}));
  }
+}
+// Replay an already captured public eth_call. Configuration is loaded normally;
+// the report contains only timings/counts/classifications, never URLs or secrets.
+async function batchReplay(){
+ const [{candidateRpc},{SharedWork},{QuoteQueue,quoteCost},{failureDetails},{parseCandidates,packCandidateGroups},
+   {decodeFunctionData,encodeFunctionData,decodeFunctionResult}]=await Promise.all([
+   import('./rpc.ts'),import('./work.ts'),import('./quote-queue.ts'),import('./diagnostics.ts'),
+   import('../../src/ecosystems/evm/domains/swap-aggregator/layered-types.ts'),import('viem')]);
+ const path=await import('node:path'),input=option('input',''),output=option('output','');
+ if(!path.resolve(input).includes(`${path.sep}.tmp${path.sep}`)||!path.resolve(output).includes(`${path.sep}.tmp${path.sep}`))throw Error('REPORT_PATH_REQUIRED');
+ const saved=parseCandidates(await readFile(input,'utf8')),tx=saved.rows?.flatMap(r=>r.failedCalls??[])[Number(option('call','0'))];
+ if(!tx?.data||tx.blockNumber===undefined)throw Error('CAPTURED_CALL_REQUIRED');
+ const artifacts=JSON.parse(await readFile(new URL('./dist/quote-probe.json',import.meta.url),'utf8'));
+ const {args}=decodeFunctionData({abi:artifacts.overlay.abi,data:tx.data});
+ if(args[5]!==false||args[0].amount!==10000000000000000000n)throw Error('TEN_USDT_EI_REQUIRED');
+ const reports=[],rpc=candidateRpc(56,process.env.CANDIDATE_RPC_56??process.env.CANDIDATE_RPC_URLS_56,new SharedWork(undefined,(code,details)=>reports.push({code,...details})));
+ const request=args[0],groups=request.groups.map((group,i)=>{
+   const indices=[...new Set(group.nodes.map(n=>Number(n.leg)))],mapping=new Map(indices.map((v,j)=>[v,BigInt(j)]));
+   return {id:String(i),revision:'captured',legs:indices.map(n=>request.legs[n]),group:{...group,nodes:group.nodes.map(n=>({...n,leg:mapping.get(Number(n.leg))}))}};
+ });
+ const paths=g=>{const counts=g.group.nodes.map(()=>0n);for(let i=counts.length-1;i>=0;i--)counts[i]=g.group.nodes[i].next.length?g.group.nodes[i].next.reduce((n,j)=>n+counts[Number(j)],0n):1n;return g.group.roots.reduce((n,j)=>n+counts[Number(j)],0n);};
+ const countPaths=rows=>rows.reduce((n,g)=>n+paths(g),0n).toString();
+ const report={at:new Date().toISOString(),scope:'Same captured block, exact candidate graph and 50M gas; eth_call only; no source refresh, no deployment',
+   block:tx.blockNumber.toString(),amount:request.amount.toString(),originalGroups:groups.length,originalPaths:countPaths(groups),originalNodes:quoteCost(groups).nodes,
+   baseline:{},batches:[],reports};
+ let start=performance.now();
+ try{const value=await rpc.call(tx),result=decodeFunctionResult({abi:artifacts.overlay.abi,functionName:'quote',data:value.data});report.baseline={ms:ms(performance.now()-start),complete:result.evaluationComplete,nextGroup:Number(result.nextGroup)};}
+ catch(error){report.baseline={ms:ms(performance.now()-start),...failureDetails(error).details};}
+ const queue=new QuoteQueue(),completed=[];queue.add(groups);start=performance.now();
+ const retryDeadline=Date.now()+30000;
+ while(queue.waiting){
+   const job=queue.take();if(!job){await new Promise(r=>setTimeout(r,queue.delay??1));continue;}
+   const at=performance.now(),row={...quoteCost(job.groups),calls:0,atMs:ms(at-start)};report.batches.push(row);
+   try{
+     const packed=packCandidateGroups(job.groups);let cursor=0,memo=args[7];
+     for(;;){
+       const callArgs=[{...request,...packed,groups:packed.groups.slice(cursor)},...args.slice(1)];callArgs[6]=0n;callArgs[7]=memo;
+       const data=encodeFunctionData({abi:artifacts.overlay.abi,functionName:'quote',args:callArgs});row.requestBytes=(data.length-2)/2;row.calls++;
+       const value=await rpc.call({...tx,data}),result=decodeFunctionResult({abi:artifacts.overlay.abi,functionName:'quote',data:value.data});
+       if(result.status===0){row.amountOut=result.quote.amountOut.toString();report.firstQuoteMs??=ms(performance.now()-start);}
+       if(result.evaluationComplete){row.complete=true;queue.complete(job.groups);completed.push(...job.groups);break;}
+       if(result.nextGroup===0n&&(result.probes===0n||result.memo==='0x'))throw Error('QUOTE_BATCH_INCOMPLETE');
+       cursor+=Number(result.nextGroup);memo=result.memo;
+     }
+   }catch(error){Object.assign(row,failureDetails(error).details,{recovery:queue.recover(job,error,retryDeadline)});}
+   row.ms=ms(performance.now()-at);await writeFile(output,JSON.stringify(report,null,2));
+ }
+ Object.assign(report,{totalMs:ms(performance.now()-start),completedTasks:completed.length,completedPaths:countPaths(completed),failedTasks:queue.failed.size,
+   complete:!queue.failed.size&&countPaths(completed)===report.originalPaths});
+ await writeFile(output,JSON.stringify(report,null,2));console.log(JSON.stringify({...report,reports:undefined,batches:report.batches.map(({amountOut,...row})=>row)}));
 }
 async function fastCompare(){
  const historyMode=process.argv.includes('--history-compare');
@@ -438,5 +488,5 @@ async function fastCompare(){
  console.log(JSON.stringify({report:output,rows:report.rows.length,notWorse:report.rows.filter(r=>r.notWorse).length}));
 }
 const stopRpcTiming=process.argv.includes('--rpc-timing')?observeRpcHttp():()=>{};
-(process.argv.includes('--fast-compare')||process.argv.includes('--history-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
+(process.argv.includes('--batch-replay')?batchReplay():process.argv.includes('--fast-compare')||process.argv.includes('--history-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
  .catch(e=>{console.error(JSON.stringify({auditError:safeError(e)}));process.exitCode=1;}).finally(stopRpcTiming);

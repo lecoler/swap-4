@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { failureDetails,reportFailure,type Reporter,type FailureDetails } from './diagnostics';
 
 /** A queued pool read can be promoted without creating a second RPC. */
 export class WorkPriority {
@@ -33,7 +34,8 @@ export class SharedWork {
   private active = new Map<string, Promise<unknown>>();
   private cooldown = new Map<string, number>();
   private queues = new Map<string, Queue>();
-  constructor(private limit: (scope: string) => WorkLimit|undefined = limits,private report:(code:string)=>void=()=>{}) {}
+  constructor(private limit: (scope: string) => WorkLimit|undefined = limits,private report:Reporter=()=>{}) {}
+  reportFailure(code:string,error:unknown,context:Omit<FailureDetails,'reason'>={}){reportFailure(this.report,code,error,context);}
   run<T>(key: string, run: () => Promise<T>): Promise<T> {
     const previous = this.active.get(key);
     if (previous) return previous as Promise<T>;
@@ -107,9 +109,9 @@ export class SharedWork {
     for(let i=0;i<8&&e?.status===undefined&&e?.cause;i++)e=e.cause as typeof e;
     if(e?.status===429)this.rateLimited(scope,e.upstreamStatus===undefined?e.retryAfter??e.headers?.get('retry-after')??undefined:e.upstreamRetryAfter);
     else this.cooldown.set(scope,Math.max(this.cooldown.get(scope)??0,Date.now()+3000));
-    const status=e?.upstreamStatus??(e?.status===429||/^UPSTREAM_HTTP_\d{3}$|^PANCAKE_HTTP_ERROR$/.test(e?.message??'')?e.status:undefined);
-    this.report(status!==undefined?`UPSTREAM_HTTP_ERROR:${scope}:${status}`:
-      /TIMEOUT|abort/i.test(e?.message??'')?`UPSTREAM_REQUEST_TIMEOUT:${scope}`:`UPSTREAM_REQUEST_FAILED:${scope}`);
+    const status=failureDetails(error).details.status;
+    this.reportFailure(status!==undefined?`UPSTREAM_HTTP_ERROR:${scope}:${status}`:
+      failureDetails(error).timeout?`UPSTREAM_REQUEST_TIMEOUT:${scope}`:`UPSTREAM_REQUEST_FAILED:${scope}`,error,{source:scope});
   }
   /** Source requests start immediately. Only a previous failure can hold new work off. */
   private direct<T>(scope:string,deadline:number,run:(signal:AbortSignal)=>Promise<T>,options:WorkOptions={}):Promise<T>{
