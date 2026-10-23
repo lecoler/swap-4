@@ -31,16 +31,6 @@ it('accepts Metric only after its chain deployment is enabled', () => {
  expect(() => validateServerPlan(quote, input, enabled)).not.toThrow();
 });
 
-it('accepts Metric only after its chain deployment is enabled', () => {
- const adapter = '0x1111111111111111111111111111111111111111';
- const input:CandidateStreamRequest = { version: 1, requestId: 'metric', chainId: 56, tokenIn: a, tokenOut: b, amount: '10', exactOutput: false, maxHops: 4,
-  context, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY, knownPools: [], children: [], tokenDecimals: {} };
- const quote = { ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter } })) } } as RouteQuote;
- expect(() => validateServerPlan(quote, input, client)).toThrow('QUOTE_STREAM_ROUTE');
- const enabled = new AggregatorClient({ ...deployment, metric: { factory: '0x2a53833cc95548cf52c7b159110e22d3a9018f32', adapter } });
- expect(() => validateServerPlan(quote, input, enabled)).not.toThrow();
-});
-
 function streamFixture(exactOutput = false) {
  const quoteContext: QuoteRequestContext = { chainId: 56, account: a,
   inputToken: { address: a, chainId: 56, decimals: 0, symbol: 'USDT' }, outputToken: { address: b, chainId: 56, decimals: 0, symbol: 'TOKEN' },

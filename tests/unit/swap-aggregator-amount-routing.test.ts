@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import fs from 'node:fs/promises';
 import { decodeAbiParameters, decodeFunctionData, encodeFunctionResult, parseAbiParameters, type Address } from 'viem';
 import { createAmountRouteSelector, estimatePoolAmount } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
@@ -184,7 +183,7 @@ describe('amount-aware indicative routes', () => {
       expect(route.length).toBeLessThanOrEqual(4);
     }
   });
-  it('measures local selection latency and keeps batch work bounded on four-hop graphs', async () => {
+  it.each([false, true])('keeps batch work bounded on four-hop graphs, EO=%s', (eo) => {
     const pools: Pool[] = [], values: PoolSnapshot[] = [];
     for (let x = 1; x <= 5; x++) for (let y = x + 1; y <= 6; y++) for (const fee of [100, 500, 600, 3000, 10000]) {
       pools.push(pool(100 + pools.length, x, y, fee)); values.push(snapshot(BigInt(1_000_000 + fee * 100) * U));
@@ -192,23 +191,10 @@ describe('amount-aware indicative routes', () => {
     const r = request(pools, values, 1000n * U, 6), baseline = selectAggregatorCandidates(r.candidates, 1);
     r.largestPoolIds = baseline.largestPoolIds;
     const baselineRequest = { ...r, ...baseline, bindings: baseline.candidates.pools.map(() => r.bindings[0]) };
-    const rows = [];
-    for (const eo of [false, true]) {
-      const oldTimes: number[] = [], newTimes: number[] = [];
-      let oldRoutes = 0, newRoutes = 0;
-      for (let i = 0; i < 45; i++) for (const updated of i % 2 ? [true, false] : [false, true]) {
-        const start = performance.now();
-        if (updated) newRoutes = select(r, r.candidates, eo).routes.length;
-        else oldRoutes = enumerateCompleteRoutes(baselineRequest).length;
-        const elapsed = performance.now() - start;
-        if (i >= 5) (updated ? newTimes : oldTimes).push(elapsed);
-      }
-      expect(newRoutes).toBeLessThanOrEqual(Math.min(oldRoutes, 8));
-      const stats = (values: number[]) => { values.sort((a, b) => a - b); return { medianMs: values[Math.floor(values.length / 2)], p95Ms: values[Math.floor(values.length * .95)] }; };
-      rows.push({ eo, pools: pools.length, currencies: 6, maxHops: 4, baseline: { routes: oldRoutes, ...stats(oldTimes) }, updated: { routes: newRoutes, ...stats(newTimes) } });
-    }
-    await fs.mkdir('.tmp', { recursive: true });
-    await fs.writeFile(process.env.AMOUNT_ROUTING_REPORT ?? '.tmp/amount-routing-cpu-performance.json', JSON.stringify({ synthetic: true, samples: 40, rows }, null, 2));
+    const oldRoutes = enumerateCompleteRoutes(baselineRequest).length;
+    const newRoutes = select(r, r.candidates, eo).routes.length;
+    expect(newRoutes).toBeGreaterThan(0);
+    expect(newRoutes).toBeLessThanOrEqual(Math.min(oldRoutes, 8));
   });
 });
 

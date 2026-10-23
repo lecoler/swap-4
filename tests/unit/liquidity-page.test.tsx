@@ -512,7 +512,9 @@ describe('LiquidityPage', () => {
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     fireEvent.input(amountInputs[0], { target: { value: '1' } });
     await waitFor(() => expect(amountInputs[1].value).toBe('600'));
-    fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+    const submit = await screen.findByRole('button', { name: '添加流动性' });
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(submit);
 
     await waitFor(() => expect(buildAddLiquidityTx).toHaveBeenCalledWith(expect.objectContaining({ slippageBps: 500 })));
   });

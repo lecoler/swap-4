@@ -16,12 +16,22 @@ it('keeps market reading and legacy tax interpretation out of public details', (
 });
 
 it('keeps mode implementations independent of private page state and other modes', () => {
-  for (const mode of ['unified', 'routefi', 'swap-aggregator']) {
-    for (const name of readdirSync(path.join(modeRoot, mode))) {
-      if (!/\.tsx?$/.test(name)) continue;
-      const source = readFileSync(path.join(modeRoot, mode, name), 'utf8');
+  const modes = readdirSync(modeRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  expect(modes.map((entry) => entry.name)).toContain('swap-aggregator');
+  for (const { name: mode } of modes) {
+    const directory = path.join(modeRoot, mode);
+    for (const name of readdirSync(directory, { recursive: true }) as string[]) {
+      if (!/\.tsx?$/.test(name) || name.includes('.env')) continue;
+      const file = path.join(directory, name);
+      const source = readFileSync(file, 'utf8');
       const imports = [...source.matchAll(/(?:from\s*|import\s*\()\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
-      expect(imports.filter((specifier) => /\/page\/|\/modes\/(?:unified|routefi)\/|\.\.\/(?:unified|routefi)\//.test(specifier)), `${mode}/${name}`).toEqual([]);
+      for (const specifier of imports.filter((value) => value.startsWith('.'))) {
+        const target = path.resolve(path.dirname(file), specifier);
+        expect(target.startsWith(path.resolve(modeRoot, '../page') + path.sep), `${mode}/${name}: ${specifier}`).toBe(false);
+        if (target.startsWith(modeRoot + path.sep) && path.dirname(target) !== modeRoot) {
+          expect(target.startsWith(directory + path.sep), `${mode}/${name}: ${specifier}`).toBe(true);
+        }
+      }
     }
   }
   const page = readFileSync(path.resolve(modeRoot, '../page/SwapPage.tsx'), 'utf8');

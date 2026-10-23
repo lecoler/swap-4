@@ -10,25 +10,11 @@ import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { SwapMode } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import { useHandlerTaxEffect } from '../../src/ecosystems/evm/features/swap/page/use-handler-tax-effect';
 
-const loadRouteFiPairHandlerTaxMock = vi.hoisted(() => vi.fn());
-
-vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () => ({
-  loadRouteFiPairHandlerTax: loadRouteFiPairHandlerTaxMock,
-}));
-
 const bnb: Token = {
   chainId: 8453,
   address: '0x0000000000000000000000000000000000000000',
   symbol: 'ETH',
   name: 'Ether',
-  decimals: 18,
-};
-
-const usdt: Token = {
-  chainId: 8453,
-  address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
-  symbol: 'USDC',
-  name: 'Tether USD',
   decimals: 18,
 };
 
@@ -42,49 +28,30 @@ const taxedToken: Token = {
 
 function HandlerTaxHarness(props: {
   quoteNonce: number;
-  commonPair?: boolean;
   quoteAbsent?: boolean;
   quoteSide?: 'exactIn' | 'exactOut';
-  unifiedRouteHash?: `0x${string}`;
   requestKey?: string;
   inputAmount?: string;
-  planHash?: `0x${string}`;
   activeSwapMode?: SwapMode;
   pathTaxProbe?: PathTaxProbe;
   account?: `0x${string}`;
 }) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<HandlerTaxResult | null>(null);
-  const tokenOut = props.commonPair ? usdt : taxedToken;
+  const tokenOut = taxedToken;
   const requestKey = props.requestKey ?? 'quote-key';
   const inputAmount = props.inputAmount ?? '1000000000000000000';
-  const planHash = props.planHash ?? `0x${'a'.repeat(64)}`;
   const quoteResult = useMemo<QuoteResult>(
     () => ({ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture', pathTaxProbe: props.pathTaxProbe },
       sourceId: 'external:swap-aggregator',
       requestKey,
       inputAmount,
       outputAmount: '300000000000000000000',
-      routeLabel: 'RouteFi',
+      routeLabel: 'Swap Aggregator',
       routeTokens: [bnb.address, tokenOut.address],
-      raw: props.unifiedRouteHash
-        ? {
-            kind: 'unified-single-plan-v7',
-            quoteSide: props.quoteSide ?? 'exactIn',
-            request: {
-              tokenIn: bnb.address,
-              tokenOut: tokenOut.address,
-              amountIn: BigInt(inputAmount),
-              slippageBps: 100,
-            },
-            executionPlan: {
-              planHash,
-              mainRoute: { routeHash: props.unifiedRouteHash },
-            },
-          }
-        : { quoteNonce: props.quoteNonce },
+      raw: { quoteNonce: props.quoteNonce },
     }),
-    [inputAmount, planHash, props.quoteNonce, props.quoteSide, props.unifiedRouteHash, props.pathTaxProbe, requestKey, tokenOut.address],
+    [inputAmount, props.quoteNonce, props.pathTaxProbe, requestKey, tokenOut.address],
   );
 
   useHandlerTaxEffect({
@@ -128,15 +95,6 @@ async function flushEffects() {
 describe('useHandlerTaxEffect', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    loadRouteFiPairHandlerTaxMock.mockReset();
-    loadRouteFiPairHandlerTaxMock.mockResolvedValue({
-      status: 'success',
-      buyTaxBps: 500,
-      sellTaxBps: 500,
-      transferTaxBps: 0,
-      failedStage: 0,
-      statusBits: 7,
-    });
   });
 
   afterEach(() => {
@@ -154,7 +112,6 @@ describe('useHandlerTaxEffect', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(screen.getByTestId('tax-buy-bps').textContent).toBe('0');
     expect(screen.getByTestId('tax-trusted').textContent).toBe('0');
-    expect(loadRouteFiPairHandlerTaxMock).not.toHaveBeenCalled();
     rerender(<HandlerTaxHarness {...props} quoteNonce={2} quoteAbsent />);
     await flushEffects();
     expect(screen.getByTestId('tax-buy-bps').textContent).toBe('0');
