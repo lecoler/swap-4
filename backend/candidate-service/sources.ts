@@ -12,6 +12,7 @@ import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/sw
 import type { CandidateChain } from './chains';
 import { uniswapSource } from './uniswap';
 import { metricSources } from './metric';
+import { parseDexPaprika } from './dexpaprika';
 // v2 has no source concurrency queue, including the HTTP connection pool.
 // Legacy proxy callers keep their existing transport defaults.
 const sourceAgent = new Agent({ keepAlive: true, maxSockets: Infinity, maxTotalSockets: Infinity, maxFreeSockets: 4 });
@@ -47,8 +48,9 @@ export function orderedTransitRoutes(body:any, pools:SourcePool[], wrappedNative
       directions: route.map((p:SourcePool, i:number) => ({ tokenIn: normalize(tokens[i], p), tokenOut: normalize(tokens[i + 1], p) })) }] : [];
   });
 }
-async function json(url:string, signal:AbortSignal) {
-  const response = await fetch(url, { signal, headers: { accept: 'application/json' } });
+async function json(url:string, signal:AbortSignal, authorization?:string) {
+  const response = await fetch(url, { signal, redirect: authorization ? 'error' : 'follow',
+    headers: { accept: 'application/json', ...(authorization ? { Authorization: authorization } : {}) } });
   if (!response.ok) {
     await response.body?.cancel();
     throw Object.assign(Error(`UPSTREAM_HTTP_${response.status}`), { status: response.status, retryAfter: response.headers.get('retry-after') });
@@ -85,25 +87,34 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
     const raw = await readPancake(request, signal, { connectionAgent: sourceAgent }), body = extractPancakePools(raw.body, request);
     const at = Date.now();return { pools: pancakeStates(parsePancakePools(JSON.stringify(body), r, p, at), body, at), routes: [] };
   });
-  for (const id of ['dexscreener', 'geckoterminal', 'goplus', 'rhpools'] as const) {
+  for (const id of ['dexscreener', 'geckoterminal', 'goplus', 'rhpools', 'dexpaprika'] as const) {
     const network = p.networks[id];if (!network) continue;
+    const authorization = id === 'dexpaprika' ? process.env.CANDIDATE_DEXPAPRIKA_API_KEY : undefined;
+    if (id === 'dexpaprika' && !authorization) continue;
     const tokens = [...new Set([tokenIn, tokenOut].map((t) => t.toLowerCase() as Address))].filter((t) => !p.common.some((c) => c.toLowerCase() === t));
     if (!tokens.length) continue;
     for(const token of tokens){
     add(id, id, JSON.stringify([input.chainId,network,token,{page:1,offset:0,limit:100}]), id === 'rhpools' ? 5000 : 4000, async (signal,context) => {
       const found:SourcePool[] = [];
       try {
-        let offset:number | undefined = 0, page = 1;
+        let offset:number | undefined = 0, page = 1, cursor:string | undefined;
+        const cursors = new Set<string>();
         do {
         const url:string = id === 'dexscreener' ? `https://api.dexscreener.com/token-pairs/v1/${network}/${token}` :
           id === 'geckoterminal' ? `https://api.geckoterminal.com/api/v2/networks/${network}/tokens/${token}/pools?page=${page}` :
           id === 'goplus' ? `https://api.gopluslabs.io/api/v1/token_security/${network}?contract_addresses=${token}` :
+          id === 'dexpaprika' ? `https://api.dexpaprika.com/networks/${network}/pools/search?${new URLSearchParams({token_address:token,order_by:'liquidity_usd',sort:'desc',limit:'100',...(cursor?{cursor}:{})})}` :
           `https://rhpools.lol/api/v1/pools?token=${token}&offset=${offset}&limit=100`;
-        const loaded:{body:any;at:number}=context?await context.page(url,s=>json(url,s)):{body:await json(url,signal),at:Date.now()};
-        const body=loaded.body,pools=parseSourcePools(id,body,token,p,loaded.at);
+        const loaded:{body:any;at:number}=context?await context.page(url,s=>json(url,s,authorization)):{body:await json(url,signal,authorization),at:Date.now()};
+        const body=loaded.body,pools=id==='dexpaprika'?parseDexPaprika(body,token,network,loaded.at):parseSourcePools(id,body,token,p,loaded.at);
         found.push(...pools);
         if(pools.length)context?.progress({pools,routes:[],complete:false});
-        if (id === 'rhpools') { const next = body.next_offset;if (next === null)offset = undefined;else if (Number.isSafeInteger(next) && next > offset!)offset = next;else throw Error('INVALID_PAGINATION'); } else if (id === 'geckoterminal' && body.links?.next) { page++;if (page > 100) throw Error('PAGINATION_LIMIT'); } else offset = undefined;
+        if (id === 'dexpaprika' && body.has_next_page) {
+          const next = body.next_cursor;
+          if (typeof next !== 'string' || !next || cursors.has(next)) throw Error('INVALID_PAGINATION');
+          cursors.add(next);cursor=next;
+          if (++page > 100) throw Error('PAGINATION_LIMIT');
+        } else if (id === 'rhpools') { const next = body.next_offset;if (next === null)offset = undefined;else if (Number.isSafeInteger(next) && next > offset!)offset = next;else throw Error('INVALID_PAGINATION'); } else if (id === 'geckoterminal' && body.links?.next) { page++;if (page > 100) throw Error('PAGINATION_LIMIT'); } else offset = undefined;
         } while (offset !== undefined);
 } catch (error) {
         if (!found.length) throw error;

@@ -29,7 +29,7 @@ export function candidateChain(chainId:number,metric=true) {
   // Arbitrum/X Layer quote endpoints currently omit the identities needed here.
   if (chainId === 42161 || chainId === 196) { source.transit = undefined;source.quote3 = undefined; }
   if (chainId !== 56)source.pancake = undefined;
-  if (chainId === 196) { delete source.networks.dexscreener;delete source.networks.goplus; }
+  if (chainId === 196) { delete source.networks.dexscreener;delete source.networks.goplus;source.networks.dexpaprika = 'x_layer'; }
   if (chainId !== 4663) delete source.networks.rhpools;
   // The browser registry is lazy-loaded; a Node process uses the same static profile directly.
   if (chainId === 4663) {
