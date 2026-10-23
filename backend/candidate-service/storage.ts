@@ -68,8 +68,8 @@ export class MemoryPoolStore implements PoolStore, HistoryStore {
 // Late SQL fills must not replace a new index or a newer depth observation.
 const FILL_INDEX="if (redis.call('GET',KEYS[2]) or '0')==ARGV[1] then return redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) end return false";
 const FILL_STATE="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(old).observedAt>=tonumber(ARGV[1]) then return old end; redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]); return ARGV[2]";
-// Production Redis 6.0 supports PX, not PXAT. The record's absolute expiresAt
-// remains authoritative; the key also gets only its remaining lifetime.
+// The record's absolute expiresAt remains authoritative; SET PX gives the key
+// only its remaining lifetime, without extending a historical quote's validity.
 export const FILL_HISTORY="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(old).observedAt>=tonumber(ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return 1";
 export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
   private writtenIdentities=new Map<string,string>();

@@ -1,8 +1,8 @@
 # 候选服务服务器
 
-应用核验日期：2026-10-21。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 6.0.16 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。Uniswap 来源认证已启用，PGP 不接入；本次不发布静态站点。数据库及主机配置沿用现有值。
+应用核验日期：2026-10-23。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。Uniswap 来源认证已启用，PGP 不接入；本次不发布静态站点。数据库网络、认证与容量配置沿用现有值。
 
-七天历史路线缓存已随后端部署，复用现有 Redis 6.0 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
+七天历史路线缓存已随后端部署，使用 Redis 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
 
 [首报、共享调度与入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已发布核验：已知池首报、共享发现、两个常驻计算线程和流式背压生效；v2 取消全局 32 并发，启用真实客户端 IP 限流及候选专属来源规则。BSC Pancake V2 地址及部署修订已同步[当前链级部署配置](../../docs/trading/swap-aggregator/bsc.md#v2-有效入金)，其余线上程序保持原版本；MySQL TLS、Redis 和 EI/EO 流已通过部署检查。前端客户端改动仍需静态站点发布；公网冷首批仍受来源、深度读取及网络影响，不保证一秒完成。
 
@@ -25,7 +25,13 @@
 - 公网 443 已验证；9999 的本机/内网 TLS 可用，公网 TCP 超时，需在云网络配置核对 TCP 9999 入站规则。普通 HTTPS 域名使用 443，不依赖 9999。
 - MySQL 与 Redis 均监听 `127.0.0.1` 和 `192.168.0.234`，端口分别为 3306、6379；防火墙仅允许本机和应用 `192.168.0.104` 访问两个端口。应用监听 `127.0.0.1:18066`，由 Nginx 转发。
 - 数据库服务器本机使用 `candidate` 账号及现有密码连接上述地址；MySQL 使用 TCP、TLS 和 `/var/lib/muskswap-mysql/ca.pem` 校验 CA，权限仍仅为 `muskswap_candidates.*` 的 SELECT/INSERT/UPDATE。Redis 使用 ACL 用户 `candidate`，仍只允许既有命令与 `candidate:*` 键。本机两地址及应用内网连接均已验证；未新增公网访问或免密权限。
-- MySQL 应用连接已核验 TLS，Redis 已核验认证和读写；两个数据库服务、应用和防火墙均已启用开机启动。应用使用独立 Node 24.22.0，非 root 用户运行。
+- MySQL 应用连接已核验 TLS，Redis 已核验认证和读写；两个数据库服务、应用和防火墙均已启用开机启动。应用使用独立 Node 24.22.1，非 root 用户运行。
+
+Redis 使用官方签名 APT 包 `6:8.10.2-1rl1~jammy1`，由 `muskswap-redis.service` 运行 `/usr/bin/redis-server`；发行版默认 `redis-server.service` 保持 masked。运行进程不再动态加载旧的系统 Lua/bitop/cjson，修复此前 Redis 主包有补丁、动态 Lua 依赖却未修复的缺口。保留原 ACL、1536MB/LRU、不持久化及五秒业务缓存规则；重启会丢失 Redis 内存数据（含七天历史路线），池目录仍在 MySQL。独立 Redis 安装/升级入口见[安装与发布](README.md#安装与发布)，不能用完整数据库重配来代替 Redis 升级。
+
+MySQL 8.0.37 按用户决定暂缓升级，不表示没有已知漏洞；其独立安装目录自带 OpenSSL 3.0.13，系统 OpenSSL 升级不会修复该副本。后续升级需单独安排，并覆盖 `muskswap_candidates`、`routefi`、`routefi_admin` 的备份与兼容性验证。
+
+运行时安全核验：2026-10-23 已校验官方安装包并将实际服务进程升级至 `/opt/muskswap-runtime/node-v24.22.1-linux-x64/bin/node`，包含官方 [2026-10-21 安全更新](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)。仅切换 `/opt/muskswap-runtime/node` 并重启 `muskswap-candidate`；计算线程、数据库连接及 EI/EO 报价已核验，Nginx 与 Java 进程未重启。24.22.0 目录仅作为回滚点保留，代码发布不自动升级 Node。应用服务器未发现 PHP 安装包、常见路径下的 PHP 可执行文件或 PHP 运行进程；此检查不代表全主机无漏洞。
 
 ## 数据库管理账号
 
@@ -55,9 +61,17 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 
 ## HTTPS 与续签
 
-采用 Ubuntu Nginx 和 Certbot webroot。`api.muskswap.ai` 与 `fafafa.muskswap.ai` 使用独立证书，当前到期日分别为 2027-01-15、2027-01-18；证书、ACME 账户及私钥仅保留在服务器 `/etc/letsencrypt`，不下载或提交。
+采用 nginx.org 官方稳定版 **Nginx 1.30.6**（Ubuntu 22.04 软件包 `1.30.6-1~jammy`）和 Certbot webroot。`api.muskswap.ai` 与 `fafafa.muskswap.ai` 使用独立证书，当前到期日分别为 2027-01-15、2027-01-18；证书、ACME 账户及私钥仅保留在服务器 `/etc/letsencrypt`，不下载或提交。
+
+Nginx 运行时由官方签名 APT 源维护：[nginx-stable.list](deploy/nginx-stable.list) 对应 `/etc/apt/sources.list.d/muskswap-nginx.list`，[nginx-stable.pref](deploy/nginx-stable.pref) 对应 `/etc/apt/preferences.d/muskswap-nginx`，仅优先选择 nginx.org 的 Nginx 包。公钥位于 `/usr/share/keyrings/muskswap-nginx-archive-keyring.gpg`，按[官方安装说明](https://nginx.org/en/linux_packages.html#Ubuntu)核验签名指纹；软件源不等于自动执行升级。1.30.6 包含[官方安全公告](https://nginx.org/en/security_advisories.html)列出的对应修复，后续升级仍需实际版本与业务验收。
+
+保留 `/etc/nginx/nginx.conf`、`conf.d`、`sites-enabled` 结构及 `www-data` 工作用户，报价、后台代理、限流、来源、缓存和证书参数继续使用原配置；API 站点额外补齐下述 HTTPS ACME 验证路径。原 Ubuntu 的 GeoIP2、图像过滤、XSLT、mail、stream 动态模块没有被当前站点使用，已移除对应旧包和加载链接；不得把旧版 `.so` 直接加载到新版。官方包自带的示例 `conf.d/default.conf` 不启用，避免覆盖现有站点行为。
+
+仍由 `nginx.service` 管理，覆盖配置 [nginx-systemd.conf](deploy/nginx-systemd.conf) 部署到 `/etc/systemd/system/nginx.service.d/muskswap.conf`：启动和重载前检查配置，停止使用 QUIT，最多等待 75 秒让现有流结束。二进制升级采用已验证的 USR2/WINCH/QUIT 交接，并检查 systemd 跟踪的新主进程及实际 `/proc/<PID>/exe`；`nginx -v` 或仅 reload 不能单独证明运行进程已升级。受限恢复包及升级前配置保存在服务器 `/root/muskswap-nginx-1.30.6/`，不含应用环境文件；恢复时需同时匹配软件包、动态模块和配置，不能只切换一个二进制。Node.js 与 Java 服务独立管理。
 
 `certbot.timer` 已启用并随开机启动，定期检查是否需要续签；成功续签后执行 `/etc/letsencrypt/renewal-hooks/deploy/muskswap-nginx`，先验证 Nginx 配置，再重载证书。测试续签已成功，重载脚本已单独验证。续签依赖域名仍指向本机及公网 80 可达；不得缓存或封禁 `/.well-known/acme-challenge/`。
+
+API 的 HTTP 与 HTTPS 站点均从 `/var/lib/letsencrypt` 提供 `/.well-known/acme-challenge/`。CDN 可将公网 HTTP 验证请求转至 HTTPS 源站；只在 80 端口开放该路径会导致 CA 收到 404。该目录不套用报价来源限制，不修改 `/v3/quote` 路由，缺失文件仍返回 404。修正后公网 HTTP/HTTPS 文件读取、两个域名的模拟续签及重载钩子均已核验。手动执行 Certbot 1.21 模拟续签时可加 `--no-random-sleep-on-renew`，避免误将默认随机等待判为验证超时；定时续签保持原调度。
 
 | 入口 | 当前含义 |
 | --- | --- |
@@ -74,6 +88,10 @@ node backend/candidate-service/deploy/manage-credentials.mjs --apply
 ### 7878 应用域名
 
 `https://fafafa.muskswap.ai` 通过独立站点 `/etc/nginx/sites-available/muskswap-fafafa` 转发到 `http://127.0.0.1:7878`，保留请求路径、参数、Cookie 和 Authorization。HTTP 除 ACME 验证外返回 308 跳转 HTTPS。配置见 [fafafa-https.conf](deploy/fafafa-https.conf)，支持 WebSocket 升级头；不套用候选接口的来源过滤、CORS、IP 限流或真实 IP 配置。
+
+该域名的 HTTPS 站点单独设置 `client_max_body_size 100m`，请求体上限为 100 MiB（104,857,600 字节），包含文件和 multipart 表单开销，超出时 Nginx 返回 413。此设置不影响其他域名，报价接口仍保留 256 KiB 上限；7878 应用自身的文件大小、类型及业务权限限制由该应用管理。
+
+入口上传验收使用 `node deploy/verify-edge.mjs --upload-limits-public`；服务器可用 `--upload-limits-local` 绕过公网网络并保留证书校验。工具向不存在的业务路径发送 100 MiB 请求体，验证可进入上游、超过上限 1 字节被拒绝，并复验报价请求体上限；不会创建业务文件，不代表登录后的业务上传、文件类型或存储权限已验收。
 
 该域名当前直接连接 Nginx，转发的客户端 IP 由 `$remote_addr` 设置，HTTPS 协议及域名由 Nginx 填写；访问日志不记录查询参数、请求体或认证头。7878 应用自行负责登录和业务权限。根路径 `/` 目前由 Java 应用返回 404，已验证 HTTPS 状态与响应体和直连 7878 一致；实际页面/API 路径由该应用提供。
 
@@ -104,6 +122,8 @@ v3 报价与 RPC 均衡于 2026-10-21 发布，旧 v2 已移除。服务器各�
 ```
 
 `-Site fafafa` 不重写候选 API 站点；首次先开放 ACME 验证，证书签发后启用 HTTPS。证书存在时 bootstrap 不覆盖已启用站点，配置更新直接运行 tls 阶段。新站点切换先执行 `nginx -t`，失败恢复该站点的先前配置，再平滑重载；不重启 7878 应用。
+
+站点 bootstrap 在已有 Nginx 时复用当前运行时，不重新安装 `nginx-core`，避免把官方稳定版替换回 Ubuntu 包。无 Nginx 的旧式首次引导仍安装 Ubuntu 基础包；正式启用前须按本节的官方稳定版运行时要求迁移并验收。站点发布和应用代码发布均不自动执行运行时版本迁移。
 
 脚本只上传列明的公开 Nginx 配置和脚本，不上传环境文件或密钥，不安装数据库、不启用候选应用、不广播链上交易。证书存在时不强制重签。禁止使用固定指向旧服务器的 `backend/deploy.ps1` 部署此服务。
 

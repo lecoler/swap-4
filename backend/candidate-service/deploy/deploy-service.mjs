@@ -15,7 +15,7 @@ const options = ['-F', process.platform === 'win32' ? 'NUL' : '/dev/null', '-i',
   '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${path.join(directory, 'deploy/known_hosts')}`, '-o', 'ConnectTimeout=10'];
 const publicFiles = ['package.json', 'package-lock.json', 'schema.sql', 'dist/server.mjs', 'dist/compute-worker.mjs', 'dist/verify-service.mjs', 'dist/subgraphs.conf', 'dist/quote-probe.json',
   ...['prepare-data.sh', 'prepare-app.sh', 'activate-app.sh', 'provision-data.py', 'provision-app.py', 'candidate.service', 'mysql.service', 'mysql.cnf',
-    'redis.service', 'data-firewall.service', 'data-firewall.sh', 'launch.mjs'].map((f) => `deploy/${f}`)];
+    'redis.service', 'prepare-redis.sh', 'redis-stable.list', 'redis-stable.pref', 'data-firewall.service', 'data-firewall.sh', 'launch.mjs'].map((f) => `deploy/${f}`)];
 
 export function deploymentConfig(env) {
   const missing = ['CANDIDATE_MYSQL_PASSWORD', 'CANDIDATE_REDIS_PASSWORD', 'GRAPH_API_KEYS', 'CANDIDATE_RPC_56'].filter((k) => !env[k]);

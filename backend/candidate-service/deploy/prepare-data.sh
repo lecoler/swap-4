@@ -10,7 +10,8 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 apt-get update -qq
 # Prevent the distro's unauthenticated default Redis instance from starting.
 systemctl mask redis-server.service
-apt-get install -y --no-install-recommends ca-certificates curl xz-utils gnupg libaio1 libnuma1 libtinfo5 libncurses5 redis-server python3 iptables
+apt-get install -y --no-install-recommends ca-certificates curl xz-utils gnupg libaio1 libnuma1 libtinfo5 libncurses5 python3 iptables
+bash "$stage/deploy/prepare-redis.sh" --install
 for account in muskmysql muskredis; do id "$account" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$account"; done
 install -d -m 755 /etc/muskswap-data /opt/muskswap-mysql
 install -m 755 "$stage/deploy/data-firewall.sh" /etc/muskswap-data/data-firewall.sh

@@ -26,6 +26,8 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 后端按真实金额选路、执行本轮单腿探测，逐次返回胜出 plan；前端继续固定路线刷新及交易编码。新接口与 Nginx 已部署，未保留公网候选兼容入口。只读探测通过 RPC `stateOverride` 运行，不广播合约部署；节点须支持此能力。字段、未知结果边界及接入方式统一见[流式报价设计](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)。
 
+批次分割、有限故障恢复、分类日志及地址校验已部署；实现边界见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。不修改来源发现、池/路径筛选或统一 5 秒缓存。
+
 报价 memo 的区块标记与 RPC 区块号不能混用：Arbitrum 系链（包括 Robinhood）的 `block.number` 是祖先链高度。`LegProbeQuoter` 同次模拟通过 ArbSys 返回本链高度用于后续 `eth_call`，memo 内仍保留原有 `block.number` 校验；其他 EVM 无 ArbSys 时沿用 `block.number`。这不增加 RPC，也不修改已部署主入口。若把 memo 高度直接当 RPC block tag，跨批报价会回滚 `InvalidRequest`。
 
 [Metric 三链接入](../../docs/trading/swap-aggregator/metric.md)包含独立适配器、官方池目录和路线源。支持该适配器的客户端传 `metric: true`；未传时不启用 Metric，包含已缓存池的过滤，保证前后端可分步发布。
@@ -61,7 +63,9 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 
 数据库所有者的全权限管理账号与候选服务 `candidate` 分离；Navicat SSH 隧道、应用内网管理连接和凭据轮换入口见[服务器说明](server.md#数据库管理账号)。换密使用独立维护工具，无需重新构建或发布业务代码；管理账号凭据不写入候选服务运行配置。
 
-`--apply` 固定 MySQL 8.0.37（官方归档及签名核验），Redis 采用 Ubuntu 22.04 提供的维护包。MySQL 缓冲池 3GB、最多 64 连接；Redis 上限 1536MB，LRU 淘汰、不持久化，池目录由 MySQL 持久保存。专用防火墙规则只保护 3306/6379，仅允许本机及应用服务器，不更改 SSH。MySQL 连接强制 TLS，Redis 使用仅限 `candidate:*` 的 ACL 用户。
+`--apply` 固定 MySQL 8.0.37（官方归档及签名核验），Redis 使用官方签名维护包；具体版本与安全维护边界见[服务器说明](server.md#主机与网络)。MySQL 缓冲池 3GB、最多 64 连接；Redis 上限 1536MB，LRU 淘汰、不持久化，池目录由 MySQL 持久保存。专用防火墙规则只保护 3306/6379，仅允许本机及应用服务器，不更改 SSH。MySQL 连接强制 TLS，Redis 使用仅限 `candidate:*` 的 ACL 用户。
+
+Redis 独立维护使用 [prepare-redis.sh](deploy/prepare-redis.sh)，与 [redis-stable.list](deploy/redis-stable.list)、[redis-stable.pref](deploy/redis-stable.pref) 一同置于数据库服务器的维护目录。先 `bash prepare-redis.sh --download` 核验签名来源并下载固定版本，检查隔离实例兼容性和回滚备份后再 `--install`；安装器限制软件包变更为 `redis-server`、`redis-tools`，不升级 MySQL，也不自动重启自定义服务。确认安装成功后单独重启 `muskswap-redis.service`，核对运行二进制及认证/键权限、Lua 原子写、五秒过期和公网 v3；不能仅凭磁盘包版本判定已生效。官方源仅优先选取 8.10 系列，升级目标版本和签名指纹在脚本中明确固定。不要启用默认 `redis-server.service`，也不要执行无关软件包的批量升级或自动清理。
 
 应用使用独立 Node 24、非 root systemd 用户，单实例监听 127.0.0.1:18066。`Restart=on-failure`、`RestartSec=5`，已启用开机自启，不使用 PM2。公开产物按 release 上传；以正常业务入口拒绝无效请求的 400 检查启动，失败恢复上一代码版本，不新增健康接口。数据库 schema 是首次空库初始化；不自动回滚表结构或密码。默认预览和 `--package` 不联网部署；`--apply` 不广播合约、不切前端。
 
@@ -76,13 +80,15 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 ## 本地验证
 
 - npm test：无外网的来源隔离、状态/缓存、公式、线程一致性/取消、流背压/游标和接口校验。
-- `npm run test:edge -- <nginx可执行文件绝对路径>`：隔离运行真实 Nginx，验证实际回环源 IP 限频、跨端口共享额度、可信代理内的不同客户端、转发头伪造、来源/CORS、超过 32 条流及其他站点隔离；不操作线上配置。可信代理只在隔离副本替换为测试回环地址，生产名单不含回环地址。
+- `npm run test:edge -- <nginx可执行文件绝对路径>`：隔离运行真实 Nginx，验证实际回环源 IP 限频、跨端口共享额度、可信代理内的不同客户端、转发头伪造、来源/CORS、超过 32 条流，以及后台 100 MiB/报价 256 KiB 请求体边界；不操作线上配置。可信代理只在隔离副本替换为测试回环地址，生产名单不含回环地址。
 - `node deploy/verify-edge.mjs --public`：部署验收，向公网发送少量无效候选 POST，核验 TLS、来源、429/CORS、恢复及其他站点，不触发来源/RPC；`--local-tls` 只在应用服务器运行，补验真实不同回环 IP 和 443/9999 共用额度。CDN 拓扑变化时还须核对候选访问日志的客户端与 `peer`，不能仅凭收到 429 判定真实 IP 正确。
+- `node deploy/verify-edge.mjs --upload-limits-public`：实际发送 100 MiB 无业务请求体，验证后台入口转发、超限 413 和报价上限；`--upload-limits-local` 在服务器回环 TLS 验证同一边界。此检查消耗约 100 MiB 上传流量，不创建业务文件、不代替登录后的业务上传验收。Nginx 官方稳定版、软件源、systemd 与维护边界见[服务器说明](server.md#https-与续签)。
 - CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
 - 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v3-与逐腿报价验证)。
 - 独立快报与完整寻优的同块对照：`benchmark-service.mjs --fast-compare`，参数、来源重放及 RPC 口径见[快报验证工具](../../docs/trading/swap-aggregator/fast-path-quoter.md#验证)。只输出公开池身份和测量结果，不展示运行配置。
 - 历史报价对照：同一工具用 `--history-compare --chains=56 --output=../../.tmp/history-quotes/comparison.json`。两组均启用后端快报/完整报价、空候选缓存及同区块来源重放；仅第二组复用第一组的历史赢家。可加 `--history-amount-multiplier=2`，在同一池来源重放下补测金额翻倍的无历史对照及历史命中；金额变更的对照组不提前更新历史缓存。记录 `historyMs`（路径到达）、首个有效数量、`frontendHistory` RPC、完整流程和最终数量。节点耗时仍可能改变来源合批，不能把历史命中试验宣称为全部冷缓存。公网 `dist/verify-service.mjs --public --history --repeat` 可用 `--repeat-amount=<最小单位整数>` 检查第二次改变金额；只验证路线事件和实时报价，不冒充浏览器固定重报计时。
 - 新报价路径对照：本目录以程序正常加载后端配置后，运行 `node --import tsx benchmark-service.mjs --quote-local --output=../../.tmp/backend-candidates-validation/stream-quote-five.json`；再用 `--quote-replay --input=<前述报告> --output=<另一个报告>` 比较同候选、同区块的公式报价与执行探测。默认使用五个 BSC 样本、10 USDT EI、两个计算线程及 5 秒缓存；本地空内存目录不代表线上 MySQL/Redis/CDN 性能。无余额或授权的测试账户会产生未知探测结果，实际失败腿过滤由有资金/授权的合约夹具单独验证。
+- 大批次故障重放：同一工具使用 `--batch-replay --input=<.tmp 中已脱敏且仅含公开 eth_call 的诊断文件> --output=<.tmp 中的新报告>`，可用 `--call=0` 选择 `rows[].failedCalls[]` 中的样本。仅支持已捕获的 10 USDT EI，保留区块、gas、候选及状态覆盖，比较原整批与 `QuoteQueue` 分批；输出候选/路径数量、完成情况及耗时，不输出调用体。节点必须可读取该历史区块。工具不签名、不发交易、不写数据库或部署；不得将含配置/凭据的文件作为输入。
 - 细分 RPC 延迟时加 `--rpc-timing`，只记录 HTTP 发送前等待、响应头/正文时间和状态码，不记录 URL、请求头或配置值。`--quote-local` 同时记录来源、范围筛选/路线计算线程耗时、逐条报价交付时刻与最终覆盖状态；加 `--modes=quote` 只测当前 v3，默认保留候选模式对照。重放可加 `--rounds=6 --batches=first --padded`，轮换执行普通报价、附带等量无关代码覆盖的普通报价和实际探测，避免把单次网络波动当成算法差异。发送前等待不能直接当成应用队列；HTTP 响应等待也不能直接当成 EVM 计算时间。
 - 多链内部候选验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测本地缓存请求；压力选项不向正式接口发压测。`--deployed` 使用已核验查询合约，仅注入 Gas 测量器。此工具的旧公网候选模式已不可用；正式 v3 流用上述 `verify-service` 验证。
 

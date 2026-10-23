@@ -89,7 +89,10 @@ if [[ $mode == bootstrap ]]; then
         echo 'A target port is occupied; nothing installed.'; exit 1
     fi
     DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends nginx-core certbot ca-certificates curl
+    # Site updates must not replace an installed nginx.org runtime with Ubuntu nginx-core.
+    packages=(certbot ca-certificates curl)
+    if ! command -v nginx >/dev/null; then packages+=(nginx-core); fi
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y --no-install-recommends "${packages[@]}"
     install -d -m 755 /etc/muskswap-candidate-edge /var/lib/letsencrypt/.well-known/acme-challenge
     if [[ ! -f /etc/letsencrypt/live/api.muskswap.ai/fullchain.pem ]]; then
         install -m 644 "$stage/edge-bootstrap.conf" /etc/nginx/sites-available/muskswap-candidate

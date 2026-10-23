@@ -9,19 +9,27 @@ import {fileURLToPath} from 'node:url';
 
 const directory=fileURLToPath(new URL('./',import.meta.url)),root=path.resolve(directory,'../../..');
 const nginx=process.argv[2];
+if(nginx==='--upload-limits-public'||nginx==='--upload-limits-local'){
+  await verifyUploadLimits(nginx==='--upload-limits-local');process.exit(0);
+}
 if(nginx==='--public'||nginx==='--local-tls'){
   await verifyDeployedEdge(nginx==='--local-tls');process.exit(0);
 }
-if(!nginx)throw Error('Usage: node backend/candidate-service/deploy/verify-edge.mjs <nginx executable>|--public|--local-tls');
+if(!nginx)throw Error('Usage: node backend/candidate-service/deploy/verify-edge.mjs <nginx executable>|--public|--local-tls|--upload-limits-public|--upload-limits-local');
 const base=path.join(root,'.tmp/backend-candidates-validation');await mkdir(base,{recursive:true});
 const run=await mkdtemp(path.join(base,'edge-')),prefix=run.replaceAll('\\','/')+'/';
 for(const name of ['logs','client','proxy','temp'])await mkdir(path.join(run,name));
+const acme=path.join(run,'acme','.well-known','acme-challenge');await mkdir(acme,{recursive:true});
+await writeFile(path.join(acme,'edge-check'),'nginx-acme-fixture');
 const results=[],held=new Set();let child;
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const upstream=http.createServer((req,res)=>{
   if(req.headers['x-test-hold']==='1'){
     res.writeHead(200,{'content-type':'application/x-ndjson'});res.write('{"type":"candidates"}\n');
     held.add(res);res.once('close',()=>held.delete(res));
+  }else if(req.headers['x-test-upload']==='1'){
+    let receivedBytes=0;req.on('data',chunk=>{receivedBytes+=chunk.length;});
+    req.on('end',()=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({receivedBytes}));});
   }else{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({path:req.url,authorization:req.headers.authorization,cookie:req.headers.cookie}));}
 });
 await new Promise(resolve=>upstream.listen(0,'127.0.0.1',resolve));
@@ -37,6 +45,7 @@ for(const name of ['candidate-request-filter.conf','candidate-cors.conf','candid
   await writeFile(path.join(run,name),text);
 }
 const plain=text=>text.replaceAll('/etc/muskswap-candidate-edge/',prefix)
+  .replaceAll('/var/lib/letsencrypt',prefix+'acme')
   .replace(/^\s*ssl_\w+ .*;\r?$/gm,'')
   .replaceAll('listen 80;',`listen 127.0.0.1:${redirect};`)
   .replaceAll('http://127.0.0.1:18066',`http://127.0.0.1:${upstream.address().port}`)
@@ -47,7 +56,7 @@ const candidate=plain(await readFile(path.join(directory,'edge-https.conf'),'utf
 const fafafa=plain(await readFile(path.join(directory,'fafafa-https.conf'),'utf8'))
   .replace('listen 443 ssl http2;',`listen 127.0.0.1:${other};`)
   .replaceAll('/var/log/nginx/',prefix+'logs/');
-await writeFile(path.join(run,'nginx.conf'),`worker_processes 1;
+await writeFile(path.join(run,'nginx.conf'),`${process.getuid?.()===0?'user root;\n':''}worker_processes 1;
 pid nginx.pid;
 error_log logs/error.log warn;
 events { worker_connections 512; }
@@ -65,14 +74,15 @@ const command=extra=>{
   const result=spawnSync(nginx,[...args,...extra],{windowsHide:true,encoding:'utf8'});
   if(result.error||result.status!==0)throw Error(`Nginx validation failed: ${result.stderr??result.error?.message}`);
 };
-function request({ip='127.0.0.2',target=port,route='/v3/quote',method='POST',headers={}}={}){
+function request({ip='127.0.0.2',target=port,route='/v3/quote',method='POST',headers={},bodyBytes=0}={}){
   return new Promise((resolve,reject)=>{
     const req=http.request({hostname:'127.0.0.1',localAddress:ip,port:target,path:route,method,agent:false,
-      headers:{host:target===other?'fafafa.muskswap.ai':'api.muskswap.ai',origin:'https://muskswap.ai','user-agent':'MuskSwapAcceptance',...headers},
+      headers:{host:target===other?'fafafa.muskswap.ai':'api.muskswap.ai',origin:'https://muskswap.ai','user-agent':'MuskSwapAcceptance',
+        ...(bodyBytes?{'content-length':bodyBytes,'x-test-upload':'1'}:{}),...headers},
       signal:AbortSignal.timeout(10000)},res=>{
       const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('error',reject);
       res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString()}));
-    });req.on('error',reject);req.end();
+    });req.on('error',reject);req.end(bodyBytes?Buffer.alloc(bodyBytes,0x61):undefined);
   });
 }
 async function check(name,runCheck){
@@ -88,13 +98,33 @@ try{
     if(i>=30||child.exitCode!==null)throw Error('Isolated Nginx did not start');
     await pause(100);
   }
+  await check('后台 100 MiB 请求体边界及报价 256 KiB 隔离',async()=>{
+    const limit=100*1024*1024;
+    const accepted=await request({target:other,route:'/upload-probe',bodyBytes:limit});
+    assert.equal(accepted.status,200);assert.equal(JSON.parse(accepted.body).receivedBytes,limit);
+    assert.equal((await request({target:other,route:'/upload-probe',bodyBytes:limit+1})).status,413);
+    const quote=await request({bodyBytes:256*1024});
+    assert.equal(quote.status,200);assert.equal(JSON.parse(quote.body).receivedBytes,256*1024);
+    assert.equal((await request({bodyBytes:256*1024+1})).status,413);
+    return {adminLimitBytes:limit,quoteLimitBytes:256*1024,exactBoundaryForwarded:true,overBoundaryRejected:true};
+  });
+  await check('HTTP 及 HTTPS API 站点均可提供 ACME 文件',async()=>{
+    for(const target of [redirect,port,alternate]){
+      const r=await request({target,route:'/.well-known/acme-challenge/edge-check',method:'GET',headers:{origin:''}});
+      assert.equal(r.status,200);assert.equal(r.body,'nginx-acme-fixture');
+      assert.equal((await request({target,route:'/.well-known/acme-challenge/missing',method:'GET',headers:{origin:''}})).status,404);
+    }
+    return {httpAndBothTlsListeners:true};
+  });
   await check('生产及本地开发来源、预检与拒绝边界',async()=>{
-    const origins=['https://muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
+    const origins=['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
       for(const route of ['/v3/quote']){
-        const response=await request({ip:`127.0.1.${i+1}`,route,headers:{origin}});
+        const response=await request({ip:`127.0.1.${i+1}`,route,headers:{origin,referer:`${origin}/swap`}});
         assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
+        const preflight=await request({route,method:'OPTIONS',headers:{origin}});
+        assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
       }
     }
     for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
@@ -104,6 +134,12 @@ try{
     assert.equal((await request({headers:{origin:''}})).status,403);
     assert.equal((await request({headers:{referer:'https://evil.invalid/'}})).status,403);
     assert.equal((await request({headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,200);
+    assert.equal((await request({headers:{origin:'',referer:'https://www.muskswap.ai/swap'}})).status,200);
+    for(const source of ['https://www.muskswap.ai.evil.invalid','https://fafafa.muskswap.ai','http://www.muskswap.ai','https://www.muskswap.ai:8443']){
+      assert.equal((await request({headers:{origin:source,referer:'https://www.muskswap.ai/swap'}})).status,403);
+      assert.equal((await request({method:'OPTIONS',headers:{origin:source}})).status,403);
+      assert.equal((await request({headers:{origin:'https://www.muskswap.ai',referer:`${source}/swap`}})).status,403);
+    }
     assert.equal((await request({method:'GET'})).status,405);
     assert.equal((await request({route:'/pools/quote2'})).status,404);
   });
@@ -188,6 +224,38 @@ try{
   console.log(`Report: ${path.join(run,'report.json')}`);
 }
 
+/** Test request-body limits without authenticating or creating application files. */
+async function verifyUploadLimits(local){
+  const results=[],probe='/__nginx_upload_verify_'+Date.now(),limit=100*1024*1024;
+  async function send(host,route,bytes){
+    const start=Date.now();let sent=false,tls=false;
+    const status=await new Promise((resolve,reject)=>{
+      const req=https.request({hostname:local?'127.0.0.1':host,servername:host,port:443,path:route,method:'POST',agent:false,
+        signal:AbortSignal.timeout(180000),headers:{host,origin:'https://muskswap.ai','user-agent':'MuskSwapUploadAcceptance',
+          'content-type':'application/octet-stream','content-length':bytes,expect:'100-continue'}},res=>{
+          tls=res.socket.authorized;res.resume();res.on('error',reject);res.on('end',()=>resolve(res.statusCode));
+        });
+      req.on('error',reject);req.on('continue',()=>{sent=true;req.end(Buffer.alloc(bytes,0x61));});req.flushHeaders();
+    });
+    assert.equal(tls,true);
+    return {host,path:route,requestBytes:bytes,status,bodySent:sent,tlsVerified:tls,ms:Date.now()-start};
+  }
+  // Nonexistent application route: prove proxy acceptance without creating business files.
+  const accepted=await send('fafafa.muskswap.ai',probe,limit);
+  assert.ok([200,400,401,403,404,405,415].includes(accepted.status));assert.equal(accepted.bodySent,true);results.push(accepted);
+  const rejected=await send('fafafa.muskswap.ai',probe,limit+1);
+  assert.equal(rejected.status,413);assert.equal(rejected.bodySent,false);results.push(rejected);
+  const quote=await send('api.muskswap.ai','/v3/quote',256*1024+1);
+  assert.equal(quote.status,413);results.push(quote);
+  const report={mode:local?'server-loopback-tls':'public-https',at:new Date().toISOString(),
+    scope:'Nginx upload boundary; does not test authenticated application upload',results};
+  if(!local){
+    const dir=path.join(root,'.tmp/backend-candidates-validation');await mkdir(dir,{recursive:true});
+    await writeFile(path.join(dir,'nginx-upload-limits-public.json'),JSON.stringify(report,null,2));
+  }
+  console.log(JSON.stringify(report));
+}
+
 /** Invalid POST bodies exercise Nginx and input validation without source/RPC work. */
 async function verifyDeployedEdge(local){
   const agent=new https.Agent({keepAlive:true,maxSockets:16}),results=[],addresses=new Set();
@@ -206,10 +274,12 @@ async function verifyDeployedEdge(local){
   try{
     await check('生产域名、本地开发、Referer 和来源拒绝',async()=>{
       for(const route of ['/v3/quote']) {
-      for(const origin of ['https://muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
+      for(const origin of ['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
         'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000']){
-        const r=await request({route,headers:{origin}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
+        const r=await request({route,headers:{origin,referer:`${origin}/swap`}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
         assert.equal(JSON.parse(r.body).error,'INVALID_REQUEST_OR_CHAIN');
+        const preflight=await request({route,method:'OPTIONS',headers:{origin}});
+        assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
       }
       for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
         assert.equal((await request({route,headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
@@ -220,6 +290,18 @@ async function verifyDeployedEdge(local){
       assert.equal((await request({route,headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
       await pause(1200);
       }
+    });
+    await check('www 来源精确匹配及 Referer 回退',async()=>{
+      const origin='https://www.muskswap.ai';
+      const r=await request({headers:{origin}});
+      assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
+      assert.equal((await request({headers:{origin:'',referer:`${origin}/swap`}})).status,400);
+      for(const source of ['https://www.muskswap.ai.evil.invalid','https://fafafa.muskswap.ai','http://www.muskswap.ai','https://www.muskswap.ai:8443']){
+        assert.equal((await request({headers:{origin:source,referer:`${origin}/swap`}})).status,403);
+        assert.equal((await request({method:'OPTIONS',headers:{origin:source}})).status,403);
+        assert.equal((await request({headers:{origin,referer:`${source}/swap`}})).status,403);
+      }
+      return {origin,originOnlyStatus:400,refererOnlyStatus:400,rejectedVariants:4};
     });
     await pause(1200);
     await check('预检、真实 IP 限流、伪造转发头、可读 429 和恢复',async()=>{

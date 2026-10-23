@@ -1,0 +1,1 @@
+deb [signed-by=/usr/share/keyrings/muskswap-nginx-archive-keyring.gpg] https://nginx.org/packages/ubuntu jammy nginx

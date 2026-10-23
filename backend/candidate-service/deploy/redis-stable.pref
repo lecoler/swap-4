@@ -1,0 +1,7 @@
+Package: redis-server redis-tools
+Pin: version 6:8.10.*
+Pin-Priority: 990
+
+Package: redis-server redis-tools
+Pin: origin packages.redis.io
+Pin-Priority: -1
