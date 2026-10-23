@@ -1,18 +1,18 @@
 # Base 新交易模式
 
-Base（8453）的 11 个合约已部署、回读核验并通过已部署合约的本地只读联调。正式地址来自[部署清单](../../../ca/swap/base/deployments/base-production-v1.json)，`chain-support.ts` 已启用 Base；普通交易使用新聚合模式，Worker、子图、市价、测税和授权识别均已接入。静态前端尚未发布。
+Base（8453）已启用新交易模式，前端消费后端 v3 报价流，保留市价、测税、固定刷新和授权识别。首批 11 个合约见[基础清单](../../../ca/swap/base/deployments/base-production-v1.json)，后续 FastPathQuoter、LayeredPathQuoter 以当前部署映射及核验清单为准；静态站点版本单独核验。
 
 ## 链级配置
 
-- 领域配置：`domains/swap-aggregator/config/base.ts`；模式发现与 Worker：`features/swap/modes/swap-aggregator/config/base.ts`。复用现有 ETH/WETH/USDC/EURC 常用币表，最多四跳，不另建代币名单。
+- 领域配置：`domains/swap-aggregator/config/base.ts`；共享发现/对照 Profile：`features/swap/modes/swap-aggregator/config/base.ts`。复用现有 ETH/WETH/USDC/EURC 常用币表，最多四跳，不另建代币名单。
 - Uniswap V3 费率为 `100/200/300/400/500/3000/10000`，均已通过 Base Factory 的 tickSpacing 查询核对。V2 按 0.3% 处理；V4 常用币连接采用无 Hook 通用模板，特殊池由来源完整身份补充。
-- Worker 使用三个子图协议及 Honeypot GetPairs。V2/V3 对既定币对计算池地址后使用 `id_in` 批量查询，普通端点关联池仍在同一个协议请求中获取；不减少币对范围。其他链只有显式配置该查询方式才使用。
-- `light/full` 共用来源任务；本地候选独立启动，复用当前取消、缓存、失败隔离和固定路线重报机制。公共 UI、金额与税率接口不新增 Base 分支。
+- 实时来源按[服务端逐链表](backend-candidate-service-plan.md#其他-evm-链的来源复用边界)装配；子图仅后台补池，不启动浏览器 Worker 或 Honeypot 池来源。V2/V3 子图按既定币对构造 `id_in`，普通端点关联池仍保留。
+- FastPathQuoter 与完整来源在同一次后端请求内并行；前端首报立即显示，后续比较改善结果并固定刷新。公共 UI、金额与税率接口不新增 Base 分支。
 - 无本链发行平台 Reader，选币直接进入普通模式，不发内盘分类 RPC。统一市价采用 Base ETH/USD Chainlink 锚点及当前候选池。
 
-**来源限制：**后端 Base V4 已切换至 `Gqm2b5J85n1bhCyDMpGbtbVn4935EvvdyHdHrx3dibyj`，PoolManager、字段及抽样 PoolId 已核对；通用 V4 常用连接池缓存见[后端契约](../../../backend/README.md#graph-常用连接池缓存)。前端已接入，每协议仍一次请求，不减少币对或 Hook 范围。缓存命中能减少上游筛选，但首次冷查询仍可能超过 5 秒来源期限。耗时集中在 Graph 上游，不是链上 Gas 问题。
+**索引边界：**Base V4 的公开索引、PoolManager、字段及抽样 PoolId 已核对，当前别名由 `backend/proxy/subgraphs.conf` 维护。慢查询可能使后台补池未完成，但不拖住当前 v3 报价；既有池目录、实时来源和快报继续工作。不能用链上交易模拟成功证明子图冷查询稳定，也不能把后台补池称为本轮来源完整覆盖。
 
-来源失败不阻塞本地首报，但可能缺少特殊 Hook 池，不能宣称完整池覆盖已通过。等价筛选改写、liquidity 排序和三组并行查询没有稳定收益；`whitelistPools` 会漏池，不用于替代完整发现。链上 V4 报价和执行模拟通过，不等于该外部索引冷查询可用性通过。
+来源失败不阻塞后端已有首报，但可能缺少特殊 Hook 池，不能宣称完整池覆盖已通过。等价筛选改写、liquidity 排序和三组并行查询没有稳定收益；`whitelistPools` 会漏池，不用于替代完整发现。链上 V4 报价和执行模拟通过，不等于该外部索引冷查询可用性通过。
 
 ## 合约与部署
 

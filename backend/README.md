@@ -3,7 +3,7 @@
 本目录独立保存后端配置、上传工具和服务器说明，不进入前端构建。
 当前 Graph、Transit 池信息、TokenPocket dexs 路线、Pancake 候选池及 DEX/Gecko 反代已部署至 `api.muskswap.club:HTTPS`，源站仍使用 18064。原 18064 Java 已停止，其他端口服务不变。
 
-后端 v3 [candidate-service](candidate-service/README.md) 已部署至 `api.muskswap.ai`，唯一业务接口 `POST /v3/quote`：池采集、筛选及逐腿报价在后端完成，返回胜出计划和数量。六链前端代码已接入，保留固定刷新和自行编码；静态站点尚未发布。旧 v2 与健康接口已移除，拓扑见[服务器说明](candidate-service/server.md)，契约见[接口文档](../docs/trading/swap-aggregator/backend-candidate-service-plan.md)。本文以下描述独立旧反代服务，不是 v3 服务器接口。
+后端 v3 [candidate-service](candidate-service/README.md) 已部署至 `api.muskswap.ai`，唯一业务接口 `POST /v3/quote`：池采集、筛选及逐腿报价在后端完成，返回胜出计划和数量。六链前端代码已接入，保留固定刷新和自行编码；静态站点版本单独核验。该服务的旧 v2 与健康接口已移除，拓扑见[服务器说明](candidate-service/server.md)，契约见[接口文档](../docs/trading/swap-aggregator/backend-candidate-service-plan.md)。本文以下描述独立旧反代服务，不是 v3 服务器接口。
 
 ## 范围与入口
 
@@ -18,14 +18,14 @@
 | `GET /pools/quote2` | Pancake 候选池；只需链与币对，返回四协议的池身份和状态，见 [接口契约](pancake.md) |
 | `GET /pools/quote3` | TokenPocket `dexs` 路线摘要；沿用 quote 的六参数，直接提取 dexs、不依赖 simulate，见 [接口契约](quote3.md) |
 | `GET /market/dexscreener/token-pairs/v1/{chainId}/{token}` | DEX Screener 公开代币池列表；不设链白名单，由上游判断支持范围 |
-| `GET /market/geckoterminal/api/v2/networks/{network}/tokens/{token}/pools` | GeckoTerminal 公开池列表，支持当前 Worker/K 线的分页及排序参数 |
+| `GET /market/geckoterminal/api/v2/networks/{network}/tokens/{token}/pools` | GeckoTerminal 公开池列表，支持池查询对照工具和 K 线的分页及排序参数 |
 | `GET /market/geckoterminal/api/v2/networks/{network}/pools/{pool}/ohlcv/{timeframe}` | GeckoTerminal K 线，覆盖当前 EVM 和 Solana 使用的公开网络 |
 | 上述业务入口的 `OPTIONS` | 本地返回 204，用于浏览器预检 |
 
 Graph 使用固定别名表 [subgraphs.conf](proxy/subgraphs.conf)，不接收任意 URL 或任意子图 ID。
 Graph 兼容原有查询，并支持下述各协议常用连接池短缓存。Transit 使用官方同链聚合报价接口，只返回池信息；原本尚未上线的 `/transit/quote` 已移除，不开放完整交易响应。
 `/pools/quote3` 独立采用 TokenPocket 上游，仅提供 `dexs` 路线摘要和金额，不提取 `simulate`、不返回可执行交易数据；它不替换现有两个池接口。字段、边界和验证见 [quote3.md](quote3.md)。
-不实现跨链交易接口。旧 Java 的 V4 目录与限价单等业务接口已停止；当前分支的 [Worker](../docs/trading/swap-aggregator/pool-sources.md) 已改用 Graph/Transit，生产前端未发布。
+不实现跨链交易接口。旧 Java 的 V4 目录与限价单等业务接口已停止。六链生产前端使用 v3，不直接启动池来源 Worker；本服务仍提供独立池/Graph 反代、K 线及显式对照能力，不能用其健康检查或限流规则描述 api.muskswap.ai。
 
 ## 请求规则
 
@@ -44,13 +44,13 @@ Graph 兼容原有查询，并支持下述各协议常用连接池短缓存。Tr
 
 ## Graph 常用连接池缓存
 
-- `graph/query.mjs` 是独立实现，复用现有 Node 进程及 Unix socket。Nginx 按固定别名覆盖子图 ID，关闭客户端头转发；由 Node Key 池添加认证。客户端不能指定 ID、上游 URL 或认证信息。实际 ID 由 `subgraphs.conf` 维护；BSC 启用范围及上游限制见 [BSC 子图来源](../docs/trading/swap-aggregator/bsc.md#子图来源)。BSC 旧 v2/v3 别名兼容原客户端，新 Worker 不请求；暂停的 pancake-v2/infinity-cl 别名返回 404，不回源。
+- `graph/query.mjs` 是独立实现，复用现有 Node 进程及 Unix socket。Nginx 按固定别名覆盖子图 ID，关闭客户端头转发；由 Node Key 池添加认证。客户端不能指定 ID、上游 URL 或认证信息。实际 ID 由 `subgraphs.conf` 维护；BSC 启用范围及上游限制见 [BSC 子图来源](../docs/trading/swap-aggregator/bsc.md#子图来源)。BSC 旧 v2/v3 别名兼容原客户端，现有对照 Profile 不请求；暂停的 pancake-v2/infinity-cl 别名返回 404，不回源。
 - 所有协议的成功只读查询先匹配完整响应缓存，按固定子图 ID、常用片段模式和请求正文原文字节的 SHA-256 隔离，包含 query、variables、operationName 与 extensions；不解析重写数值作为缓存键。完整命中零回源，相同在途请求合并。写操作与无法明确识别为只读的正文不缓存、不合并。
-- 前端每协议仍只发一个 POST。完整 `query` 中先列常用币之间的 `commonN` 查询，再列端点查询；`extensions.commonPools` 仅给出常用查询片段的字符长度，不重复发送查询文本。元信息前缀及片段拼接由两端校验。支持 V2/V3/V4、Messari V3 和 Infinity；无扩展的旧查询使用完整响应缓存。
+- 使用此反代的 Graph 客户端按协议发一个 POST；这不代表生产浏览器会请求子图。完整 `query` 中先列常用币之间的 `commonN` 查询，再列端点查询；`extensions.commonPools` 仅给出常用查询片段的字符长度，不重复发送查询文本。元信息前缀及片段拼接由两端校验。支持 V2/V3/V4、Messari V3 和 Infinity；无扩展的旧查询使用完整响应缓存。
 - 完整响应未命中时，可按子图 ID 和完整常用查询片段复用缓存：没有片段缓存时查询全部片段，有片段缓存时仅查询端点再合并。全部都是常用币时直接返回。沿用原币对、排序、数量、Hook 和字段，不新增预热或后台轮询。凭据切换不改变缓存键与查询内容。
 - 待回源的标准查询超过 16 个根字段时，原样拆成两组并行；较小查询及未识别的语法仍一次回源。两组共用 9.5 秒期限，任一失败即取消另一组，不返回部分池、不重试或写入部分缓存，合并响应仍受 2 MiB 上限约束。拆分不改变每个根的过滤、排序、数量和字段。实时两组可能读取相邻索引块，元信息采用较早时间；精确结果对照时用固定区块参数。
 - 完整结果与常用片段共用最多 128 项、16 MiB，每份新上游结果成功写入后有效 5 秒，命中不续期。合并响应有效期不超过所复用片段的到期时间，不叠加两个五秒；返回元信息采用较早的索引时间。索引错误、GraphQL 错误、缺字段、取消不写缓存；有效空池数组可缓存。实际深度、数量仍由候选和报价合约读取计算。
-- 旧查询正文和 `variables` 原样回源；返回成功数据，错误只返回固定错误码，429 保留重试间隔。源站与 CDN 仍为 `no-store`。Base 上游冷查询仍可能超过 Worker 五秒期限，此时现有失败隔离生效，不能宣称该次完整覆盖。
+- 旧查询正文和 `variables` 原样回源；返回成功数据，错误只返回固定错误码，429 保留重试间隔。源站与 CDN 仍为 `no-store`。上游冷查询仍可能超时，调用方需区分失败与完整覆盖；六链 v3 子图补池在独立后台任务中，不阻塞当轮报价。
 
 常用片段复用适用于所有固定 Graph 别名；客户端仍发送完整查询，不缩减范围。`profile-graph.mjs --sources --baseline <报告> --local-cache` 用本机缓存模型对照公开反代，记录构造、响应头等待、正文下载及解析耗时；本地模型不是线上已启用的证据。
 
@@ -111,7 +111,7 @@ node backend/scripts/test-proxy.mjs --live --browser --market --edge-origin-only
 `test-proxy.mjs --live` 显式执行公开域名的低频过滤/CORS 检查，使用缺参数请求避免触发 Transit；`--browser` 额外以 Chromium Worker 验证三个生产域名、localhost 和已确认局域网来源的真实浏览器请求、POST 预检与 Graph `_meta`。当前 CDN 必须显式加 `--edge-origin-only`，报告会记录 Origin 实际拦截、其他特征仅源站生效及 CORS 被覆盖的限制；不加该参数时严格要求所有头与源站行为一致。可用 `--base-url` 指定受控验收目标；不对线上做并发压测，不代表真实旧版手机验收。
 真实官方 API 只读采样：`node backend/scripts/validate-transit.mjs --live`；按顺序请求四个 Robinhood/BSC 样本，记录裁剪前后大小并重算 V4 PoolId。依赖仓库已有的 viem，仅用于本地验证，不上传到服务器。
 线上同组采样：追加 `--base-url https://api.muskswap.club`，不会读取或输出服务端 Graph 凭据。
-子图缓存对照：`node backend/scripts/profile-graph.mjs --chain base --output .tmp/base-swap/common-query-comparison.json`，支持 `ethereum/bsc/base/arbitrum`，对比当前完整查询与缓存查询的耗时、池集合；不改变生产期限。`--direct` 只供已授权的官方 Gateway 诊断，程序使用 `SUBGRAPH_TEST_API_KEY`，不输出其值；默认使用公开反代，无需本机 Key。真实 Worker 五秒期限另用各链 `validate:swap:*:sources` 验证。
+子图缓存对照：`node backend/scripts/profile-graph.mjs --chain base --output .tmp/base-swap/common-query-comparison.json`，支持 `ethereum/bsc/base/arbitrum`，对比当前完整查询与缓存查询的耗时、池集合；不改变生产期限。`--direct` 只供已授权的官方 Gateway 诊断，程序使用 `SUBGRAPH_TEST_API_KEY`，不输出其值；默认使用公开反代，无需本机 Key。历史 Worker 对照期限可用各链 `validate:swap:*:sources` 验证，不能代替生产 v3 时序验收。
 同一工具 `--sources` 使用该链当前 Profile 的全部启用子图查询，报告池数、索引时间和 HTTP 耗时；`--inspect --id <公开子图ID>` 只读检查索引与字段，可用 `--query-file <公开GraphQL文件>` 验证覆盖，需已授权本机 Key。不可仅凭 `_meta` 同步正常认定池覆盖充分。
 大型查询对照使用 `--sources --protocol 2 --split --candidate`：所有池查询固定到同一索引区块，对比普通完整请求与服务端优化请求的池身份及全部池字段哈希。加 `--local-cache` 测本机实现，不加则测目标后端；`--base-url` 可指定源站，`--split-first` 交换对照顺序。不使用候选参数时 `--split` 仅做两组并行实验。固定区块正文可能触发现有 CDN 拒绝，此时使用源站完成对照，并另用正常查询验收域名。`--sources --fresh --repeat` 仅改变一个响应别名、隔离既有缓存后重复同一查询，测量冷请求与命中，不改变所查询的池。
 `--market` 额外验证市场入口错误为空；配合 `--browser` 构建实际公共请求模块，核验浏览器 Worker 直连、模拟直连失败后回退、主线程回退及 K 线实际调用。已完成 HTTP 检查后，可加 `--browser-only` 单独执行浏览器阶段。构建检查夹具关闭环境文件加载，测试数据使用公开代币，不包含钱包或签名。
@@ -136,7 +136,7 @@ Graph 配置与首次启用顺序见上方“Graph 多 Key 与配置维护”；
 
 1. 域名 HTTPS 回源至 18064；CDN 必须透传 `OPTIONS`、`Content-Type` 和 Origin，不缓存 `/graph/*`、`/pools/quote`。要让其他特征过滤和精确 CORS 同样作用于域名链路，还需由 CDN 管理方透传 Referer、User-Agent、Fetch Metadata 并停止覆盖 CORS；当前限制见请求规则。来源过滤须通过真实域名检查确认，不能仅凭源站配置推断。配置上述服务器文件。
 2. 新服务器使用 [bootstrap.sh](scripts/bootstrap.sh) 安装 Nginx 和独立 Node 24（校验官方 SHA256）。在服务器通过 `sudo bash` 执行，不启动发行版默认 Nginx，不覆盖全局 Node；当前服务器已完成，无需重复安装。
-3. 不把新服务当作旧 Java 目录使用；前端 Worker 的 Graph/Transit 来源配置及验证见池来源文档。
+3. 不把本反代当作旧 Java 目录或 v3 报价服务；当前来源、显式对照与生产流程的区别见[池来源文档](../docs/trading/swap-aggregator/pool-sources.md)。
 4. 仅首次替换 Java 时记录并停止准确目标进程，保留 JAR，不影响 9999/7878。当前已完成；恢复参数仅存服务器 `/opt/muskswap-backend/rollback/java-18064.json`（root 0600），不下载、不提交或展示其内容。
 5. 执行上传部署：
 

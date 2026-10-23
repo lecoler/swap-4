@@ -1,19 +1,19 @@
 # Ethereum 新交易模式
 
-Ethereum 的 11 个合约已部署、回读核验并在当前分支启用新交易模式，覆盖 Uniswap V2/V3/V4、子图来源、EI/EO、统一市价及测税。部署事实源为 [ethereum-production-v1.json](../../../ca/swap/ethereum/deployments/ethereum-production-v1.json)，前端映射由清单生成；静态前端尚未发布。
+Ethereum 已启用新交易模式，覆盖 Uniswap V2/V3/V4、Metric、EI/EO、统一市价及测税。首批 11 个合约见 [ethereum-production-v1.json](../../../ca/swap/ethereum/deployments/ethereum-production-v1.json)；后续快报、逐腿报价、Metric 和市价升级见当前部署映射及对应核验清单。静态站点版本按[项目状态](../../project-status.md)独立核验。
 
 ## 按链配置
 
 - `domains/swap-aggregator/config/profiles.ts` 按 chainId 提供来源、包装币、中间币、跳数、Factory initCodeHash、V2 费率、Hook 数据和固定腿规则。候选绑定、路线缓存、金额预筛与展示共用本链配置。
 - Ethereum 参数位于 `config/ethereum.ts`；沿用唯一常用币表的 ETH、WETH、USDC、USDT、DAI，最多四跳。V2/V3 采用 WETH，V4 保留真实原生 ETH currency；只在协议边界需要时转换。
-- 模式的 `features/swap/modes/swap-aggregator/config/ethereum.ts` 提供发现策略和 Worker Profile。Factory 与 Manager 按链核验；第三方不得指定适配器、spender 或执行 calldata。
-- 部署版本校验使用共用源码摘要，链地址分别保存。未迁移链不启用新模式；新增链配置不参与其他链的来源缓存版本。
+- 模式的 `features/swap/modes/swap-aggregator/config/ethereum.ts` 提供共享发现策略和来源 Profile；生产启用范围由后端 chains.ts 决定。Factory 与 Manager 按链核验；第三方不得指定适配器、spender 或执行 calldata。
+- 部署版本校验使用共用源码摘要，链地址分别保存。新增链须显式配置和核验，不改变其他链的来源缓存版本。
 
 ## 池来源与流程
 
-使用既有 `/graph/ethereum/v2`、`/v3`、`/v4` 反代，认证留在服务器；Honeypot GetPairs 补充 V2/V3 池线索，与风险检测共享请求。来源规则见[池来源](pool-sources.md)。本地 V2/V3 与来源任务并行，沿用现有候选、完整路线枚举、金额预筛和有界批量报价。
+前端使用 `POST /v3/quote`，来源能力以[服务端逐链表](backend-candidate-service-plan.md#其他-evm-链的来源复用边界)为准。后端并行运行 FastPathQuoter 和完整寻优，前端消费胜出计划并固定刷新；不启动浏览器 Worker，不以 Honeypot 风险查询代替服务端池来源。
 
-- `light/full` 共用一次采集，三个子图协议各一次 HTTP POST，Honeypot 每个符合范围的端点一次 GET；30 秒池信息缓存命中不重发。可连接池先发布 light，full 最多等待 5 秒；Honeypot 消费者最多等 2 秒，部分来源失败保留其他结果。
+- 子图仅由后端独立后台任务补池，不加入当前报价等待或来源完成计数；查询解析器及公开子图别名继续复用。缓存、来源截止与报价有效期见 v3 文档，不沿用历史 Worker 的 light/full 生命周期。
 - V3 复用本链候选配置的 Factory、initCodeHash 和全部 feeTiers，计算同范围池地址后用 `id_in` 批量查询；普通端点仍在同一请求中补充两侧各 16 个关联池，不限制这些关联池的费率。原币种集合过滤的上游扫描是慢查询瓶颈，不再使用。新增费率须同步本链配置；来源上限、超时和索引滞后不能解释成全量最优。
 - 子图深度只作来源元数据。候选合约核验身份、读取当前深度；V4 完整 PoolKey 与 PoolId 必须一致，未知 Hook 默认空数据，不设置 Hook 白名单。
 - 路线缓存按链、部署、账户、币对及方向隔离；改金额先固定重报，再按现有调度更新完整路线。金额、市价、动态税和提交继续使用公共契约，公共 UI 无链专属分支。
@@ -48,6 +48,6 @@ Ethereum 暂无注册内盘来源，选币直接进入普通新模式，不调�
 - `verify:swap:ethereum:deployment` 无需密钥，核验清单内交易、代码、绑定、费用配置及测税储备。`generate:swap:ethereum:frontend` 仅从完整已核验清单生成三类部署映射。
 - `test:swap:ethereum:deploy` 覆盖预览绑定、签名角色、错链/nonce/费用拒绝和未知回执停止。
 
-验证报告位于 `.tmp/ethereum-subgraph/`，只代表本次样本与链上状态；浏览器网络、子图慢查询、任意 Hook/税币仍须按实际场景检查。子图 full 可以超过首报时间，不能承诺完整报价在一秒内返回。
+历史工具中的 Worker/子图结果仅代表显式对照流程，不能替代生产 v3 验收。生产多链报价与浏览器回归使用[验证约定](validation.md)入口；子图不阻塞当前报价，来源覆盖和完整报价耗时仍须分别核验。
 
-后续部署仍按[同址规则](production-deployment.md)：任一未部署链 nonce/pending/目标地址不符立即停止，不自动补 nonce。Ethereum、Robinhood 与 Base 的主入口均为冻结地址，其他链尚未迁移；已完成链核验回执后从待部署 nonce 比较中排除。授权管理通过现有地址注册识别为“MuskSwap交易路由合约 V4”，未迁移链配置保持原值。
+后续部署仍按[同址规则](production-deployment.md)：任一未部署链 nonce/pending/目标地址不符立即停止，不自动补 nonce。七条 EVM 链均已部署同址主入口；已完成链核验回执后从新增链待部署 nonce 比较中排除。授权管理通过现有地址注册识别为“MuskSwap交易路由合约 V4”；扩展新链不自动改动既有链部署。

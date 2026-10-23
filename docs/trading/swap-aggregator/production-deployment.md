@@ -1,10 +1,10 @@
 # 新聚合 Swap：正式主入口同地址部署
 
-状态：当前七条 EVM 链均已部署同址主入口、回读核验并切换本地前端配置，静态前端尚未发布。各链部署范围与清单见 [Robinhood](README.md)、[Ethereum](ethereum.md)、[Base](base.md)、[Arbitrum](arbitrum.md)、[BSC](bsc.md)、[X Layer](xlayer.md)、[PGP](pgp.md)。
+状态：当前七条 EVM 链均已部署同址主入口、回读核验并切换前端配置；静态站点版本独立核验。各链部署范围与清单见 [Robinhood](README.md)、[Ethereum](ethereum.md)、[Base](base.md)、[Arbitrum](arbitrum.md)、[BSC](bsc.md)、[X Layer](xlayer.md)、[PGP](pgp.md)。
 
 - CA 部署钱包与主入口管理员：`0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e`。
-- 本轮冻结 nonce：`0`；主入口地址：`0x650942A36cB611a50a8d518af301bb5220fFFAbc`；授权检测名称：`MuskSwap交易路由合约 V4`。
-- 同址事实源：[router-v4.json](../../../ca/swap/shared/deployments/router-v4.json)；完整回执与角色记录：[Robinhood](../../../ca/swap/robinhood/deployments/robinhood-production-v1.json)、[Ethereum](../../../ca/swap/ethereum/deployments/ethereum-production-v1.json)、[Base](../../../ca/swap/base/deployments/base-production-v1.json)、[BSC](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Arbitrum](../../../ca/swap/arbitrum/deployments/arbitrum-production-v1.json)、[X Layer](../../../ca/swap/xlayer/deployments/xlayer-production-v1.json)。其余链使用已冻结 nonce，不能因已有完成链而改用 nonce 1。
+- 当前同址部署冻结 nonce：`0`；主入口地址：`0x650942A36cB611a50a8d518af301bb5220fFFAbc`；授权检测名称：`MuskSwap交易路由合约 V4`。
+- 同址事实源：[router-v4.json](../../../ca/swap/shared/deployments/router-v4.json)；完整回执与角色记录：[Robinhood](../../../ca/swap/robinhood/deployments/robinhood-production-v1.json)、[Ethereum](../../../ca/swap/ethereum/deployments/ethereum-production-v1.json)、[Base](../../../ca/swap/base/deployments/base-production-v1.json)、[BSC](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Arbitrum](../../../ca/swap/arbitrum/deployments/arbitrum-production-v1.json)、[X Layer](../../../ca/swap/xlayer/deployments/xlayer-production-v1.json)、[PGP](../../../ca/swap/pgp/deployments/pgp-production-v1.json)。后续新增链沿用已冻结 nonce，不能因已有完成链而改用 nonce 1。
 
 ## 范围与钱包
 
@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 正式 `SwapExecutor`，即用户授权的交易路由主入口 | `CA_PRIVATE_KEY` | 必须一致，包括重新部署 Robinhood 正式主入口 |
 | 所有开发、测试合约，包括测试主入口 | `PRIVATE_KEY` | 不要求 |
-| `CandidatePools`、`FixedRouteQuoter`、`PathQuoter` | `PRIVATE_KEY` | 不要求 |
+| `CandidatePools`、`FixedRouteQuoter`、`PathQuoter`、`LayeredPathQuoter`、`FastPathQuoter` | `PRIVATE_KEY` | 不要求 |
 | Uniswap V2/V3/V4、Pons V2、Flap 等交易适配器 | `PRIVATE_KEY` | 不要求；用户无需向适配器授权，适配器绑定本链正式主入口 |
 | `MarketLens`、`PoolClassifier`、`TokenPriceLens`、各协议 Reader、`TaxSimulator` | `PRIVATE_KEY` | 不要求；正式启用仍须验证依赖与能力 |
 

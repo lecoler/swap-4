@@ -1,16 +1,16 @@
 # Arbitrum 新交易模式
 
-Arbitrum One（42161）的 11 个合约已部署、回读核验并通过已部署地址联调。当前分支已启用新模式，地址映射来自[正式清单](../../../ca/swap/arbitrum/deployments/arbitrum-production-v1.json)；Uniswap V2/V3/V4 的 EI/EO、市价、测税和交易 Gas 模拟通过。公共 UI 不改，静态前端尚未发布。
+Arbitrum One（42161）已启用新模式，Uniswap V2/V3/V4 的 EI/EO、市价、测税和交易 Gas 模拟已有验证。首批 11 个合约见[基础清单](../../../ca/swap/arbitrum/deployments/arbitrum-production-v1.json)；FastPathQuoter、LayeredPathQuoter 的后续部署以当前映射及核验清单为准。前端消费 v3 胜出报价，静态站点版本单独核验。
 
 ## 范围与入口
 
 - Uniswap V2/V3/V4、完整 EI/EO、最多四跳；沿用通用子母币、预询价、固定路线缓存、市价、账户动态税及路径基础税。
-- 领域参数：`src/ecosystems/evm/domains/swap-aggregator/config/arbitrum.ts`；发现/Worker：`features/swap/modes/swap-aggregator/config/arbitrum.ts`。复用既有 ETH/WETH/USDC/USD₮0/DAI 常用币配置。
+- 领域参数：`src/ecosystems/evm/domains/swap-aggregator/config/arbitrum.ts`；共享发现/对照 Profile：`features/swap/modes/swap-aggregator/config/arbitrum.ts`。复用既有 ETH/WETH/USDC/USD₮0/DAI 常用币配置。
 - V3 费率为 100/500/3000/10000；V4 无 Hook 通用模板只用于常用币连接，其余池由来源身份补齐。池身份与深度在一次候选调用中读取。
-- Worker 接入 `/graph/arbitrum/v2`、`v3`、`v4`，每协议一次请求，V2/V3 常用币连接用 `id_in`；普通代币关联查询仍保留。Arbitrum 不支持 Honeypot GetPairs，不请求该来源。
+- 实时来源按[服务端逐链表](backend-candidate-service-plan.md#其他-evm-链的来源复用边界)装配；子图仅后台补池，V2/V3 常用连接的 `id_in` 和普通端点关联范围保留。浏览器不启动 Worker 或子图请求。
 - 无本链发行平台 Reader，选币使用普通分类，不额外发送内盘识别 RPC。统一市价沿既有 Arbitrum ETH/USD Chainlink 地址，使用当前候选池估值。
 
-V4 子图已核对能返回完整 PoolKey，但完整常用币集合冷查询可能超过 Worker 的 5 秒期限；当前来源复测中两组 V4 查询均超时，V2/V3 正常。超时按部分覆盖结束，不阻塞本地候选首报，也不保证当次包含所有特殊 Hook 池；本地配置的 V4 模板仍正常探测。比较工具使用本链实际常用币集合，不以缩减集合的结果证明性能。
+V4 子图可提供完整 PoolKey，但冷查询存在超时；后台任务按既有期限与冷却处理，不阻塞当前报价。FastPathQuoter 与实时完整寻优并行，不能因后台子图完成与否推断当前池覆盖。性能比较保留实际常用币集合，不以缩减范围证明提速。
 
 ## 部署
 

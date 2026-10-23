@@ -1,10 +1,10 @@
 # Robinhood 发行平台与内盘接入
 
-九个市场合约的当前地址、回执与代码哈希见 [markets v3 清单](../../../ca/swap/robinhood/deployments/robinhood-markets-v3.json)，七个读取合约复用 v2，两个曲线适配器绑定正式主入口。当前分支已启用选币识别、曲线交易、发行详情和统一市价；生产前端尚未发布。只读模拟的资金覆盖及验证范围见 [验证约定](validation.md#发行平台验证)。
+Robinhood 首批九个市场合约的回执与代码哈希见 [markets v3 清单](../../../ca/swap/robinhood/deployments/robinhood-markets-v3.json)，七个读取合约复用 v2，两个曲线适配器绑定正式主入口。前端已启用选币识别、曲线交易、发行详情和统一市价；后续市价替换见 [Metric 辅助合约](metric.md#市价与模拟辅助合约)，当前地址按部署映射及对应清单核对。静态站点版本独立核验。只读模拟的资金覆盖及验证范围见 [验证约定](validation.md#发行平台验证)。
 
 ## 合约与平台
 
-新增部署为 `PonsV2CurveAdapter`、`FlapCurveAdapter`、`MarketLens`、`PoolClassifier`、`TokenPriceLens`，以及 `PonsV1Reader`、`PonsV2Reader`、`FlapReader`、`DopplerReader`。共享辅助 ABI 见 [市场辅助契约](market-lens.md)；独立测税合约和其他链迁移不在本轮范围。
+新增部署为 `PonsV2CurveAdapter`、`FlapCurveAdapter`、`MarketLens`、`PoolClassifier`、`TokenPriceLens`，以及 `PonsV1Reader`、`PonsV2Reader`、`FlapReader`、`DopplerReader`。共享辅助 ABI 见 [市场辅助契约](market-lens.md)；独立测税见 [TaxSimulator](tax-simulator.md)，其他链市场配置见各链文档；本页仅定义 Robinhood 发行平台。
 
 | 平台 | 交易协议 | 识别、阶段与详情 |
 | --- | --- | --- |

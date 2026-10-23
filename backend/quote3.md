@@ -30,7 +30,7 @@
 
 **不读取、不校验、不返回 `simulate`**；即使其缺失、为空或报告模拟失败，也不影响有效 `dexs` 的提取。不返回原始 calldata、授权目标或上游整个响应。`bestPath` 是代币路径，`exchange` 是来源名称，不能当成池地址、PoolId 或 Factory；这些数据不足以证明具体池身份，也不直接授权交易。
 
-前端 Worker 通过独立 `quote3` 来源提取 `bestPath` 的相邻币对，合并去重后以 `pairs` 线索输出；不伪造 `SourcePool`。现有候选流程按本链配置探测 V2/V3 和允许的 V4/Infinity 模板，再由链上状态及本项目报价决定可用路线。没有 Key 的线索不能发现任意自定义 Hook 池；路线金额和拆单比例不直接替代本项目报价。目前仅在已验证的 BSC Profile 启用，其他链需显式配置，见 [Worker 契约](../docs/trading/swap-aggregator/pool-sources.md#quote3-币对线索)。
+显式对照 Worker 通过独立 `quote3` 来源提取 `bestPath` 的相邻币对，合并去重后以 `pairs` 线索输出；不伪造 `SourcePool`。现有候选流程按本链配置探测 V2/V3 和允许的 V4/Infinity 模板，再由链上状态及本项目报价决定可用路线。没有 Key 的线索不能发现任意自定义 Hook 池；路线金额和拆单比例不直接替代本项目报价。该对照入口仅在 BSC Profile 启用；生产后端 TokenPocket 来源另按 v3 契约处理，见 [Worker 对照契约](../docs/trading/swap-aggregator/pool-sources.md#quote3-币对线索)。
 
 ## 缓存和错误
 

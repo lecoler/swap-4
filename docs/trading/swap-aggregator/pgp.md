@@ -1,6 +1,6 @@
 # PGP 新交易模式
 
-PGP（860621）仅使用 PGPSwap V2。九个合约已部署并核验，当前分支已启用新交易模式；静态前端尚未发布。公开地址、交易回执与费用见 [部署清单](../../../ca/swap/pgp/deployments/pgp-production-v1.json)。
+PGP（860621）仅使用 PGPSwap V2。九个合约已部署并核验，前端已启用新交易模式；静态站点版本单独核验。公开地址、交易回执与费用见 [部署清单](../../../ca/swap/pgp/deployments/pgp-production-v1.json)。
 
 ## 交易与候选
 

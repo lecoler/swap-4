@@ -1,15 +1,15 @@
 # BSC 新模式迁移
 
-状态：基础部署、Genius.fun 扩展、Pancake V2 适配器替换及 LayeredPathQuoter 已部署、回读核验；当前分支已启用后端 v3 胜出报价流，静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)、[Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v3.json)和 [逐腿查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v3.json)。
+状态：基础部署、Genius.fun 扩展、Pancake V2 适配器替换及 LayeredPathQuoter 已部署、回读核验；前端已接入后端 v3 胜出报价流，静态站点版本单独核验。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)、[Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v3.json)和 [逐腿查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v3.json)。
 
 ## 确定范围
 
-- 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
+- 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2、[Metric](metric.md)，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
 - 后端采集、读深度、公式预筛及批量逐腿寻优，经 v3 流接口返回当前胜出 plan 与数量。前端立即显示首报、接收后续改善，继续固定路线刷新和本地交易编码，见[后端 v3 方案](backend-candidate-service-plan.md)。
 - 前端不另发快报或旧候选请求；后端 v3 并行使用旧 QuoteFacade 发现路线，并按当前报价/探测规则复核，返回池身份同轮补充。内盘、毕业池及后台子母币的已知身份和约束随首次 v3 请求传入 knownPools、固定边界及 children；不订阅前端 Worker 来源。
 - 子图改由后端后台补池，不加入本轮报价等待。实时来源失败或达到期限不阻塞其他已返回结果；来源覆盖未完成与已收到候选的比较完成分别记录。
-- 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
+- 协议能力通过新模式适配层和链配置接入，公共 UI 不承载链或协议分支。七条 EVM 链已迁移；仍被后端快报、历史授权、Liquidity 和验证工具使用的旧模块按消费者保留。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
 - FstSwap 复用 V2 0.3% 适配器产物、独立绑定 Factory `0x9a272d734c5a0d7d84e0a892e891a553e8066dce`，池地址哈希与费率配置见 BSC Profile。直接与池交互，不依赖官方 Router 的原生币包装设置，也不继承旧项目按币写死的滑点/税率补偿。
 
@@ -73,10 +73,10 @@
 
 - Flap 官方毕业池可能为 Pancake V2 或 V3。Reader 按配置的 Factory、币对和官方返回池地址识别；V3 还核验 `fee()` 与 Factory `getPool`。毕业池进入普通候选流程，不固定为曲线腿，也不显示历史募集进度。
 - BSC 来源配置为 `(uint8 getterVersion,address v2Factory,address wrappedNative,address v3Factory)`；V3 Factory 为现有 Pancake V3 配置。其他链仍可使用原三个字段的 V2 配置，不能自动接受任意 Factory。
-- 已部署并核验支持 V2/V3 毕业池的 FlapReader `0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d`，事实源为[替换部署清单](../../../ca/swap/bsc/deployments/bsc-flap-reader-v2.json)。本地前端已更新 Reader 地址与市场修订，静态站点尚未发布此次配置。主入口、授权地址和其他辅助合约不变。旧 Reader 将 V3 毕业池按 V2 核验，会在后端候选请求前触发“预览报价暂不可用”，不能通过放宽分类失败检查规避。
+- 已部署并核验支持 V2/V3 毕业池的 FlapReader `0xbE5CE36Dc53f2EcDFAd11e8842e1253070eEE99d`，事实源为[替换部署清单](../../../ca/swap/bsc/deployments/bsc-flap-reader-v2.json)。前端映射已更新 Reader 地址与市场修订；不能以旧任务的发布描述判断当前站点版本。主入口、授权地址和其他辅助合约不变。旧 Reader 将 V3 毕业池按 V2 核验，会在后端候选请求前触发“预览报价暂不可用”，不能通过放宽分类失败检查规避。
 - 验证入口：`node --test --test-name-pattern="Flap" ca/swap/robinhood/test/market-helpers.test.mjs`；前端链测试的 `sample quote and price audit` 可通过 `BSC_TEST_FLAP_READER_ARTIFACT` 加载本地产物，仅在 `eth_call` 中覆盖 Reader 代码，不部署。
 - 部署预览：`node --env-file=ca/.env ca/swap/bsc/scripts/preview-flap-reader.mjs`，仅使用 `PRIVATE_KEY` 核对公开部署地址、nonce、当前代码与费用，生成单 Reader 预览；不签名、不广播。批准后部署的运行时代码必须与本地验证产物一致，核验通过才更新市场 Reader 地址及修订。
-- 本次替换由 `deploy-flap-reader.mjs --execute --preview-hash <已批准摘要>` 执行，使用共用的签名前 nonce/费用检查与广播前日志；`node ca/swap/bsc/scripts/deploy-flap-reader.mjs --verify` 回读原交易及代码，不加载密钥、不重发交易。工具只更新已核验 Reader 的前端地址与市场修订，不重新生成或覆盖整套主入口/适配器配置。
+- Reader 替换工具 `deploy-flap-reader.mjs --execute --preview-hash <已批准摘要>` 使用共用的签名前 nonce/费用检查与广播前日志；`node ca/swap/bsc/scripts/deploy-flap-reader.mjs --verify` 回读原交易及代码，不加载密钥、不重发交易。工具只更新已核验 Reader 的前端地址与市场修订，不重新生成或覆盖整套主入口/适配器配置。
 
 ### 现有主入口
 

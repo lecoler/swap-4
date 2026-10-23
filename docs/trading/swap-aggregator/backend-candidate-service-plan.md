@@ -1,16 +1,16 @@
 # 后端 v3 流式报价与候选服务
 
-状态：v3 流式报价、候选采集、Uniswap 来源、独立子图后台补池、MySQL/Redis 已部署。BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 的 LayeredPathQuoter 均已部署核验；PGP 保持本地 V2。公式排序保留执行探测失败时的有效替代池，常用币连接段只允许主币/包装主币中转。较宽候选需要游标续报，不保证任意规模一次完成。后端在 `backend/candidate-service`；只读探测字节码随构建产物交付，本次不广播合约或发布静态前端。
+状态：v3 流式报价、候选采集、独立子图后台补池、MySQL/Redis 已部署，实时来源见下方逐链表。BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood 的 LayeredPathQuoter 均已部署核验；PGP 保持本地 V2。公式排序保留执行探测失败时的有效替代池，常用币连接段只允许主币/包装主币中转。较宽候选需要游标续报，不保证任意规模一次完成。后端在 `backend/candidate-service`；只读探测字节码随构建产物交付，应用、链上合约与静态站点版本分别核验。
 
 下述“报价分批与故障恢复”及地址校验、分类诊断已部署；来源发现、有效池/路线覆盖及统一 5 秒缓存规则保持不变。
 
 ## 首报、并发与入口的发布边界
 
-[首报、共享调度与入口规则](backend-candidate-service-optimization.md)的后端和 Nginx 已部署核验，包括 `knownPools` 首批候选、共享发现与独立刷新、流式背压及两个计算线程。入口规则见 [IP 限流与请求来源限制](backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，只作用于 v3 报价接口；CDN 信任名单边界见服务器说明。本次不发布静态站点，不把后端上线当作前端上线。
+[首报、共享调度与入口规则](backend-candidate-service-optimization.md)的后端和 Nginx 已部署核验，包括 `knownPools` 首批候选、共享发现与独立刷新、流式背压及两个计算线程。入口规则见 [IP 限流与请求来源限制](backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，只作用于 v3 报价接口；CDN 信任名单边界见服务器说明。后端上线不代表静态站点已更新。
 
 ## 后端流式寻优与前端固定路线刷新
 
-状态：`POST /v3/quote`、批量逐腿执行探测及 RPC 均衡已部署。按用户要求，不保留公网 `/v2/candidates`、`/v2/quote` 或任何健康检查接口；PGP 保持本地 V2。本节是新接口事实源，后文候选结构用于内部筛选及对照工具，不再是公网接口。前端通过 `QuoteServiceConfig.quoteEndpoint` 接入，本次不发布静态站点。
+状态：`POST /v3/quote`、批量逐腿执行探测及 RPC 均衡已部署。此服务不保留公网 `/v2/candidates`、`/v2/quote` 或健康检查接口；独立旧反代的接口不受此规则影响。PGP 保持本地 V2。本节是接口事实源，后文候选结构用于内部筛选及对照工具，不再是公网接口。前端通过 `QuoteServiceConfig.quoteEndpoint` 接入。
 
 ### 职责与交付目标
 
@@ -157,31 +157,51 @@ knownPools 只提供已有身份，缺失深度由后端补齐；固定腿和子
 | 类型 | 来源 | 处理 |
 | --- | --- | --- |
 | 双输出 | Transit；Uniswap Quote | 同次原始响应输出池身份和有序完整路线 |
+| 池与路线独立任务 | Metric（BSC、Ethereum、Robinhood） | 官方目录与金额路线分别采集，共用来源冷却；使用独立 MetricAdapter，见 [Metric 契约](metric.md) |
 | 路线 | TokenPocket | 保存有序路线及池身份，不独立扩展发现分支 |
-| 池 | Pancake、DEX Screener、GeckoTerminal、GoPlus、Robinhood Pools | 合并池身份，按链支持范围读取 |
+| 池 | Pancake、DEX Screener、GeckoTerminal、GoPlus、Robinhood Pools；DexPaprika（仅 X Layer） | 合并池身份，按链支持范围读取 |
 | 内部 | 进程内存、Redis、MySQL | 跨用户/金额共享身份和有效状态，同样进入筛选 |
 | 后台补充 | 子图 | 独立后台任务只补持久池目录，不加入本轮来源等待或报价推送 |
 
 不纳入 Honeypot；子图仅按下节后台规则接入。Transit/TokenPocket 保留 path_array/pool_array/factory_array 顺序，Uniswap 保留 `quote.route` 内各分支的有序池腿；不采用上游数量、服务费、拆单比例或 calldata。不拆本金，上游每条合法分支独立作为候选，并以本次完整金额重新报价。身份及结构合法的完整路线可直接报价，不强制先读深度；身份不足本轮跳过。GoPlus V2/V3 地址提示已接入同批身份及深度读取，不新增独立补查请求。
 
+### DexPaprika X Layer 池来源
+
+已通过 `chains.ts`、`sources.ts` 和独立解析器 `dexpaprika.ts` 部署启用，服务器认证查询和公网 EI/EO 报价已核验。仅 `chainId=196` 使用 `x_layer` 网络，认证项为服务端 `CANDIDATE_DEXPAPRIKA_API_KEY`；没有 Key 时不启动该来源，不影响其他来源。
+
+- 使用官方 `GET https://api.dexpaprika.com/networks/x_layer/pools/search`，按 `token_address` 查询有效交易端点（固定腿使用募集币边界），沿用常用币不展开全市场目录的范围。每页 100 条，按美元流动性降序，跟随 `next_cursor`；旧 `/tokens/{token}/pools` 已停止服务，不添加回退请求。
+- 原始 Key 仅置于 `Authorization` 请求头，不加 Bearer，不进入 URL、缓存键、日志或前端。拒绝认证请求重定向。
+- 只保留当前网络、包含查询币的双币地址池；V2/V3/Algebra 身份由当前链工厂、init-code-hash、fee 配置在本地核验。上游 nullable fee 不当作零费率，也不混入 Algebra 身份。无完整 Key 的 32 字节池 ID 不冒充地址池。
+- `liquidity_usd` 只作粗筛参考，不当作储备、活跃 L 或可执行数量。仍走现有批量深度读取与公式筛选，不逐池补查详情。
+- 每页到达即可交付；沿用共享缓存、在途去重、本轮截止时间（来源最多 4 秒）及独立失败冷却。后续页 429、超时或失败保留已有池；重复游标停止，不为补齐本来源阻塞其他来源首报。
+
+接口依据：[当前池查询与分页](https://docs.dexpaprika.com/tutorials/token-pools)、[认证规则](https://docs.dexpaprika.com/knowledge-base/console)。这是池来源扩充，不改变前端 v3 请求、交易合约或公共 UI。
+
 ### 其他 EVM 链的来源复用边界
 
 扩链先核对实际响应字段及本链已部署适配器，接口能报价不等于能提供可用候选。下表已落实到服务端 `chains.ts` 并发布。服务端能力表与浏览器来源表独立，避免浏览器代理/地区限制误关已验证的服务端来源；`跳过` 不作永久不支持的断言。
 
-| 链 | Uniswap Quote | Transit | TokenPocket | Pancake | DEX Screener | GeckoTerminal | GoPlus | Robinhood Pools |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BSC | V2/V3/V4 双输出 | 保留 | 保留 | 保留，含 Infinity | 保留 | 保留 | 同批身份读取 | 跳过 |
-| Ethereum | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
-| Base | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
-| Arbitrum | V2/V3/V4 双输出 | 跳过：样本缺完整池明细 | 跳过：样本缺完整池明细 | 跳过：没有 Pancake 适配器 | 已适配 | 已适配 | 同批身份读取 | 跳过 |
-| X Layer | V2/V3/V4 双输出 | 跳过：样本缺完整池明细 | 跳过：样本缺完整池明细 | 跳过：没有 Pancake 适配器 | 暂跳过：多样本为空 | 保留 | 风险 API 支持，池数据未验证，暂跳过 | 跳过 |
-| Robinhood | V2/V3/V4 双输出 | 已适配 | 已适配 | 跳过：没有 Pancake 适配器 | 保留 | 保留 | 同批身份读取 | 保留；502 时独立失败 |
+| 链 | 服务端已配置的实时来源 | 特殊边界 |
+| --- | --- | --- |
+| BSC | Uniswap、Transit、TokenPocket、Pancake、DEX Screener、GeckoTerminal、GoPlus、Metric | Pancake 包含 Infinity；独立快报用旧 QuoteFacade |
+| Ethereum | Uniswap、Transit、TokenPocket、DEX Screener、GeckoTerminal、GoPlus、Metric | 无 Pancake 适配器，不启动其来源 |
+| Base | Uniswap、Transit、TokenPocket、DEX Screener、GeckoTerminal、GoPlus | 无 Pancake/Metric 适配器 |
+| Arbitrum | Uniswap、DEX Screener、GeckoTerminal、GoPlus | Transit/TokenPocket 样本缺完整池明细，暂跳过 |
+| X Layer | Uniswap、GeckoTerminal、DexPaprika | Transit/TokenPocket 缺完整池明细；DEX Screener 空样本、GoPlus 池数据未验证，暂跳过 |
+| Robinhood | Uniswap、Transit、TokenPocket、DEX Screener、GeckoTerminal、GoPlus、Robinhood Pools、Metric | Robinhood Pools 失败独立处理 |
+| PGP | 无 | 前端本地 PGPSwap V2；不调用 v3 或第三方池来源 |
+
+Uniswap 与 DexPaprika 仅在服务端对应认证项已配置时启动；Metric 仅在本链已配置适配器且客户端声明支持时启用。此表是来源能力配置，不保证任意币对都有结果。独立快报、内存/Redis/MySQL 及后台子图不计作第三方实时 API 数量。实际入口为 `chains.ts`、`sources.ts`、`metric.ts`，不要用历史浏览器 Worker Profile 推断服务端启用范围。
 
 - Transit/TokenPocket 的 V2/V3 零地址端点按本链 wrappedNative 归一，V4 保留真实零地址币种；必要转换由现有路线边处理，不放宽 Factory/PoolKey 校验或增加 RPC。Arbitrum/X Layer 的跳过来自响应缺完整池明细，不等于其上游完全不能报价。
 - GoPlus 的 V2/V3 地址提示与已知池深度合并到现有 `readPoolPage`，返回后核验查询币、Factory、地址推导和 Adapter；已知身份直接复用。不新增查币、fee、Factory 或 PoolKey 的独立请求。GoPlus V4 不自动套用此规则，仍须提供或已有可核验 PoolKey。
 - Pancake 的 Ethereum/Arbitrum V2/V3 请求可以返回池；但非 BSC 链当前未配置对应 Pancake 适配器，不为增加来源顺便部署新协议。X Layer 的 DEX Screener/GoPlus 空样本不能作为永久不支持的断言。
 - GeckoTerminal 部分本地样本超过实时来源预算，沿用既有截止时间、独立失败与冷却，不延长前台等待。来源支持核验不等于端到端报价性能验收，也不保证任意币都有路线。
 - 子图继续只在后台补目录，PGP 继续前端本地 V2；不恢复子图前台等待、不修改公共 UI。
+
+### 未接入来源的评估边界
+
+LVSwap 的 `POST https://h.lvrpc.space/lvapi/aggregator/quote` 尚未接入。已验证的 BSC 成功响应只给出交易 calldata、币种顺序、协议类型和分配比例，结构化路线缺少池地址/Factory/fee，也未直接提供预计数量；EO 明确不支持。仅有币对或 `tx.to` 不能视为已取得可核验池身份。后续若接口补充字段或开发 calldata 解析，须重新验证路由 ABI 和池身份；当前评估不授权将其交易体作为本项目执行计划，也不应自动增加补探请求。
 
 ### Uniswap Quote 接入契约
 
@@ -287,10 +307,10 @@ EI 比扣池费后的输出最大，EO 比所需输入最小；整数并列按�
 
 唯一实现：[LayeredPathQuoter.sol](../../../ca/swap/robinhood/LayeredPathQuoter.sol)。沿用已验证逐腿算法，**不恢复全量完整路径逐条模拟**。
 
-- 统一查询入口 `quote(request,fixedQuoter,executor,probeGas,exactOutput,startGroup,memo)`；EI 正向、EO 反向。唯一腿表和内存哈希索引复用相同腿、金额、方向及收款上下文的独立探测，不按池地址跨金额复用。
+- 基础查询入口 `quote(request,fixedQuoter,executor,probeGas,exactOutput,startGroup,memo)`；EI 正向、EO 反向。生产 v3 由 `ProbeClient` 在同次只读调用中装载执行探测 runtime，进入 `quoteChecked`，细节见[批量检测](#本轮候选的批量可交易性检测)。唯一腿表和内存哈希索引复用相同腿、金额、方向及收款上下文的独立探测，不按池地址跨金额复用。
 - 相同允许后续共享，不同后续分别比较；优先短币序组只改顺序，不删组。
 - 各组逐腿选池后，由 FixedRouteQuoter 整路复核；失败才尝试剩余分支，复用已有单腿结果。单一路线组保留直接整路报价。
-- 单路线 EO 的 manager 末腿若被多个组共用，且当前路线符合已有独立探测条件，先通过同一单腿缓存探测该末腿；终局失败只计算一次，成功仍整路复核。未知 Hook/上下文继续原整路流程，不把任意整路失败当作某腿失败；非共用末腿及普通 V2/V3 单路线不增加探测。当前本地修正已覆盖首批全部为单路线组的情况，尚未部署；线上 v2 只覆盖与多候选组共用末腿的情况。整路复核复用调用方已独立复制的路径数组。
+- 单路线 EO 的 manager 末腿若被多个组共用，且当前路线符合独立探测条件，先通过同一单腿缓存探测该末腿；终局失败只计算一次，成功仍整路复核。覆盖首批全部为单路线组的情况；未知 Hook/上下文继续原整路流程，不把任意整路失败当作某腿失败；非共用末腿及普通 V2/V3 单路线不增加探测。整路复核复用调用方已独立复制的路径数组。当前查询版本和运行时产物分别核验，不再沿用旧 v2 部署的限制说明。
 - 兼容现有 QuoteLeg、QuoteContext、RouteQuote/ExecutionPlan、转账损耗、固定市场及收费规则，不重写主入口/适配器/测税。
 - manager EO 直接用原有 3200 万单探测上限；V2 储备、V3/适用的 V4 价格只提供保守输入下界，严格劣于已获选结果才跳过。未知 Hook/上下文、溢出或等值仍真实报价。
 - 外层沿 5000 万 Gas，预留返回预算；实际未完成才按组续报。已完成组不重跑；EO 续报仅重新核验一条已有赢家以建立可行上界。同组有新增已完成探测也算进展；完全无进展返回未完成，不无限重试。
@@ -298,15 +318,13 @@ EI 比扣池费后的输出最大，EO 比所需输入最小；整数并列按�
 
 续报携带合约返回的 `memo`，复用已完成的成功/失败单腿结果；预算不足的探测不写为失败。首调用使用 latest，返回 `blockNumber`，后续直接指定该块，不另查区块。不同块的 memo 被拒绝；金额/方向/上下文或新一轮搜索重新开始，报价时间保留首调用时间。节点不能读取该块时按现有错误流程结束本轮，不把旧结果移到新块复用。
 
-memo 是前端本轮从配置好的查询合约取得的临时数据，不是链上认证证明；不接受后端来源提供的 memo，也不落为长期池状态。最终数量继续由整路复核确认。此契约不用于授权或支付。
+memo 是后端本轮从受配置约束的查询调用取得的临时数据，不是链上认证证明；不接受第三方来源或浏览器传入 memo，也不落为长期池状态。显式本地工具由自己的调用方维护同样的会话边界。最终数量继续由整路复核确认；此契约不用于授权或支付。
 
 “一次 RPC”是预算内的一批，不等于全部来源/全部候选永远一次。较宽候选中的不同高成本失败仍需分别探测，不能用较小清单的历史结果保证全量一次完成。
 
-同块验收必须覆盖实际增量事件到达时间与前端读取器、队列、续报，不只测试收齐候选。各批收到的允许路线、池集合和最终赢家分别核对；来源等待、逐批调用和预算续报分别计时计数。固定候选的一次 RPC 结论不能代替完整流程验收，工具入口见 [验证说明](validation.md)。
+同块算法对照覆盖实际候选增量、后端报价队列和续报，不只测试收齐候选；公网验收另核对前端读流及首报/改善交付。各批允许路线、池集合和最终赢家分别核对；来源等待、逐批调用和预算续报分别计时计数。固定候选的一次 RPC 结论不能代替完整流程验收，工具入口见 [验证说明](validation.md)。
 
-两类来源的路线按实际币序、腿参数及允许后续去重，不按来源编号去重。`candidate-group-identity.ts` 对方向图自底向上生成身份，不展开池选项的笛卡尔积；不同池、上下文或后续组合继续交付。后端在本轮发送时去重，价格深度更新独立保留；前端在本轮真正取出待报价组时去重，不能将尚未消费、已被更新替换的队列项误记为已报价。去重状态不跨金额、请求或刷新轮次。部分重叠但仍含新组合的组继续比较，不通过删组选项降低覆盖。
-
-本地增量验收已覆盖太空狗、妖蝶、WBNB 的 EI/EO：按真实到达时序同块交替比较，唯一允许路线、池集合和最终报价/执行计划一致。两个重样本 EO 从 3 次降为 2 次 Layered 调用，每批一次，消除了首批单路线组的预算续报；后续新增候选仍单独比较。实时后端流联调同样完成全部收到的批次。此结论不等于全部来源只需一次调用，也不代表已部署本地修正；详细性能报告由验证工具输出，不混用来源重放与后端冷启动时间。
+两类来源的路线按实际币序、腿参数及允许后续去重，不按来源编号去重。`candidate-group-identity.ts` 对方向图自底向上生成身份，不展开池选项的笛卡尔积；不同池、上下文或后续组合继续比较。后端 `service.ts` 和 `quote-queue.ts` 分别管理候选合并与待处理/在途/完成状态，价格深度更新独立保留；尚未消费或被更新替换的队列项不能误记为已报价。去重状态不跨金额、请求或刷新轮次。部分重叠但仍含新组合的组继续比较，不通过删组选项降低覆盖。浏览器只消费胜出报价，不再维护候选组报价队列。
 
 ## 存储与入口
 
@@ -353,7 +371,7 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 
 新应用服务器运行候选服务和后台补池模块；另一台存储服务器运行 MySQL 8.0.37 与 Redis，通过内网连接。进程内热点缓存仍留在应用服务器，Redis 不是 Node 进程内存。
 
-现有 `CANDIDATE_MYSQL_URL` / `CANDIDATE_REDIS_URL` 已支持独立主机连接，使用内网地址及连接复用，无需因分服务器修改前端请求协议。部署时核对内网往返时延、监听地址、认证和连接数；数据库端口仅允许应用服务器访问，不面向浏览器或公网。MySQL 与 Redis 同机时明确各自内存预算，避免相互挤占。
+现有 `CANDIDATE_MYSQL_URL` / `CANDIDATE_REDIS_URL` 支持独立主机连接，使用内网地址及连接复用，无需因分服务器修改前端请求协议。部署时核对内网往返时延、监听地址、认证和连接数；数据库端口允许应用内网及数据库本机访问，不面向浏览器或公网。账号、TLS 与 SSH 隧道规则见[服务器说明](../../../backend/candidate-service/server.md)。MySQL 与 Redis 同机时明确各自内存预算，避免相互挤占。
 
 当前运行单个候选服务实例，不能因 Redis 远置便宣称已支持多实例限流/在途去重。NDJSON 入口关闭代理缓冲及响应缓存。`api.muskswap.ai` 的 Nginx/HTTPS、应用与存储均已部署；地址、运行版本与证书维护统一见[服务器说明](../../../backend/candidate-service/server.md)。不得沿用旧服务器上传目标或擅自停用旧服务。
 
@@ -365,7 +383,7 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 | storage.ts / service.ts / app.ts / candidate-stream.ts | 缓存、增量编排、流契约和背压 |
 | compute-pool.ts / compute-worker.ts | 常驻线程、计算合并和取消 |
 | 前端 backend-quotes.ts / quote-source.ts | v3 读流校验、立即发布、固定刷新及取消 |
-| 领域 layered-client.ts | 本链适配器绑定、报价、游标及完成状态 |
+| 领域 layered-client.ts、后端 probe-client.ts / quote-queue.ts | 本链适配器绑定、只读执行探测、队列去重、游标及完成状态 |
 | [验证约定](validation.md#后端-v3-与逐腿报价验证) | EVM 回归、真实链同块对照及报告 |
 
 ## 验证与部署边界

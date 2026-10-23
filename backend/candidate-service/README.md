@@ -1,8 +1,8 @@
 # v3 流式报价服务
 
-后端 v3 已部署至 `api.muskswap.ai`，支持 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood。PGP 保持本地 V2。唯一业务入口为 `POST /v3/quote`，v2 及健康检查接口已移除；职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。本次不发布静态前端。
+后端 v3 已部署至 `api.muskswap.ai`，支持 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood。PGP 保持本地 V2。唯一业务入口为 `POST /v3/quote`，v2 及健康检查接口已移除；职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。静态站点版本与后端发布分别核验。
 
-[首报与共享调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署并复验，包括已知池首报、共享发现、两个计算线程、流式背压、[每 IP 10 次/秒与来源限制](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，已取消 v2 全局 32 并发。CDN 真实 IP 的信任范围见[服务器说明](server.md#https-与续签)。本轮前端客户端改动仍需随静态站点单独发布。
+[首报与共享调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署并复验，包括已知池首报、共享发现、两个计算线程、流式背压、[每 IP 10 次/秒与来源限制](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，已取消 v2 全局 32 并发。CDN 真实 IP 的信任范围见[服务器说明](server.md#https-与续签)。前端静态产物单独交付，后端上线不代表站点已更新。
 
 需要 Node.js ≥22、MySQL 8.0.37、Redis。先在专用数据库执行 schema.sql，再通过进程环境注入配置；不要打印配置或连接串。
 
@@ -18,6 +18,7 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 | GRAPH_API_KEYS | 复用服务端 Graph Key 管理，禁止进入前端或日志 |
 | CANDIDATE_RPC_<chainId> | 启用链的 HTTP(S) RPC，多个用英文逗号分隔；支持 1、56、8453、42161、4663、196，不支持 PGP |
 | CANDIDATE_UNISWAP_API_KEY | 可选，服务端 Uniswap Quote 认证；未配置不请求此来源，不进入前端、日志或报告 |
+| CANDIDATE_DEXPAPRIKA_API_KEY | 可选，DexPaprika X Layer 池来源认证；未配置不请求，只放服务端 |
 | CANDIDATE_HOST / CANDIDATE_PORT | 默认本机 127.0.0.1:18066，未对外发布 |
 
 本目录运行 `npm ci`、`npm run check`、`npm test`；测试自动构建主程序、计算线程及只读报价运行时，单独构建使用 `npm run build`。启动用 `npm start`，由进程管理器注入环境。产物 `dist/server.mjs`、`dist/compute-worker.mjs` 与 `dist/quote-probe.json` 必须一同部署；不上传本机环境文件。数据库连接失败仅输出分类。
@@ -33,6 +34,8 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 [Metric 三链接入](../../docs/trading/swap-aggregator/metric.md)包含独立适配器、官方池目录和路线源。支持该适配器的客户端传 `metric: true`；未传时不启用 Metric，包含已缓存池的过滤，保证前后端可分步发布。
 
 Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
+
+DexPaprika 的 X Layer 池来源已部署启用，服务器认证查询和公网 EI/EO 报价已通过核验。接口、身份和分页边界见[来源规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)。只读工具 `test/sources.live.test.ts` 支持 `CANDIDATE_LIVE=1`、`CANDIDATE_CHAIN=196`、`CANDIDATE_SOURCE=dexpaprika` 和 `CANDIDATE_TOKEN`，由进程加载认证项；输出 HTTP 次数、来源耗时及本地身份通过数量，不加载数据库、不调用链上 RPC。`CANDIDATE_REPORT` 可指定 `.tmp` 内尚不存在的报告路径。
 
 `fast-quote.ts` 提供后端独立快报：BSC 复用旧 QuoteFacade 的路线发现并按当前合约重报，其余五链使用 FastPathQuoter。快报和完整寻优并行，返回路线中的池直接补入本轮候选和目录缓存；不等待前端下一次 `knownPools`。去重、固定边界、子母币和深度时效见[快报规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端独立快报与池来源)。前端仍只有同一条 v3 流，PGP 不变。
 
@@ -54,12 +57,15 @@ Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源
 | CANDIDATE_REDIS_PASSWORD | Redis 应用用户密码，20～256 字符，不含控制字符 |
 | GRAPH_API_KEYS | 已有配置可复用，多个 Key 用英文逗号分隔 |
 | CANDIDATE_RPC_56 | BSC RPC URL 列表，英文逗号分隔，首批服务核验必需 |
-| CANDIDATE_RPC_1 / _8453 / _42161 / _4663 / _196 | 按本次要启用的其他链选填；不支持 PGP |
+| CANDIDATE_RPC_1 / _8453 / _42161 / _4663 / _196 | 按要启用的其他链配置；不支持 PGP |
 | CANDIDATE_UNISWAP_API_KEY | Uniswap 来源认证，可选；只传至应用进程配置，不复制整个环境文件 |
+| CANDIDATE_DEXPAPRIKA_API_KEY | DexPaprika 来源认证，可选；只用于 X Layer 服务端池查询 |
 
 程序加载变量，`--check-config` 只报告是否通过；`--apply` 经 SSH 标准输入分别传给数据库/应用安装器，值不进入 argv、日志或部署包。业务账号允许应用内网地址及数据库本机访问，连接方式与权限见[服务器说明](server.md#主机与网络)；MySQL 管理员密码由数据库服务器生成并存于 root 私密配置。安装器不读取/上传本机 PEM，只供 SSH 使用。
 
 后续只更新应用用 `--apply-code`，完整保留服务器现有运行配置、数据库账户及 CA，不加载本机环境文件。确需由本机重新生成运行配置时才用 `--apply-app`。只新增 Uniswap 认证项时，在本机配置 `CANDIDATE_UNISWAP_API_KEY` 后运行 `--sync-uniswap-key`；程序只经 SSH 标准输入同步该项、保留其余配置，随后应用启动生效。RPC 主动按最少在途任务均衡，同负载轮询；深度和报价共用节点状态，429 冷却并接续到其他节点。详细截止时间、错误分类与复用边界见开发文档的“RPC 均衡与故障接续”。
+
+只新增 DexPaprika 认证项时使用 `--sync-dexpaprika-key`，同样保留服务器其余配置；该命令与 `--apply-code` 均须在获得部署授权后执行，不随本地验证自动运行。
 
 数据库所有者的全权限管理账号与候选服务 `candidate` 分离；Navicat SSH 隧道、应用内网管理连接和凭据轮换入口见[服务器说明](server.md#数据库管理账号)。换密使用独立维护工具，无需重新构建或发布业务代码；管理账号凭据不写入候选服务运行配置。
 
@@ -92,4 +98,4 @@ Redis 独立维护使用 [prepare-redis.sh](deploy/prepare-redis.sh)，与 [redi
 - 细分 RPC 延迟时加 `--rpc-timing`，只记录 HTTP 发送前等待、响应头/正文时间和状态码，不记录 URL、请求头或配置值。`--quote-local` 同时记录来源、范围筛选/路线计算线程耗时、逐条报价交付时刻与最终覆盖状态；加 `--modes=quote` 只测当前 v3，默认保留候选模式对照。重放可加 `--rounds=6 --batches=first --padded`，轮换执行普通报价、附带等量无关代码覆盖的普通报价和实际探测，避免把单次网络波动当成算法差异。发送前等待不能直接当成应用队列；HTTP 响应等待也不能直接当成 EVM 计算时间。
 - 多链内部候选验证：仓库根目录运行 `node --import ./backend/candidate-service/node_modules/tsx/dist/loader.mjs scripts/dev/validate-candidate-chains.mjs --chains 1,8453,42161,196,4663`；`--live` 包含真实来源，`--ordinary` 普通币，`--reverse` 反向，`--reuse-identities` 单独测 EI 后身份复用。默认读已采集池身份、重新读同块状态，不依赖数据库。`--compute-threads 2` 验证已构建线程，`--load 100` 测本地缓存请求；压力选项不向正式接口发压测。`--deployed` 使用已核验查询合约，仅注入 Gas 测量器。此工具的旧公网候选模式已不可用；正式 v3 流用上述 `verify-service` 验证。
 
-按用户要求，不搭建本地数据库；服务器真实存储已有核验。当前六链前端配置的 EI/EO 接入由集成测试覆盖，BSC 公网报价流及本机浏览器客户端已只读联调；其他链和任意代币不能据此视为完成端到端验证。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求、关闭计算线程并处理待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。候选入口单独关闭缓冲；本次新配置与线上现状分开核验。
+按用户要求，不搭建本地数据库；服务器真实存储已有核验。当前六链前端配置的 EI/EO 接入由集成测试覆盖，BSC 公网报价流及本机浏览器客户端已只读联调；其他链和任意代币不能据此视为完成端到端验证。各类交易的验证边界见开发文档；多实例压力和真实旧设备尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求、关闭计算线程并处理待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。v3 流入口关闭缓冲；配置变更与线上实际状态分别核验。

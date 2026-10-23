@@ -1,10 +1,10 @@
 # 独立模拟测税
 
-状态：Robinhood 已部署并核验，地址与绑定见[部署清单](../../../ca/swap/robinhood/deployments/robinhood-tax-simulator-v2.json)，绑定正式主入口及固定路线报价器。当前分支前端映射已启用，已部署入口通过真实 V2/V3/V4、税币及多跳 Hook 样本的只读验证；生产前端尚未发布。公共 UI 布局不变。
+状态：Robinhood 已部署并核验，地址与绑定见[部署清单](../../../ca/swap/robinhood/deployments/robinhood-tax-simulator-v2.json)，绑定正式主入口及固定路线报价器。前端映射已启用，已部署入口通过真实 V2/V3/V4、税币及多跳 Hook 样本的只读验证；静态站点版本独立核验。公共 UI 布局不变。
 
 按 BSC 职责接入：买卖税继续使用官方详情或风险数据；TaxSimulator 提供固定路线扣减和转账税样本；账户动态税继续对真实 SwapExecutor 执行 EI/EO。样本不替代用户余额、授权、净到账及最终限额预检，也不重复叠加报价已含的池费、Hook 费和项目手续费。
 
-[Ethereum](ethereum.md)、[Base](base.md) 也已部署并启用同一 ABI 的测税合约，分别绑定本链主入口和报价器，各注入 0.001 ETH 可回收储备；地址与回执见对应正式清单。
+其余六条 EVM 链也使用同一 ABI 的测税合约，分别绑定本链主入口和报价器；部署地址、初始储备及回执见各链正式清单，当前储备余额不能由初始充值金额推断。
 
 ## 合约
 

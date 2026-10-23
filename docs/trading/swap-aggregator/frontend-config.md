@@ -6,7 +6,7 @@
 
 ## 独立配置与接入边界
 
-配置、ABI 和部署映射位于 `src/ecosystems/evm/domains/swap-aggregator/`。版本校验禁止新旧报价接口混用，本轮精简尚未发布：
+配置、ABI 和部署映射位于 `src/ecosystems/evm/domains/swap-aggregator/`。版本校验禁止新旧报价接口混用；代码、合约部署与静态站点版本分别核验：
 
 ```text
 src/ecosystems/evm/domains/swap-aggregator/
@@ -24,8 +24,8 @@ src/ecosystems/evm/domains/swap-aggregator/
   deployments/       # 从新合约部署清单生成的逐链地址与适配器映射
   candidate-request.ts # 整笔端点及固定首末腿的请求构造
   pool-address.ts    # V2/V3 CREATE2 地址、V4 PoolId 本地计算
-  pool-catalog.ts    # 验证配置作用域，逐链动态加载静态池目录
-  pool-catalogs/     # 独立链文件，仅保存已验证池身份；维护规则见 pool-sources.md
+  pool-catalog.ts    # 验证配置作用域，仅 PGP 运行时动态加载静态池目录
+  pool-catalogs/     # 已验证池身份；其他六链文件仅供离线工具使用，不打包
   candidate-discovery.ts # 有界分批读取、去重、双端逐层发现及关联筛选
   route-enumeration.ts # 完整路线枚举、固定首末腿/中间最大池/跳数约束
   client.ts          # latest 候选、寻路、固定重报价和真实 EI/EO 模拟
@@ -33,11 +33,11 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 - chainId、RPC、包装币及现有基础币信息复用项目唯一配置，不复制第二份基础币表。费用配置仅由报价/执行合约读取新主入口，前端不发起收费配置请求；适配器对应的协议依赖以实际构造参数核对。
 - Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。本地 V2/V3 与 Worker 共用该配置、用途不同，具体配对范围见[池来源](pool-sources.md)。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
-- 前端候选编排根据 `wrappedNative` 自动加入 ETH/WETH 两个节点；中间币配置中的 ETH 不会排除 WETH。仅当路线相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生 ETH PoolKey 不替换成 WETH。
+- 候选编排根据本链 `wrappedNative` 处理主币与包装主币（例如 ETH/WETH、BNB/WBNB）；配置主币不会排除包装币。仅当相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生币 PoolKey 不改写为包装币。
 - 当前核心部署及绑定以[正式部署事实源](production-deployment.md)为准，前端 deployments/ 由已核验清单生成，不维护另一份可独立修改的地址表。snapshotPages 标记有界续查，identitySnapshots 标记缺失身份与深度合并读取，poolSnapshots 标记候选状态字段；六链生产由后端消费候选能力，本地工具按显式配置使用。产物不包含凭据。
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。七条 EVM 链使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎，Native Wrap 沿原专用模式。
-- 前端不再提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再静默执行一轮正常路径报价；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。六链筛选在后端复用模式内纯计算模块，PGP 本地注册时注入领域报价源；公共页面和其他引擎不承担筛选，领域层不反向依赖 features。单次路径报价继续有界批量调用合约，见 [筛选与完整路线计量](README.md#筛选与完整路线计量)。
-- 本地候选工具及 PGP 的候选价格快照由已核验部署清单的 poolSnapshots 标记启用，不通过失败 RPC 探测能力。六链生产筛选在后端复用相同规则，浏览器不再消费候选状态表或逐批调用寻优合约；未标记部署继续各自读取方式。
+- 前端不提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再执行正常路径刷新；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。六链候选筛选与寻优规则以[后端 v3](backend-candidate-service-plan.md)为准，PGP 本地注册时注入领域报价源；公共页面不承担筛选，领域层不反向依赖 features。
+- 本地候选工具及 PGP 的候选价格快照由已核验部署清单的 poolSnapshots 标记启用，不通过失败 RPC 探测能力。六链生产由后端使用候选能力，浏览器不消费候选状态表或逐批调用寻优合约；本地工具的筛选预算不能当作后端生产规则。
 - 六链模式消费 v3 报价流，后端完成候选预筛和逐腿寻优，前端保留固定重报；PGP 继续本地候选与报价。失效请求停止消费，失败不当作无池；成功数量先发布，路线缓存异步落盘。
 - 概览隐藏独立 ETH/WETH 转换，中间节点显示 WETH；高级详情显示逐跳池地址/PoolId、协议 fee、Hook 和 tickSpacing，不展示平台手续费金额；实际收费、报价及执行数据不改写。
 - 路线结构持久缓存后按当前金额重报价，当前会话继续复用公共展示汇率缓存；不读取旧引擎的种子汇率。公共 `QuoteResult` 金额使用最小单位字符串；EO 以最大支付为展示基础，额外输入成本用于自动保护，沿用既有滑点和金额限制行。显示策略与公共 UI 边界统一遵循 [模式契约](../evm-trade-mode-contract.md#公共展示与状态)。
@@ -76,12 +76,12 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 | 类别 | 内容 | 用途与边界 |
 | --- | --- | --- |
-| 链与基础币 | chainId、现有 RPC/Profile、wrappedNative、代币地址与 decimals | ETH 用零地址，WETH 保留真实地址；沿已有链配置，不另建重复币表 |
+| 链与基础币 | chainId、现有 RPC/Profile、wrappedNative、代币地址与 decimals | 主币用零地址，包装主币保留真实地址；沿已有链配置，不另建重复币表 |
 | 平台来源 | 稳定来源标识、协议类型/版本、部署地址、官方 ABI/源码或文档 | 一个 Swap 可对应多个协议来源；显示名称不能代替 Factory/PoolManager 身份 |
 | V2 来源 | 每个 Factory、对应池 initCodeHash | 本地 CREATE2 计算 Pair；未知 hash 明确拒绝，不套用其他 Factory 的值；Router/池费归适配器资料 |
 | V3 来源 | 每个 Factory、池 initCodeHash 及 `feeTiers[]` | 本地按 fee 计算地址；本链 hash 已与 Factory getter 抽样核对，不假定所有分叉相同 |
 | V4 来源 | 每个 PoolManager、配套 StateView、`templates[]`、存储布局 | 每条模板绑定 `(fee,tickSpacing,hooks)`；完整 PoolKey 本地算 PoolId，按 Manager 分批。当前批量接口要求标准 Uniswap V4 布局 |
-| 路径范围 | `intermediates[]`、`maxHops`；模式内输出前三候选和 `largestPoolIds`；费用锚点由合约决定 | 按已有 ETH/USDG 中转要求准备；NVDA 等测试币可按需要加入。收费资格从主入口读取，不因加入中间币而成为收费币 |
+| 路径范围 | 本链常用币、`maxHops`、固定首末腿、子母币约束；费用锚点由合约决定 | 六链按后端连接与单腿公式规则筛选，PGP 按本地范围探测；加入中间币不赋予收费资格，不按测试样本临时扩大生产范围 |
 | Hook 数据规则 | `hooks.ts` 的 `ROBINHOOD_HOOK_DATA` 用小写 Hook 地址配置显式 bytes；未配置默认 `0x` | 显式数据不被默认值覆盖；不以 Hook 名单阻止候选入场，报价、动态税和执行保持一致 |
 | 固定交易入口（按需） | 整笔 `request.tokenIn/tokenOut`；固定腿独立的 `tokenIn/tokenOut` 与首/末位置；V2/V3 池地址或 V4 PoolManager 与完整 PoolKey | 整笔 `USDT→A`、固定末腿 `B→A` 同时传入；B 自动参与连接，不覆盖 USDT。普通模板探测不要求全量池名单，PoolId 单独不能恢复 PoolKey |
 
@@ -124,13 +124,13 @@ src/ecosystems/evm/domains/swap-aggregator/
 | V4 模板及非零 Hook 种子 | [模板文件](../../../scripts/fixtures/robinhood-v4-templates.json)；保留原组合，逐次重新探测，历史种子不保证当前成交或任意 hookData 兼容 |
 | 已提供样本与回归要求 | [验证约定](validation.md) |
 
-本轮从这些资料补充 Uniswap 来源覆盖、特殊 hookData 规范及样例，不必重新收集已有地址；实际启用前重新核验部署与接口。
+扩展时复用这些已有配置；实际启用前重新核验本链部署、接口与 hookData。
 
 ## 开发部署后提供的配置
 
 - 新主入口、候选池、路径、数量预估和各适配器地址，以及来源到适配器的映射；由实际部署产物生成。
 - ABI、错误表、协议数据编码、部署/配置 revision，以及动态税 EI/EO 能力和缓存证据版本；逐链一起切换。
 - 费用地址、费率、收费币列表及费用结算币以主入口 `getFeeConfig()` 为事实源；前端不发起该查询，也不维护可与链上分叉的收费表。
-- 未迁移 EVM 链保持原部署与旧动态税兼容配置；全 EVM 切换验收后按计划清理兼容分支。
+- 七条 EVM 链已使用新交易模式；旧 ABI、历史授权、PGP 价格锚及对照工具按实际消费者保留，不能据文件名批量删除。
 
 用户无需准备每笔最终路线、段预算、实际付款凭证或实际退款；路线和预计资金由报价产生，执行实测由主入口与适配器产生。无须为路径排名准备美元市价或 TVL。

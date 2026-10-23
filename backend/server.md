@@ -29,7 +29,7 @@
 原 18064 Java 为 `/home/ubuntu/musk-new-ht/RouteFi-0.0.1-SNAPSHOT.jar`，已发送 SIGTERM 并确认进程退出。JAR 保留；启动参数、工作目录、UID 和输出位置仅保存在服务器 `/opt/muskswap-backend/rollback/java-18064.json`（root 0600），不对外展示。
 旧链配置、代币列表、客户端会话、限价单和 `/v1/chains/{chainId}/v4/candidates` 均不由新服务提供；仅保留 `/v1/health` 兼容负载均衡健康检查。
 
-Graph、Transit 与 DEX/Gecko 已完成域名实测；市场公共请求模块已通过浏览器直连、模拟直连失败后反代、Worker/主线程及 K 线检查，生产前端尚未发布。服务器无 IPv6 出口，固定上游限定 IPv4 DNS 解析。
+Graph、Transit 与 DEX/Gecko 已完成域名实测；市场公共请求模块已通过浏览器直连、模拟直连失败后反代、Worker/主线程及 K 线检查，静态站点版本需独立核验。服务器无 IPv6 出口，固定上游限定 IPv4 DNS 解析。
 域名链路包含前置 CDN、CloudFront 及内网转发。用户已明确选择暂不配置可信转发节点：不信任 `X-Forwarded-For` 等头。已移除原直连 IP 60 次/分钟规则，采用全站业务并发保护；来源白名单、过滤边界和验证命令统一见 [README.md](README.md#请求规则)。域名链路仅 Origin 过滤已实测有效，UA/Referer/Fetch Metadata 与源站直连表现不同，CORS 被前置代理覆盖为 `*`；不能把源站测试当成 CDN 已完整透传的证据。
 
 ## 已确定的部署约定

@@ -6,8 +6,8 @@
 | 分类 | 内容与阅读入口 |
 | --- | --- |
 | 交易体系 | [trading/README.md](trading/README.md)：当前引擎分布、共用边界和体系归属 |
-| 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[发行平台](trading/swap-aggregator/launchpads.md)、[独立测税](trading/swap-aggregator/tax-simulator.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：Robinhood、[Ethereum](trading/swap-aggregator/ethereum.md)、[Base](trading/swap-aggregator/base.md)、[BSC](trading/swap-aggregator/bsc.md)、[Arbitrum](trading/swap-aggregator/arbitrum.md)、[X Layer](trading/swap-aggregator/xlayer.md) 及 [PGP](trading/swap-aggregator/pgp.md) 均已迁移；本轮旧模式清理尚未发布 |
-| Arbitrum 新模式 | [链级接入与部署](trading/swap-aggregator/arbitrum.md)：11 个合约已部署核验，已迁移新模式；V4 子图超时边界见链级文档 |
+| 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[发行平台](trading/swap-aggregator/launchpads.md)、[独立测税](trading/swap-aggregator/tax-simulator.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：六链使用后端 v3，PGP 保持前端本地 V2；各链入口见交易体系索引 |
+| Arbitrum 新模式 | [链级接入与部署](trading/swap-aggregator/arbitrum.md)：首批 11 个基础合约及后续查询升级见链级清单，前端消费 v3；子图仅后台补池 |
 | PGP 新模式 | [链级接入与部署](trading/swap-aggregator/pgp.md)：九个合约已部署核验、当前分支已启用；仅本链 V2、无 Worker 池来源 API |
 | Unified | [trading/unified](trading/unified/README.md)：BSC 旧部署、只读 QuoteFacade 路线发现及回归工具；后端快报复用发现能力，不复用旧交易执行 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：保留历史交易、价格锚与其他兼容消费者，新报价已迁移 |
@@ -15,13 +15,14 @@
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
 | 架构 | [代码入口](architecture/frontend-map.md)、[依赖与加载边界](architecture/runtime-boundary.md) |
 | EVM 模式扩展 | [交易模式与公共 UI 契约](trading/evm-trade-mode-contract.md)：注册、公共流程、税率与加载边界 |
-| 市场辅助与发行详情 | [公共数据契约](trading/evm-trade-mode-contract.md#发行详情与税率接口)：多链 Provider、详情缓存与独立税率策略；[辅助合约跨链契约](trading/swap-aggregator/market-lens.md)：Reader 调度、独立识别、普通币/内盘统一市价，Robinhood 已部署和本地接入 |
+| 市场辅助与发行详情 | [公共数据契约](trading/evm-trade-mode-contract.md#发行详情与税率接口)：多链 Provider、详情缓存与独立税率策略；[辅助合约跨链契约](trading/swap-aggregator/market-lens.md)：Reader 调度、独立识别、普通币/内盘统一市价；按链部署和能力映射 |
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
-| 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph/DEX/Gecko 反代、Transit 池信息、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket dexs 路线](../backend/quote3.md)；Graph 多 Key 维护与上传工具也在此说明，Worker/K 线公共请求接入见池来源文档 |
-| 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测、RPC 均衡及[七天历史路线](trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)已部署；前端历史重报已接入、静态站点需独立发布，v2 与健康接口已移除 |
+| 池与市场反代 | [根目录 backend/README.md](../backend/README.md)：`api.muskswap.club` 的 Graph/DEX/Gecko 反代、Transit、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket 路线](../backend/quote3.md)；独立于 v3 报价服务，保留 K 线及显式对照工具使用 |
+| 服务端池来源 | [逐链来源与接入契约](trading/swap-aggregator/backend-candidate-service-plan.md#来源与共享任务)：以服务端能力表为准；包含 Metric 三链及 X Layer DexPaprika。候选评估中的 API 不等于已启用来源 |
+| 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测、RPC 均衡及[七天历史路线](trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)已部署；前端历史重报已接入，静态站点版本独立核验；该服务的 v2 与健康接口已移除 |
 | 独立快速报价 | [FastPathQuoter 与后端快报](trading/swap-aggregator/fast-path-quoter.md)：六链在后端 v3 内并行快报及完整寻优，快报池身份同轮复用；前端不另发快报 RPC |
-| 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒、允许域名/本地开发及取消全局 32 并发；后端及 Nginx 已部署核验，前端客户端改动尚未发布 |
+| 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒及来源规则；后端、Nginx 和静态站点分别发布核验 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则

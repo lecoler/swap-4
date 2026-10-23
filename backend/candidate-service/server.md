@@ -1,6 +1,6 @@
 # 候选服务服务器
 
-应用核验日期：2026-10-23。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。Uniswap 来源认证已启用，PGP 不接入；本次不发布静态站点。数据库网络、认证与容量配置沿用现有值。
+应用核验日期：2026-10-23。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。Uniswap 来源认证及 [X Layer DexPaprika 池来源](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)已启用，PGP 不接入；静态站点版本独立核验。数据库网络、认证与容量配置沿用现有值。
 
 七天历史路线缓存已随后端部署，使用 Redis 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
 
