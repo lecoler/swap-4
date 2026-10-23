@@ -1,4 +1,4 @@
-import { encodeAbiParameters, formatUnits, keccak256, parseAbiParameters, toHex } from 'viem';
+import { encodeAbiParameters, keccak256, parseAbiParameters, toHex } from 'viem';
 import type { Address, Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import type { MarketDetailsSnapshot, TokenTaxPolicy } from '../trading/market-details';
@@ -86,7 +86,8 @@ export function mapMarketDetails(info:readonly MarketInfo[], tokens:readonly Tok
   const policies:Record<string, TokenTaxPolicy> = {};
   const details = info.filter((v) => v.classification.readStatus === 1).map(projectReaderFees).flatMap((v) => {
     const c = v.classification, has = (field:bigint) => hasMarketField(c, field);
-    const amount = (value:bigint, asset:Address) => { const d = decimals.get(asset.toLowerCase());return d === undefined ? undefined : formatUnits(value, d); };
+    // Shared details format raw token units once, using the displayed asset's decimals.
+    const amount = (value:bigint, asset:Address) => decimals.has(asset.toLowerCase()) ? value.toString() : undefined;
     const bps = (field:bigint, value:bigint) => has(field) && value <= 10000n ? Number(value) : undefined;
     const buy = bps(MarketField.buyTax, v.buyTaxBps), sell = bps(MarketField.sellTax, v.sellTaxBps);
     if (buy !== undefined || sell !== undefined || has(MarketField.transferTax))policies[c.token.toLowerCase()] = { source: 'official', buyTaxBps: buy, sellTaxBps: sell,

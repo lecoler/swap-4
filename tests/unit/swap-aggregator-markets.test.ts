@@ -288,11 +288,11 @@ describe('market lifecycle and uniform helper ABI', () => {
     expect(boundary.pool.key.currency1).toBe(quoteToken);expect(boundary.pool.key.fee).toBe(600);
     expect(() => marketBoundary(c, false, deployment, { ...sources, v3Sources: [{ factory, feeTiers: [500] }] })).toThrow('MARKET_V3_FEE_UNCONFIGURED');
   });
-  it('keeps the fundraising target in quote units separate from sellable tokens', () => {
+  it('keeps raw quote/token units for the shared UI to format once with their respective decimals', () => {
     const c = { ...curve(), validFields: 1n | 16n | 32n | 64n };
     const result = mapMarketDetails([{ ...info(c), raisedAmount: 1_000_000n, targetRaisedAmount: 2_000_000n, availableAmount: 3n * 10n ** 18n }],
       [{ chainId: 4663, address: c.token, decimals: 18, symbol: 'A' }], 'r', new Map([[c.token, 18], [c.quoteToken, 6]]));
-    expect(result.details[0]).toMatchObject({ raisedAmount: '1', saleRaisedAmount: '2', availableAmount: '3', raisedTokenAddress: c.quoteToken });
+    expect(result.details[0]).toMatchObject({ raisedAmount: '1000000', saleRaisedAmount: '2000000', availableAmount: '3000000000000000000', raisedTokenAddress: c.quoteToken });
   });
   it('reuses observed pool identities, ranks only within a pair and bridges native/wrapped', () => {
     const pool = (x:Address, y:Address, id:number):Pool => ({ ...EMPTY_BOUNDARY.pool, pool: a(id), source: a(88), key: { ...EMPTY_BOUNDARY.pool.key, currency0: x, currency1: y } });
