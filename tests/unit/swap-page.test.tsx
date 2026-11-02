@@ -548,6 +548,37 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
   });
 
+  it('can edit the auto-filled amounts to switch EI to EO and back without switching tokens', async () => {
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+      const result = mockQuoteResult(context, options.requestKey);
+      const units = '308641972808641972';
+      return context.quoteSide === 'exactIn'
+        ? { ...result, outputAmount: units, preview: { ...result.preview!, expectedAmountOut: units } }
+        : { ...result, inputAmount: units, preview: { ...result.preview!, requiredAmountIn: units } };
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    const pay = screen.getByLabelText('支付') as HTMLInputElement;
+    const receive = screen.getByLabelText('接收') as HTMLInputElement;
+    fireEvent.input(pay, { target: { value: '1.00' } });
+    await advanceTimersAndFlush(200);
+    expect(pay.value).toBe('1.00');
+    expect(receive.value).toBe('0.308641972');
+
+    fireEvent.input(receive, { target: { value: receive.value.slice(0, -1) } });
+    await advanceTimersAndFlush(200);
+    expect(requestQuoteFromRegistry).toHaveBeenLastCalledWith(expect.anything(),
+      expect.objectContaining({ quoteSide: 'exactOut', receiveAmount: '0.30864197' }), expect.anything());
+    expect(pay.value).toBe('0.308641972');
+
+    fireEvent.input(pay, { target: { value: pay.value.replace(/^0/, '2') } });
+    await advanceTimersAndFlush(200);
+    expect(requestQuoteFromRegistry).toHaveBeenLastCalledWith(expect.anything(),
+      expect.objectContaining({ quoteSide: 'exactIn', payAmount: '2.308641972' }), expect.anything());
+    expect(screen.queryByText('小数部分最多支持 9 个有效数字')).toBeNull();
+  });
+
   it('limits a quoted amount to the editable precision when switching token direction', async () => {
     const quotedOutput = '308641972808641972';
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
@@ -560,7 +591,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('0.308641972808641972');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('0.308641972');
 
     fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
 
@@ -582,7 +613,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
     fireEvent.input(screen.getByLabelText('接收'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.308641972808641972');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.308641972');
 
     fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
 

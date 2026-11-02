@@ -1611,6 +1611,7 @@ export function SwapPage(props: SwapPageProps) {
               tokenOut={tokenOut}
               payAmount={payAmount}
               receiveAmount={receiveAmount}
+              exactOutput={editedSide === 'receive'}
               payBalance={payBalance}
               receiveBalance={receiveBalance}
               payBalanceAction={walletWatchAsset.actionFor(tokenIn)}

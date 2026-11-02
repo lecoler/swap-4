@@ -109,14 +109,18 @@ describe('SwapPanel', () => {
     expect(screen.queryByRole('button', { name: '以 0.5% 滑点执行交易' })).toBeNull();
   });
 
-  it('keeps a hard balance gate ahead of the severe price-impact presentation', async () => {
+  it.each([
+    { payAmount: '1', payBalance: '0', displayed: '1' },
+    { payAmount: '1.123456789000000001', payBalance: '1.123456789', displayed: '1.123456789' },
+  ])('checks the full EO payment of $payAmount before the price-impact warning', async ({ payAmount, payBalance, displayed }) => {
     render(
       <SwapPanel
         chainId={56}
         tokenIn={token}
         tokenOut={token}
-        payAmount="1"
-        payBalance="0"
+        exactOutput
+        payAmount={payAmount}
+        payBalance={payBalance}
         receiveAmount="1"
         walletConnected
         quoteAction={{ status: 'ready' }}
@@ -133,6 +137,7 @@ describe('SwapPanel', () => {
       />,
     );
 
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe(displayed);
     const button = await screen.findByRole('button', { name: '余额不足' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.className).not.toContain('swap-cta-danger');

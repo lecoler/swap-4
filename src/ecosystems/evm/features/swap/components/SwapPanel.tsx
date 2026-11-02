@@ -12,6 +12,7 @@ import type {
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
 import { formatUsdAmount } from '../../../../../shared/format/number';
+import { limitSignificantFractionDigits } from '../../../../../shared/amount-input';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
 import type {
   TokenBalanceActionView,
@@ -39,6 +40,8 @@ export interface SwapPanelProps {
   tokenOut?: Token;
   payAmount: string;
   receiveAmount: string;
+  /** Only the auto-filled text field uses editable precision; actions keep the full amounts. */
+  exactOutput?: boolean;
   payBalance?: string;
   receiveBalance?: string;
   payBalanceAction?: TokenBalanceActionView;
@@ -138,7 +141,7 @@ export function SwapPanel(props: SwapPanelProps) {
       pay={{
         label: t('Pay'),
         name: 'swap-pay-amount',
-        amount: props.payAmount,
+        amount: props.exactOutput ? limitSignificantFractionDigits(props.payAmount) : props.payAmount,
         token: toSwapTokenView(props.tokenIn),
         balance: formatBalance(props.payBalance),
         balanceAction: props.payBalanceAction,
@@ -156,7 +159,7 @@ export function SwapPanel(props: SwapPanelProps) {
       receive={{
         label: t('Receive'),
         name: 'swap-receive-amount',
-        amount: props.receiveAmount,
+        amount: props.exactOutput ? props.receiveAmount : limitSignificantFractionDigits(props.receiveAmount),
         token: toSwapTokenView(props.tokenOut),
         balance: formatBalance(props.receiveBalance),
         balanceAction: props.receiveBalanceAction,
