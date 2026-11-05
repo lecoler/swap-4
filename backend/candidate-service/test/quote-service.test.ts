@@ -21,6 +21,22 @@ const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2]
 const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
 const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
   context,first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],tokenDecimals:{},children:[]};
+test('public adapter configuration is read-only and fixed-leg mismatch has a dedicated error without a revision parameter',async()=>{
+  let resolved=0;
+  const app=candidateApp(()=>{resolved++;throw Error('UNEXPECTED');},()=>{resolved++;throw Error('UNEXPECTED');});
+  try{
+    const config=await app.inject({method:'GET',url:'/quote/config'});
+    assert.equal(config.statusCode,200);assert.equal(config.headers['cache-control'],'no-store');assert.equal(resolved,0);
+    const value=config.json();assert.equal(value.version,1);assert.equal(Object.keys(value.chains).length,7);
+    assert.equal(value.chains[56].adapters.PancakeV2Adapter,chain.deployment.contracts.PancakeV2Adapter?.toLowerCase());
+    assert.equal(value.chains[56].executor,chain.deployment.contracts.SwapExecutor);
+    const outdated={...input,first:{...EMPTY_BOUNDARY,enabled:true,internalMarket:true,tokenIn:a,tokenOut:b,adapter:'0x1111111111111111111111111111111111111111'}};
+    const rejected=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},payload:stringifyCandidates(outdated)});
+    assert.equal(rejected.statusCode,400);assert.equal(rejected.json().error,'QUOTE_ADAPTER_CONFIG_CHANGED');assert.equal(resolved,0);
+    const malformed=await app.inject({method:'POST',url:'/v3/quote',headers:{'content-type':'application/json'},payload:'{}'});
+    assert.equal(malformed.json().error,'INVALID_REQUEST_OR_CHAIN');
+  }finally{await app.close();}
+});
 const group=(id:number):CandidateQuoteGroup=>({id:String(id),revision:'1',
   legs:[{tokenIn:a,tokenOut:b,adapter:zero,protocol:0,data:`0x${id.toString().padStart(2,'0')}`,context:'0x'}],
   group:{currencies:[a,b],roots:[0n],nodes:[{leg:0n,next:[]}]}});

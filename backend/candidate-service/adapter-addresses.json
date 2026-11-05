@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "chains": {
+    "1": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0xeef9631C154f3225FfD27403BB549fCFDA494d81",
+        "UniswapV3Adapter": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "UniswapV4Adapter": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+        "MetricAdapter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b"
+      }
+    },
+    "56": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0x7bB09902e1366a32eD984F6E17BC2666D8B89F4B",
+        "UniswapV3Adapter": "0xaF55B391E3640fC80e34Ba3ef9965ceaFa83d157",
+        "UniswapV4Adapter": "0x89726Dc93df4B37f635648eF711085973889F819",
+        "PancakeV2Adapter": "0x72d5FB6A47F31Cf8d08ea46Ffb263314DDB14A2d",
+        "PancakeV3Adapter": "0x4c3e9C9f889D0ed98eaf606f2F18414F7fef27a8",
+        "FstSwapV2Adapter": "0x4Dd19923971f3A6Dcc65715c37d7715e02Ec6458",
+        "InfinityCLAdapter": "0xe774Db85795B3C906EF0b56d96B884B1B602267a",
+        "InfinityBinAdapter": "0xe14dC22536Bf95d90A3BaFc3137aae002a24Ec88",
+        "FourMemeCurveAdapter": "0xdf690269f6f5eC002bF53875e9D7Ed978cd862E1",
+        "OpenFourCurveAdapter": "0x82cB3059cDa3C91516AA905e09038a826E8E2D40",
+        "CheeseCurveAdapter": "0x0E0e5C83A1859Ad975c3fb9e3077D8FA22B23E1A",
+        "FlapCurveAdapter": "0x97943e85b32Ccf57845Ddf4a35654E6F39275674",
+        "GeniusCurveAdapter": "0x277d51335424A20dcb131093cd24B4fd79424187",
+        "MetricAdapter": "0x002898d1E79DA3f1e7c58C3AE2a93508f5B81747"
+      }
+    },
+    "196": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309",
+        "UniswapV3Adapter": "0xc2366a13CD696E2FA9a71E7E5891f5746e31E4f7",
+        "UniswapV4Adapter": "0x55B192B001B052d9Cff5Dba5B1011485A5F66066",
+        "PotatoV2Adapter": "0x1Ff0Fb4EA4e03be48b29de62E7EA20c254608B0c",
+        "DyorV2Adapter": "0x7884240E56173A4f4e7F37f89B1fc696CB94aC1d",
+        "AlgebraV1Adapter": "0x4e426e3306881A34617e31EB4F231E43b061D0E5"
+      }
+    },
+    "4663": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0xf3C86a2c19dECA4Fa4FAF11Ccfd5395EF234e539",
+        "UniswapV3Adapter": "0xAd95B1317FC5abD091422B12c205c81e80869870",
+        "UniswapV4Adapter": "0xe06bD9E9748C08465d424971e62ca0CD3d373D5E",
+        "PonsV2CurveAdapter": "0x378391523193127802735763d7Af5e9e758Df28f",
+        "FlapCurveAdapter": "0x065FF009D0D7787aA8d3bdA2Facd6A4c53bDF022",
+        "MetricAdapter": "0xD62f398Be85e78c346EaF4e47A4976CaE90e4225"
+      }
+    },
+    "8453": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+        "UniswapV3Adapter": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+        "UniswapV4Adapter": "0x81fe675356604698d9E87EAd504C722f0Aab65f2"
+      }
+    },
+    "42161": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "UniswapV3Adapter": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+        "UniswapV4Adapter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b"
+      }
+    },
+    "860621": {
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "adapters": {
+        "UniswapV2Adapter": "0xa071BD78Af46729bc4ec789839E42974e506a1d1"
+      }
+    }
+  }
+}

@@ -98,6 +98,7 @@ export interface AggregatorDeployment {
     FourMemeCurveAdapter?: Address;
     OpenFourCurveAdapter?: Address;
     CheeseCurveAdapter?: Address;
+    GeniusCurveAdapter?: Address;
   };
 }
 export type RouteSelector = (request: RouteSearchRequest, candidates: Candidates, exactOutput: boolean) => {

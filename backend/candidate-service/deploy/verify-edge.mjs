@@ -120,9 +120,10 @@ try{
     const origins=['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
-      for(const route of ['/v3/quote']){
-        const response=await request({ip:`127.0.1.${i+1}`,route,headers:{origin,referer:`${origin}/swap`}});
+      for(const route of ['/v3/quote','/quote/config']){
+        const response=await request({ip:`127.0.1.${i+1}`,route,method:route==='/quote/config'?'GET':'POST',headers:{origin,referer:`${origin}/swap`}});
         assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
+        assert.equal(response.headers['cache-control'],'no-store');
         const preflight=await request({route,method:'OPTIONS',headers:{origin}});
         assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
       }
@@ -149,6 +150,15 @@ try{
     assert.ok(before.every(r=>r.status===204));
     const after=await Promise.all(Array.from({length:10},()=>request({ip})));
     assert.ok(after.every(r=>r.status===200));
+  });
+  await check('配置 GET 与报价 POST 共用额度、禁止非 GET 配置请求',async()=>{
+    assert.equal((await request({route:'/quote/config'})).status,405);
+    assert.equal((await request({route:'/quote/config',method:'GET',headers:{origin:'https://evil.invalid'}})).status,403);
+    const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.2.2',target:i%2?port:alternate,
+      route:i%2?'/quote/config':'/v3/quote',method:i%2?'GET':'POST'})));
+    const accepted=rows.filter(r=>r.status===200).length;
+    assert.ok(rows.every(r=>[200,429].includes(r.status)));assert.ok(accepted>=10&&accepted<=20);
+    return {accepted,rejected:rows.length-accepted};
   });
   await check('同 IP 超限、跨端口共享、429 可读及伪造转发头不能绕过',async()=>{
     const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.3.1',target:i%2?port:alternate,route:'/v3/quote',

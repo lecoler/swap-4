@@ -17,6 +17,7 @@ import { candidateRpcUrls } from './rpc-config.mjs';
 import { candidateRpc } from './rpc';
 import { SharedWork } from './work';
 import { FILL_HISTORY } from './storage';
+import { quoteConfig } from './adapter-config';
 
 async function verifyRpc() {
   // Program-only secret loading. Reports identify nodes by ordinal, never URL.
@@ -74,6 +75,14 @@ async function inspectRpcHealth(){
 }
 
 async function main(){
+  if(process.argv.includes('--quote-config')){
+    const endpoint=process.argv.includes('--public')?'https://api.muskswap.ai':'http://127.0.0.1:18066';
+    const response=await fetch(`${endpoint}/quote/config`,{headers:{origin:'http://192.168.31.200:3000','user-agent':'MuskSwapDeploymentCheck'},signal:AbortSignal.timeout(10000)});
+    if(!response.ok||!response.headers.get('cache-control')?.includes('no-store'))throw Error();
+    const config=await response.json() as typeof quoteConfig;
+    if(JSON.stringify(config)!==JSON.stringify(quoteConfig))throw Error();
+    console.log(JSON.stringify({check:'quote-config',chains:Object.keys(config.chains).map(Number),adapters:Object.values(config.chains).reduce((n,c)=>n+Object.keys(c.adapters).length,0),noStore:true}));return;
+  }
   if(process.argv.includes('--rpc-health'))return inspectRpcHealth();
   if(process.argv.includes('--rpc-check'))return verifyRpc();
   const option=(name:string,fallback:string)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;

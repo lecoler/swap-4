@@ -17,6 +17,7 @@ import { BSC_MARKET_DEPLOYMENT } from './deployments/bsc';
 import { BSC_GENIUS_DEPLOYMENT } from './deployments/bsc-genius';
 import { createBscMarketConfig } from './config/bsc-markets';
 import metricPrices from './deployments/metric-prices.json';
+import { applyMarketAdapterConfig } from './adapter-config';
 
 export function createRobinhoodMarketConfig(deployment: MarketDeployment): MarketConfig {
   const sources = robinhoodMarketSources(deployment.contracts as MarketReaders);
@@ -51,6 +52,10 @@ function baseMarketConfig(chainId: number): MarketConfig | undefined {
 }
 
 export function getMarketConfig(chainId: number): MarketConfig | undefined {
+  const config = getStaticMarketConfig(chainId);
+  return config && applyMarketAdapterConfig(config);
+}
+export function getStaticMarketConfig(chainId: number): MarketConfig | undefined {
   const config = baseMarketConfig(chainId);
   const prices = (metricPrices as Partial<Record<number, { marketLens: string; classifier: string; address: `0x${string}`; revision: string }>>)[chainId];
   if (!config || !prices) return config;

@@ -1,3 +1,4 @@
+import './adapter-config';
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
 import { getAggregatorDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/config';
 import { bscSourceProfile, BSC_DISCOVERY_POLICY } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/bsc';

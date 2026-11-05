@@ -1,4 +1,6 @@
 import Fastify from 'fastify';
+import { quoteConfig } from './adapter-config';
+import { ADAPTER_CONFIG_CHANGED } from '../../src/ecosystems/evm/domains/swap-aggregator/adapter-config';
 import { isAddress } from 'viem';
 import { parseCandidates,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateService } from './service';
@@ -37,6 +39,7 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
 }
 export function candidateApp(resolve:(chainId:number,metric?:boolean)=>CandidateService,resolveQuote?:(chainId:number,metric?:boolean)=>QuoteService,candidateBenchmark=false,report:Reporter=logReport){
   const app=Fastify({logger:false,bodyLimit:256*1024});
+  app.get('/quote/config',async(_request,reply)=>reply.header('cache-control','no-store').send(quoteConfig));
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});
   // Only the local comparison harness exposes raw candidates. Production
@@ -62,9 +65,9 @@ export function candidateApp(resolve:(chainId:number,metric?:boolean)=>Candidate
       const deployment=quoteDeployment(input.chainId,input.metric===true),adapters=new Set([
         ...Object.entries(deployment.contracts).flatMap(([name,value])=>name.endsWith('Adapter')&&value?[value.toLowerCase()]:[]),
         ...Object.values(deployment.sourceAdapters??{}).map(a=>a.toLowerCase()),...(deployment.routerMarkets??[]).map(m=>m.adapter.toLowerCase())]);
-      for(const boundary of [input.first,input.last])if(boundary.enabled&&boundary.internalMarket&&!adapters.has(boundary.adapter.toLowerCase()))throw Error('UNSUPPORTED_BOUNDARY');
+      for(const boundary of [input.first,input.last])if(boundary.enabled&&boundary.internalMarket&&!adapters.has(boundary.adapter.toLowerCase()))throw Error(ADAPTER_CONFIG_CHANGED);
       service=resolveQuote(input.chainId,input.metric===true);
-    }catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
+    }catch(error){return reply.code(400).send({error:error instanceof Error&&error.message===ADAPTER_CONFIG_CHANGED?ADAPTER_CONFIG_CHANGED:'INVALID_REQUEST_OR_CHAIN'});}
     const controller=new AbortController(),stream=new CandidateStream(controller.signal);
     const context={chainId:input.chainId,requestId:input.requestId,streamId:request.id};
     const elapsed=()=>Math.round(performance.now()-started);
