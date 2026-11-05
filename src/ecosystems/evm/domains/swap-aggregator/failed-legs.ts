@@ -10,7 +10,10 @@ import { getCachedTokenMetadata } from '../tokens/token-metadata-cache';
 import { aggregatorRoutePresentation } from './route-details';
 import { formatTokenSymbol } from '../../../../shared/format/token-symbol';
 
-export const FAILED_LEG_ABI = parseAbi(['error LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)']);
+export const FAILED_LEG_ABI = parseAbi([
+  'error LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)',
+  'error SwapLegFailed(address adapter,bytes32 hopId,address tokenIn,address tokenOut,bytes reason)',
+]);
 export const FAILED_LEG_TTL_MS = 60_000;
 const PAIR = parseAbiParameters('address');
 interface FailedLeg { adapter: Address; pool: Address; tokenIn: Address; tokenOut: Address }

@@ -5,23 +5,23 @@ import type { TaxSimulatorDeployment } from '../tax-simulator-config';
 
 export const PGP_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
   "chainId": 860621,
-  "revision": "pgp-ce5f1a3c8561-20fFFAbc",
+  "revision": "pgp-ce5f1a3c8561-20fFFAbc:pgp-adapter-failures-4697f84972ef",
   "abiRevision": "-f036d871f0d5-",
   "contracts": {
     "SwapExecutor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
     "CandidatePools": "0xd8E86f547dfD20328536F80db59aAE73D800037E",
     "FixedRouteQuoter": "0x0Ec88866b53e04d61f196b6127bc566e234133F2",
     "PathQuoter": "0x8b81F288E65c62A6dBdf980bd2771425ef288d6C",
-    "UniswapV2Adapter": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+    "UniswapV2Adapter": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
   },
   "poolSnapshots": true,
   "snapshotPages": true,
   "identitySnapshots": true,
   "sourceAdapters": {
-    "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+    "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
   },
   "adapterMetadata": {
-    "0x8d0cb8a0d169f0f5425d882ede7ba230b5927a48": {
+    "0xa071bd78af46729bc4ec789839e42974e506a1d1": {
       "label": "PGPSwap V2",
       "protocolType": 2,
       "fee": 3000,

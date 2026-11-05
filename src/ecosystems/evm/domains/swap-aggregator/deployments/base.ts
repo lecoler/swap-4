@@ -5,15 +5,15 @@ import type { TaxSimulatorDeployment } from '../tax-simulator-config';
 
 export const BASE_AGGREGATOR_DEPLOYMENT: AggregatorDeployment = {
   "chainId": 8453,
-  "revision": "base-f036d871f0d5-20fFFAbc",
+  "revision": "base-f036d871f0d5-20fFFAbc:base-adapter-failures-4697f84972ef",
   "contracts": {
     "SwapExecutor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
     "CandidatePools": "0xE1710aFa506B405F99A8c6800087a63aab00148D",
     "FixedRouteQuoter": "0xE0Fa78dd51337B6264aFF628FfA87E05ff288dcD",
     "PathQuoter": "0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3",
-    "UniswapV2Adapter": "0xF00de63a01121BBCD7f13327DA8E48d99e2Df595",
-    "UniswapV3Adapter": "0x3Fe31E0Ce487fE9186cc0419f41b920a988Aeb0B",
-    "UniswapV4Adapter": "0xd8E86f547dfD20328536F80db59aAE73D800037E",
+    "UniswapV2Adapter": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+    "UniswapV3Adapter": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+    "UniswapV4Adapter": "0x81fe675356604698d9E87EAd504C722f0Aab65f2",
   },
   "poolSnapshots": true,
   "snapshotPages": true,

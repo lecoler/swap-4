@@ -2,19 +2,19 @@
   "1": {
     "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
     "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
-    "adapter": "0x394CD0f51F9E4351bADE4fF023E003F930195938",
-    "revision": "ethereum-metric-c7aa8624bf67"
+    "adapter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+    "revision": "ethereum-metric-c7aa8624bf67:ethereum-adapter-failures-4697f84972ef"
   },
   "56": {
     "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
     "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
-    "adapter": "0x4Be709EBe00aBbb08Aab423D6F7d1e20668C6F0b",
-    "revision": "bsc-metric-c7aa8624bf67"
+    "adapter": "0x002898d1E79DA3f1e7c58C3AE2a93508f5B81747",
+    "revision": "bsc-metric-c7aa8624bf67:bsc-adapter-failures-4697f84972ef"
   },
   "4663": {
     "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
     "factory": "0x2a53833cc95548cf52c7b159110e22d3a9018f32",
-    "adapter": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
-    "revision": "robinhood-metric-c7aa8624bf67"
+    "adapter": "0xD62f398Be85e78c346EaF4e47A4976CaE90e4225",
+    "revision": "robinhood-metric-c7aa8624bf67:robinhood-adapter-failures-4697f84972ef"
   }
 }

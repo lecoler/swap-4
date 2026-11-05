@@ -13,6 +13,6 @@ const decoder = createContractErrorDecoder({
   messages: {
     INPUT_LIMIT_EXCEEDED: 'The required input exceeds the maximum payment.',
   },
-  resolveDecoded: (name, args): ContractErrorResolution | undefined => name === 'LegExecutionFailed' ? decoder.resolve(args?.[4]) : undefined,
+  resolveDecoded: (name, args): ContractErrorResolution | undefined => name === 'LegExecutionFailed' || name === 'SwapLegFailed' ? decoder.resolve(args?.[4]) : undefined,
 });
 export const resolveAggregatorContractError = decoder.resolve;

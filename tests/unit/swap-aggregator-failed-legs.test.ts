@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { encodeAbiParameters, encodeErrorResult, encodeFunctionResult, getAddress, parseAbi, parseAbiParameters, type Address } from 'viem';
+import { encodeAbiParameters, encodeErrorResult, encodeFunctionResult, getAddress, keccak256, parseAbi, parseAbiParameters, type Address } from 'viem';
 import { FAILED_LEG_ABI, FAILED_LEG_TTL_MS, FailedLegNoRouteError, FailedLegRecoveryError, clearFailedLegsForTests, excludeFailedLegs,
   failedLegScope, hasBlockedPlan, isBlockedLeg, recordFailedLeg } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
 import { AggregatorQuoteSource } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
@@ -86,6 +86,12 @@ it('does not guess a leg from raw revert text, empty/OOG errors or an identity o
     expect(recordFailedLeg(error, raw())).toBe(false);
   }
   expect(resolveAggregatorContractError(failure())?.code).toBe('SAFE_ERC20_TRANSFER');
+});
+
+it('decodes the original cause of a protocol-independent leg error without restoring client exclusion for v3', () => {
+  const error={data:encodeErrorResult({abi:FAILED_LEG_ABI,errorName:'SwapLegFailed',args:[leg.adapter,keccak256(leg.data),leg.tokenIn,leg.tokenOut,original]})};
+  expect(resolveAggregatorContractError(error)?.code).toBe('SAFE_ERC20_TRANSFER');
+  expect(recordFailedLeg(error,raw())).toBe(false);
 });
 
 it('removes dead continuations without turning their prefix into a valid terminal route', () => {
