@@ -35,9 +35,15 @@ schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，
 
 Uniswap 双输出来源和六链服务端来源适配已发布。服务端来源按 `chains.ts` 的实测能力表独立配置；不直接继承浏览器省略的来源。V2/V3 地址与 V4 PoolId 本地核验，完整路线和池图分别进入既有流程；GoPlus 地址提示在同次批量调用读取身份及深度。源失败独立冷却，不追加补查请求。
 
+第三方成功缓存、跨服务实例合并、GoPlus 业务错误、连续 429 退避及 Pancake 前台/后台期限统一见[第三方发现与调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#第三方发现与刷新)。缓存保持 5 秒；晚到结果不续期旧深度，不改变池和候选筛选规则。诊断使用请求键哈希及固定分类，不记录 URL、响应正文或凭据。
+
+RPC 节点隔离、后台恢复与 Redis 状态规则见[RPC 均衡与故障接续](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#rpc-均衡与故障接续)。在服务器应用目录运行 `node dist/verify-service.mjs --rpc-health` 可只读查看已配置节点的持久隔离记录；仅输出链、序号和状态字段，不请求 RPC、不修改隔离状态、不显示节点 URL。记录缺失不等于该节点已通过探测，当前运行状态结合分类日志核对。
+
 DexPaprika 的 X Layer 池来源已部署启用，服务器认证查询和公网 EI/EO 报价已通过核验。接口、身份和分页边界见[来源规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)。只读工具 `test/sources.live.test.ts` 支持 `CANDIDATE_LIVE=1`、`CANDIDATE_CHAIN=196`、`CANDIDATE_SOURCE=dexpaprika` 和 `CANDIDATE_TOKEN`，由进程加载认证项；输出 HTTP 次数、来源耗时及本地身份通过数量，不加载数据库、不调用链上 RPC。`CANDIDATE_REPORT` 可指定 `.tmp` 内尚不存在的报告路径。
 
 `fast-quote.ts` 提供后端独立快报：BSC 复用旧 QuoteFacade 的路线发现并按当前合约重报，其余五链使用 FastPathQuoter。快报和完整寻优并行，返回路线中的池直接补入本轮候选和目录缓存；不等待前端下一次 `knownPools`。去重、固定边界、子母币和深度时效见[快报规则](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#后端独立快报与池来源)。前端仍只有同一条 v3 流，PGP 不变。
+
+有效 v3 请求按进程内 `streamId` 和 `requestId` 关联。首个有效 `quote` 写入服务端响应流后记录 `QUOTE_FIRST_SENT.firstQuoteMs`，从进入报价处理器开始计时。`history` 提示不计首报。每条流只记录一次 `QUOTE_STREAM_FINISHED`，包含结束原因（COMPLETED、CLIENT_CLOSED 或 STREAM_ERROR）、总耗时、首报耗时及 `hasQuote`。未发首报时首报耗时为 null，正常 end 另有来源和评估完成标志。浏览器实际出数用 UI 计时核验。回滚诊断记录四字节选择器及本地 ABI 错误名或固定分类，可识别标准 Panic 码和部分已知原因。请求 ID 除常用哈希和 UUID 外以摘要关联，回滚参数与原始错误文本不写日志。
 
 ## 子图后台补池
 
@@ -74,6 +80,10 @@ DexPaprika 的 X Layer 池来源已部署启用，服务器认证查询和公网
 Redis 独立维护使用 [prepare-redis.sh](deploy/prepare-redis.sh)，与 [redis-stable.list](deploy/redis-stable.list)、[redis-stable.pref](deploy/redis-stable.pref) 一同置于数据库服务器的维护目录。先 `bash prepare-redis.sh --download` 核验签名来源并下载固定版本，检查隔离实例兼容性和回滚备份后再 `--install`；安装器限制软件包变更为 `redis-server`、`redis-tools`，不升级 MySQL，也不自动重启自定义服务。确认安装成功后单独重启 `muskswap-redis.service`，核对运行二进制及认证/键权限、Lua 原子写、五秒过期和公网 v3；不能仅凭磁盘包版本判定已生效。官方源仅优先选取 8.10 系列，升级目标版本和签名指纹在脚本中明确固定。不要启用默认 `redis-server.service`，也不要执行无关软件包的批量升级或自动清理。
 
 应用使用独立 Node 24、非 root systemd 用户，单实例监听 127.0.0.1:18066。`Restart=on-failure`、`RestartSec=5`，已启用开机自启，不使用 PM2。公开产物按 release 上传；以正常业务入口拒绝无效请求的 400 检查启动，失败恢复上一代码版本，不新增健康接口。数据库 schema 是首次空库初始化；不自动回滚表结构或密码。默认预览和 `--package` 不联网部署；`--apply` 不广播合约、不切前端。
+
+服务内存预算、主线程/计算线程上限及每分钟 `RUNTIME_MEMORY` 观测字段统一见[内存预算与观测](server.md#内存预算与观测)。运行时升级后需复验实际堆上限；增加 Node 全局堆参数可能覆盖计算线程限制。
+
+公网报价验收复用 `dist/verify-service.mjs --public`；`--timeout-ms=90000` 可延长工具等待完整流的时间（默认 40 秒，最多 120 秒），只影响验收客户端，不改变服务端任务预算。首报与末尾 `end` 分别核验，不能把已有报价的长尾寻优当作首报超时。
 
 报价入口规则由 `deploy/deploy-edge.ps1 -Phase tls -Site candidate` 预览，发布时加 `-Apply`，使用 `candidate-request-filter.conf`、`candidate-cors.conf`、`candidate-real-ip.conf` 和报价专属限流区；脚本校验失败恢复原配置。发布需同时确认应用、线程产物和 Nginx 规则，单独 `--apply-code` 不改变 IP 额度。安装器在切换 release 前检查并实际启动独立计算线程；缺失线程产物不得切换。保留 `fafafa` 独立站点与旧代理配置。
 

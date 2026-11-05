@@ -74,13 +74,17 @@
 
 前端的 MARKET_SELECTION_REQUIRED/市场来源缺失阻止报价准备；MARKET_V3_FEE_UNCONFIGURED 表示配置中没有能计算得到已识别池地址的 fee，不能退回默认费率。Flap payer 接收能力由模式和最终载荷处理，不改变主入口开放 recipient 的接口。平台迁移或报价失败保留官方回退，不能通过反复重探身份掩盖错误。
 
-## V2 失败腿恢复
+## 失败腿定位与恢复
 
 六链当前产品已接入后端 v3，由后端在本轮批量逐腿寻优中检测并筛选失败项。`serverQuote` 报价及其固定刷新跳过前端临时排除和预检失败后的自动恢复寻优，保留正常错误提示、固定刷新和提交前 Gas 预检。职责边界见[前端接入说明](backend-candidate-service-plan.md#前端失败检测与重新报价机制的移除)；静态站点发布单独核对。
 
 下述 60 秒临时排除只适用于未使用 `serverQuote` 的本地流程及显式对照工具，不能据此给 v3 产品恢复重复检测或重新报价。
 
-`LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)` 仅包装 V2 适配器实际 `Pair.swap` 的回滚，不把段号当作单腿身份，不改变交易结算、预算及原子回滚。主入口继续透传；V3/V4/Infinity 未增加这一定位能力，不能仅凭通用错误推断具体失败腿。
+`LegExecutionFailed(address adapter,address pool,address tokenIn,address tokenOut,bytes reason)` 包装 V2 适配器实际 `Pair.swap` 的回滚，继续兼容已部署的 BSC Pancake V2。
+
+已部署的统一适配器版本另用 `SwapLegFailed(address adapter,bytes32 hopId,address tokenIn,address tokenOut,bytes reason)`；`hopId=keccak256(hopData)`，包含完整池身份、Hook/扩展数据及配套方向。V3/Pancake V3/Algebra 定位实际失败的池，EO 递归回调保留内层失败身份；V4/Infinity 的单池段、Metric 和内盘定位本次协议调用。V4/Infinity 多池 Router 段继续透传通用回滚，不猜测失败池；后端逐腿执行探测可单独定位。升级范围与发布边界见[适配器失败腿升级](adapter-failure-upgrade.md)。
+
+后端 `LegFailure` 同时识别两种错误，只有适配器、完整单腿数据、方向均匹配才排除本轮该腿。供款、授权、余额、回调校验、数量限额、空回滚及 Gas 不足不作为坏池证据；`CallbackPaymentFailed(bytes)` 仅隔离适配器回调付款失败，在最外层还原原始错误。每个探测项均回滚，不改主入口、余额或授权。标准 Router 的 `ExecutionFailed(uint256,bytes)` 检查内层原因。
 
 前端仅在用户点击交易后、对交易主入口的 Gas 预检捕获该错误，且 adapter、池、方向均匹配提交计划时，临时排除该腿 60 秒。范围包含链、部署版本、账户、收款人、交易币对、EI/EO 和本次数量；不持久化为全局黑名单。不接受空回退，也不因授权、余额、限流、拒签或后台测税失败触发排除。
 
@@ -88,7 +92,7 @@
 
 快报、缓存路线、普通路线和 Layered DAG 均服从排除；同一池反向交易及其他池保留。已收齐且仍在 60 秒内的同上下文候选图可直接复用，仅重新报价；否则沿原候选流程获取。迟到结果不能恢复失败腿。本地池图排除后无路线的 `AGGREGATOR_NO_SOURCE_ROUTE` 作为空候选阶段继续等待后续来源，不直接展示，也不覆盖真实 RPC 故障。候选完整比较后无替代路线时提示“已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。”，清除旧报价、被动金额和可执行交易，禁用交易按钮；来源未完成或 RPC 失败仍按报价未完成/网络错误处理，不当作确定无路，也不触发立即循环重查。换路结束本次提交意图，只触发报价刷新，用户须确认新报价并再次点击，不自动重发交易。
 
-代码入口：`failed-legs.ts`、模式 `index.tsx`、`quote-source.ts`。BSC Pancake V2 已部署并回读核验，地址见[链级说明](bsc.md#v2-有效入金)；前端已接入相应错误解析；是否采用本地临时排除由上述 serverQuote 边界决定，静态站点版本另核对。其他未替换的 V2 适配器仍返回原错误；旧地址的通用回滚不会被猜测成具体腿。
+代码入口：`LegProbeQuoter.sol`、`LegFailure.sol`、后端 `probe-client.ts`、`quote-service.ts`；本地恢复为 `failed-legs.ts`、模式 `index.tsx`、`quote-source.ts`。BSC Pancake V2 继续复用[原核验地址](bsc.md#v2-有效入金)，其他 36 个适配器的当前地址见[七链升级清单](adapter-failure-upgrade.md)。后端已发布，前端配置已同步；静态站点需另行发布。PGP 保持本地 V2 和既有临时排除，不接入后端 v3。
 
 ## 外部错误与非合约失败
 

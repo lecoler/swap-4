@@ -1,6 +1,6 @@
 # 候选服务服务器
 
-应用核验日期：2026-10-23。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。Uniswap 来源认证及 [X Layer DexPaprika 池来源](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)已启用，PGP 不接入；静态站点版本独立核验。数据库网络、认证与容量配置沿用现有值。
+应用核验日期：2026-10-26。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。第三方跨实例共享、GoPlus 业务状态校验、连续 429 退避和 Pancake 有界后台完成已发布，边界见[第三方发现与调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#第三方发现与刷新)。Uniswap 来源认证及 [X Layer DexPaprika 池来源](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)已启用，PGP 不接入；静态站点版本独立核验。数据库网络、认证与容量配置沿用现有值。
 
 七天历史路线缓存已随后端部署，使用 Redis 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
 
@@ -99,7 +99,29 @@ API 的 HTTP 与 HTTPS 站点均从 `/var/lib/letsencrypt` 提供 `/.well-known/
 
 ## 进程保活
 
+RPC 持续故障隔离、后台恢复检查和 Redis 重启恢复已发布，规则与日志分类见[RPC 均衡与故障接续](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#rpc-均衡与故障接续)。已在真实暂停的 BSC 节点上验证隔离及服务重启后保留状态，公网 EI/EO 继续返回；节点恢复后的自动回归通过受控测试验证，不代表该暂停节点已恢复。运维记录不改变五秒业务缓存，不新增公开健康接口。
+
 继续使用 `muskswap-candidate.service`：非 root 用户 `muskcandidate`、`Restart=on-failure`、`RestartSec=5`，开机自启；没有切换 PM2。Node 保持单实例和两个计算线程。已受控终止主进程验证自动恢复，状态通过 `systemctl status muskswap-candidate` 查看；部署使用无效业务请求的预期 400 及真实报价流验收，不提供健康接口。
+
+### 内存预算与观测
+
+应用的 `MemoryMax=4G` 限制包含主线程、两个计算线程、Buffer 和其他进程内存；不预先占满 4 GiB。应用主机实际内存约 7.38 GiB，Java 后台常驻约 1 GiB，数据库在独立主机；按 4 GiB 应用预算仍为其他进程和系统留约 3.38 GiB，后续增加服务时需重新核算。
+
+启动命令保持不设置全局 `--max-old-space-size`。同一 Node 24.22.1 在 4 GiB cgroup 下实测主线程 `heap_size_limit` 为 2,240 MiB；两个计算线程继续使用 `maxOldGenerationSizeMb:256`，各自总堆上限实测 448 MiB。三者合计 3,136 MiB，服务总额度内余约 960 MiB 供其他内存使用；这些是上限预算，不能相加当前使用量和上限。Node 版本或 cgroup 改动后须复验。
+
+全局 `--max-old-space-size=2048` 会覆盖工作线程的独立老生代限制，即使 `execArgv:[]` 也不能保留原限制；已用同版本隔离探针验证。修改启动参数前必须同时核对工作线程实际堆上限，不能只检查主线程。
+
+曾发生 V8 堆耗尽并以 `6/ABRT` 退出，systemd 随后自动恢复。原 2 GiB cgroup 下默认主线程总堆约 1,120 MiB；主机仍有可用内存不代表 V8 可越过自己的上限。扩大预算不能证明不存在对象积累，需结合自然流量观察 GC 后占用是否稳定。
+
+`memory-monitor.ts` 启动时、每 60 秒及正常关闭时记录 `RUNTIME_MEMORY`：整个进程 RSS、主线程堆/external/ArrayBuffer、活动报价及计算数量；`workerMemory` 分别记录两个计算线程的堆、major GC 和采样时间，不能再次累加进程 RSS。`lastMajorGcHeapUsedBytes` 是最近一次 major GC 观察回调取样，回调可能晚于实际 GC 结束；需结合 `lastMajorGcSampleAt` 判断新旧，不当作精确 GC 结束值。
+
+`resources` 只记录计数与任务年龄：来源结果/分页/币对缓存、共享任务及 RPC 队列、各链候选/连接范围缓存、池深度任务、待写库与历史写入、SQL/Redis 操作及超时次数。`mysqlWaiting` 包含超时后尚未取得连接的原驱动排队项；迟到连接立即归还，不再执行旧查询。日志不含请求参数、凭据或池对象，不强制 GC、不生成堆快照。
+
+只读汇总工具：`node backend/candidate-service/deploy/inspect-memory.mjs --since=<带时区的 ISO 时间> --output=.tmp/backend-candidates-validation/memory-audit.json`。复用固定 SSH 主机读取应用数值日志及数据库预编译语句统计，不访问环境文件内容、不输出 SQL 正文；数据库认证文件仅由 MySQL 客户端正常使用。
+
+短期候选、连接范围、来源结果及分页/币对提示由 `cache-maintenance.ts` 每秒清理已过期引用，并在不同缓存所有者之间让出 I/O；5 秒有效期、原观测时间、池身份与数据库记录均不改变。写库确认去重表每批成功后保持最多 20,000 项，不等整轮写入空闲。
+
+MySQL 维持 8 条连接和既有 128 项等待上限，预编译语句缓存明确为每连接 128 条（合计最多 1,024 条）；淘汰只关闭 SQL 语句，不删业务记录。`storage-io.ts` 对取连接及单次 SQL/事务批次分别设置 3 秒期限，SQL 超时销毁该连接与底层 socket，不复用未确定状态的事务。Redis 每次操作/批次同样为 3 秒；无回复时销毁共享连接使全部待响应操作结束，统一重连一次，不自动重放执行结果不确定的命令。离线仍快速失败，不新增业务等待队列；既有幂等持久化后续重试机制保持不变。
 
 v3 报价与 RPC 均衡于 2026-10-21 发布，旧 v2 已移除。服务器各链共 26 个配置节点中，25 个通过链 ID 与代码覆盖验证；Ethereum 第 2 个节点当次返回 HTTP 403，运行时隔离并接续其他节点，不据此修改用户凭据。该结果是发布时观测，不是永久可用性保证。
 
