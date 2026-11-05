@@ -5,6 +5,8 @@ import type { EvmChainSelectionCapability, ChainPoolSelectionPlan } from '../../
 import type { Address } from 'viem';
 import { checkAborted } from '../../../../../../shared/async/abort';
 import { warmPoolQuoteConnection } from './pool-sources/connection';
+import { QuoteConfigError, assertAdapterConfig, quoteConfigReady, waitForQuoteConfig } from '../../../../domains/swap-aggregator/adapter-config';
+import { quoteConfigMessage } from './quote-config-message';
 
 const key = (chainId:number, a:string, b:string) => `${chainId}:${a.toLowerCase()}:${b.toLowerCase()}`;
 const tasks = new WeakMap<ChainPoolSelectionPlan, Promise<MarketSelection>>();
@@ -15,6 +17,7 @@ export const AGGREGATOR_ORDINARY_SELECTION_CAPABILITY: EvmChainSelectionCapabili
 };
 const generations = new Map<string, ChainPoolSelectionPlan>();
 export function selectedMarkets(chainId:number, a:Address, b:Address):MarketSelection | undefined {
+  if (!quoteConfigReady()) return undefined;
   const client = getMarketClient(chainId);
   const input = client?.peek(a), output = client?.peek(b);
   return client && input && output ? marketSelection(client, input, output) : undefined;
@@ -22,6 +25,8 @@ export function selectedMarkets(chainId:number, a:Address, b:Address):MarketSele
 
 /** Quotes and selection share the token-level classifier flight, including reverse pairs. */
 export async function prepareMarketSelection(chainId:number, a:Address, b:Address, signal?:AbortSignal):Promise<MarketSelection> {
+  if (!quoteConfigReady()) await waitForQuoteConfig(chainId);
+  assertAdapterConfig(chainId);
   checkAborted(signal);
   const client = getMarketClient(chainId);
   if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
@@ -38,13 +43,18 @@ export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
   buildPoolSelectionPlan(input) {
     const plan:ChainPoolSelectionPlan = { items: [], defaultPoolKinds: {}, detectTokens: [] };
     if (input.skipPoolDetection) return plan;
-    const client = getMarketClient(input.chainId);
-    if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
     warmPoolQuoteConnection();
     const [a, b] = input.tokens.map((t) => t.address as Address);
     generations.set(key(input.chainId, a, b), plan);
     while (generations.size > 64)generations.delete(generations.keys().next().value!);
-    const task = client.classify([a, b]).then((values) => marketSelection(client, values[0], values[1]));
+    const classify = async () => {
+      assertAdapterConfig(input.chainId);
+      const client = getMarketClient(input.chainId);
+      if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
+      const values = await client.classify([a, b]);
+      return marketSelection(client, values[0], values[1]);
+    };
+    const task = quoteConfigReady() ? classify() : waitForQuoteConfig(input.chainId).then(classify);
     tasks.set(plan, task);void task.catch(() => undefined);
     return plan;
   },
@@ -56,6 +66,6 @@ export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
       return { poolKinds: {}, mode: selected.internal ? 'swap-aggregator-internal' : 'swap-aggregator', executionReady: selected.ready,
         recipientPolicy: selected.supportsRecipient ? 'custom' : 'payer',
         warning: selected.ready ? undefined : t('Quote preview is unavailable. Please try again.') };
-    } catch { return { poolKinds: {}, executionReady: false, warning: t('Quote preview is unavailable. Please try again.') }; }
+    } catch (error) { return { poolKinds: {}, executionReady: false, warning: error instanceof QuoteConfigError ? quoteConfigMessage(error) : t('Quote preview is unavailable. Please try again.') }; }
   },
 };

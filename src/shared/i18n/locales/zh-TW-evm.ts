@@ -143,6 +143,8 @@ export const zhTWEvm: LocaleMessages = {
   "Enter an amount first.": "請先輸入金額。",
   "Select trade tokens first.": "請先選擇交易代幣。",
   "Quote preview is unavailable. Please try again.": "預覽報價暫不可用，請重試。",
+  "Quoting has been updated. Please refresh the page and request a new quote.": "報價功能已更新，麻煩重新整理頁面，再重新報價。",
+  "Unable to load quote configuration. Please refresh the page and try again.": "報價設定載入失敗，麻煩重新整理頁面後重試。",
   "Too many requests. Try again later.": "請求過快，請稍後再試。",
   "No usable liquidity is available.": "暫無可用流動性。",
   "Quote failed. Try again later.": "報價失敗，請稍後重試。",

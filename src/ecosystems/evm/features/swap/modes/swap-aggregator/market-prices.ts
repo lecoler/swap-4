@@ -10,6 +10,7 @@ import { hasMarketField, MarketField } from '../../../../domains/swap-aggregator
 import type { QuoteResult } from '../../../../domains/quotes/quote-source';
 import { isAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { quotedPriceLegs, quotePricePath, quotePriceBridgeTokens } from '../../../../domains/swap-aggregator/quote-price-path';
+import { quoteConfigReady, waitForQuoteConfig } from '../../../../domains/swap-aggregator/adapter-config';
 
 type PriceContext = { quoteResult?: QuoteResult };
 function quotedRoute(chainId:number, context?:PriceContext) {
@@ -39,6 +40,13 @@ const priceBasis = (scope:string, market:Classification | undefined, path:readon
   stableHash([market?.marketRef ?? null, market?.readStatus ?? 0, market?.launchStage ?? 0,
     market?.executionProtocol ?? 0, market?.quoteToken ?? null, path ?? null, pricePathState(scope, path)]);
 export function subscribePriceChanges(chainId:number, tokens:readonly Token[], listener:() => void, context?:PriceContext):() => void {
+  if (!quoteConfigReady()) {
+    let stopped = false, unsubscribe: (() => void) | undefined;
+    void waitForQuoteConfig(chainId).then(() => {
+      if (!stopped) { unsubscribe = subscribePriceChanges(chainId, tokens, listener, context);listener(); }
+    }).catch(() => undefined);
+    return () => { stopped = true;unsubscribe?.(); };
+  }
   const client = getMarketClient(chainId), deployment = getAggregatorDeployment(chainId);
   if (!client || !deployment) return () => undefined;
   const scope = pricePoolScope(deployment);
@@ -58,6 +66,7 @@ const cache = new Map<string, { at: number;prices: Record<string, number>; paths
 const pending = new Map<string, Promise<Record<string, number>>>();
 const discovery = new Map<string, { at: number;task: Promise<unknown> }>();
 export async function getTokenPrices(chainId:number, tokens:readonly Token[], context?:PriceContext):Promise<Record<string, number>> {
+  await waitForQuoteConfig(chainId);
   const client = getMarketClient(chainId), deployment = getAggregatorDeployment(chainId);
   if (!client || !deployment) return {};
   const addresses = [...new Set(tokens.map((t) => t.address.toLowerCase() as Address))].sort();

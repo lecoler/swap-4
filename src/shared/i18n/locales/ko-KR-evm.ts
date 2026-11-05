@@ -143,6 +143,8 @@ export const koKREvm: LocaleMessages = {
   "Enter an amount first.": "먼저 금액을 입력하세요.",
   "Select trade tokens first.": "먼저 거래 토큰을 선택하세요.",
   "Quote preview is unavailable. Please try again.": "견적 미리보기를 이용할 수 없습니다. 다시 시도해 주세요.",
+  "Quoting has been updated. Please refresh the page and request a new quote.": "견적 기능이 업데이트되었습니다. 페이지를 새로고침한 후 다시 견적을 요청해 주세요.",
+  "Unable to load quote configuration. Please refresh the page and try again.": "견적 설정을 불러올 수 없습니다. 페이지를 새로고침한 후 다시 시도해 주세요.",
   "Too many requests. Try again later.": "요청이 너무 많습니다. 나중에 다시 시도하세요.",
   "No usable liquidity is available.": "사용 가능한 유동성이 없습니다.",
   "Quote failed. Try again later.": "견적이 실패했습니다. 나중에 다시 시도하세요.",

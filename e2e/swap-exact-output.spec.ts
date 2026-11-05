@@ -15,8 +15,8 @@ test('user can quote a desired receive amount', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('接收').fill('100');
 
-  // Current EO presents the 1% input cap above the fixture's ceil(100 / 0.99).
-  await expect(page.getByLabel('支付')).toHaveValue('102.020202020202020204');
+  // Display follows the existing significant-digit limit; calldata below retains full precision.
+  await expect(page.getByLabel('支付')).toHaveValue('102.0202020202');
   await expect(page.getByText('最大支付数量')).toBeVisible();
 
   await connectMockWallet(page);

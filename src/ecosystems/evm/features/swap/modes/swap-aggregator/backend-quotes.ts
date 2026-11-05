@@ -8,6 +8,7 @@ import type { AggregatorCandidateOptions } from '../../../../domains/swap-aggreg
 import type { DiscoveryRequest, FastQuoteStage, Pool, RouteQuote } from '../../../../domains/swap-aggregator/types';
 import { parseRetryAfter, wait } from '../../../../../../shared/http/source-transport';
 import { historyRouteId, validateHistoryRoute } from '../../../../domains/swap-aggregator/history-route';
+import { adapterRoles, ADAPTER_CONFIG_CHANGED, assertAdapterConfig, rejectAdapterConfig } from '../../../../domains/swap-aggregator/adapter-config';
 
 export async function* readQuoteStream(response: Response, requestId: string, signal: AbortSignal): AsyncGenerator<QuoteStreamEvent> {
   if (!response.ok || !response.body) throw Error(`QUOTE_HTTP_${response.status}`);
@@ -51,7 +52,8 @@ export function validateServerPlan(q: RouteQuote, input: CandidateStreamRequest,
   const zero = '0x0000000000000000000000000000000000000000', wrapped = getAggregatorProfile(input.chainId).wrappedNative;
   const hops:{ adapter: string;tokenIn: string;tokenOut: string;data: string }[] = [];
   for (const step of q.plan.segments) {
-    if (!allowed.has(step.segment.adapter.toLowerCase()) || !same(step.segment.params.tokens[0], token)) throw Error('QUOTE_STREAM_ROUTE');
+    if (!allowed.has(step.segment.adapter.toLowerCase())) rejectAdapterConfig(input.chainId);
+    if (!same(step.segment.params.tokens[0], token)) throw Error('QUOTE_STREAM_ROUTE');
     const p = step.segment.params;
     if (same(step.segment.adapter, zero) && !(p.tokens.length === 2 && p.context === '0x' && p.hopData[0] === '0x'
       && (same(p.tokens[0], zero) && same(p.tokens[1], wrapped) || same(p.tokens[1], zero) && same(p.tokens[0], wrapped)))) throw Error('QUOTE_STREAM_WRAP');
@@ -75,6 +77,7 @@ export function validateServerPlan(q: RouteQuote, input: CandidateStreamRequest,
 /** A private quote round: no browser-wide replay of execution-probe conclusions. */
 export async function* backendQuotes(request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions,
   endpoint: string, knownPools: readonly Pool[], fetcher: typeof fetch = fetch): AsyncGenerator<FastQuoteStage> {
+  assertAdapterConfig(client.deployment.chainId);
   const controller = new AbortController(), cancel = () => controller.abort();
   options.signal?.addEventListener('abort', cancel, { once: true });if (options.signal?.aborted) cancel();
   const first = options.boundaries?.first ?? EMPTY_BOUNDARY, last = options.boundaries?.last ?? EMPTY_BOUNDARY;
@@ -104,12 +107,20 @@ export async function* backendQuotes(request: DiscoveryRequest, client: Aggregat
       }
     }
     let failed = false, history: Promise<void> | undefined, historyPending = false, publishingQuote = false;
+    if (response.status === 400) {
+      const error = await response.json().catch(() => undefined) as { error?: string } | undefined;
+      if (error?.error === ADAPTER_CONFIG_CHANGED) rejectAdapterConfig(input.chainId);
+      throw Error('QUOTE_HTTP_400');
+    }
     for await (const event of readQuoteStream(response, input.requestId, controller.signal)) {
+      assertAdapterConfig(input.chainId);
       if (!options.current()) throw new DOMException('Quote superseded', 'AbortError');
       if (event.type === 'error') { failed = true;continue; }
       if (event.type === 'end') { options.onCoverage?.(event.complete && !failed);continue; }
       if (event.type === 'history') {
         if (!input.history || history) throw Error('QUOTE_STREAM_HISTORY');
+        const allowed = new Set([...Object.values(adapterRoles(client.deployment)), '0x0000000000000000000000000000000000000000'].map((a) => a.toLowerCase()));
+        if (event.route.legs.some((leg) => !allowed.has(leg.adapter.toLowerCase()))) rejectAdapterConfig(input.chainId);
         validateHistoryRoute(event.route, input, client.deployment);
         if (historyRouteId(event.route.legs) !== event.routeId) throw Error('QUOTE_STREAM_ROUTE_ID');
         // Keep reading live quotes while the browser prices history. A failed

@@ -5,6 +5,7 @@ import { buildQuoteRate, type QuoteRate } from '../../../../domains/quotes/quote
 import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../../../../domains/quotes/quote-source';
 import type { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/quote-source';
 import { sharePendingAggregatorQuote } from './pending-quote';
+import { assertAdapterConfig, quoteConfigReady, waitForQuoteConfig } from '../../../../domains/swap-aggregator/adapter-config';
 
 interface Warmup {
   key: string; amount: string; controller: AbortController; claimed: boolean; waitingForSources: boolean; done: Promise<void>;
@@ -47,8 +48,13 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
   };
   return Object.assign(source, {
     selection: {
-      async readRate(context: QuoteRequestContext) { return read(scope(context))?.rate; },
+      async readRate(context: QuoteRequestContext) {
+        if (!quoteConfigReady()) await waitForQuoteConfig(context.chainId);
+        assertAdapterConfig(context.chainId);return read(scope(context))?.rate;
+      },
       async warmup(context: QuoteRequestContext, options: { signal: AbortSignal; onRate: (rate: QuoteRate) => void }) {
+        if (!quoteConfigReady()) await waitForQuoteConfig(context.chainId);
+        assertAdapterConfig(context.chainId);
         checkAborted(options.signal);
         const key = scope(context), cached = read(key);
         const amount = activeAmount(context);
@@ -98,6 +104,8 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
       },
     },
     async quote(context, options) {
+      if (!quoteConfigReady()) await waitForQuoteConfig(context.chainId);
+      assertAdapterConfig(context.chainId);
       checkAborted(options.signal);
       const key = scope(context), pending = warmup;
       if (pending && pending.key === key && !pending.controller.signal.aborted) {
@@ -109,6 +117,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
       } else if (pending) pending.controller.abort();
       checkAborted(options.signal);
       const record = (result: QuoteResult) => {
+        assertAdapterConfig(context.chainId);
         if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed', context);
         return result;
       };

@@ -1,4 +1,5 @@
 import { parseUnits, type Address } from 'viem';
+import { assertAdapterConfig, quoteConfigReady, waitForQuoteConfig } from './adapter-config';
 import { checkAborted } from '../../../../shared/async/abort';
 import { aggregatorRoutePresentation } from './route-details';
 import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
@@ -91,6 +92,8 @@ export class AggregatorQuoteSource implements QuoteSource {
   } = {}) {}
 
   async quote(context: QuoteRequestContext, options: AggregatorQuoteOptions): Promise<QuoteResult> {
+    if (!quoteConfigReady()) await waitForQuoteConfig(context.chainId);
+    assertAdapterConfig(context.chainId);
     const deployment = (this.dependencies.deployment ?? getAggregatorDeployment)(context.chainId);
     if (!deployment || context.inputToken.chainId !== deployment.chainId || context.outputToken.chainId !== deployment.chainId
       || context.internalIntent || context.internalAggregatorIntent) throw new QuoteUnsupportedError();
@@ -111,7 +114,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       const exclusions = serverQuote ? '' : failedLegRevision(failureScope);
       const generation = beginAggregatorRouteRequest(identity);
       const current = () => generation.current() && !options.signal?.aborted && (serverQuote || failedLegRevision(failureScope) === exclusions);
-      const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
+      const active = () => { assertAdapterConfig(context.chainId);if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
       const client = this.dependencies.client?.(deployment) ?? new AggregatorClient(deployment);
       const eo = context.quoteSide === 'exactOut';
       const amount = parseUnits(eo ? context.receiveAmount : context.payAmount, eo ? context.outputToken.decimals : context.inputToken.decimals);

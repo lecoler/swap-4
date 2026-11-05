@@ -5,8 +5,10 @@ import type { MarketDetailsContext } from '../../../../domains/trading/market-de
 import type { Token } from '../../../../domains/trading/types';
 import { readTokenMetadataInfoMulticall } from '../../../../domains/wallet/token-metadata-reader';
 import { checkAborted } from '../../../../../../shared/async/abort';
+import { waitForQuoteConfig } from '../../../../domains/swap-aggregator/adapter-config';
 const knownTokens = new Map<string, Token>();
 export async function loadAggregatorMarketDetails(context:MarketDetailsContext, revision:string, signal:AbortSignal) {
+  await waitForQuoteConfig(context.chainId);
   checkAborted(signal);const client = getMarketClient(context.chainId);if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
   const tokens = [context.tokenIn, context.tokenOut];const classification = await client.classify(tokens.map((t) => t.address));
   checkAborted(signal);const info = await client.inspect(classification);checkAborted(signal);

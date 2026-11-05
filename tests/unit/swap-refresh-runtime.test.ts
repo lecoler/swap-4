@@ -13,6 +13,7 @@ import { standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap
 import { FailedLegNoRouteError } from '../../src/ecosystems/evm/domains/swap-aggregator/failed-legs';
 import { useSwapQuoteState } from '../../src/ecosystems/evm/features/swap/page/use-swap-quote-state';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { QuoteConfigError } from '../../src/ecosystems/evm/domains/swap-aggregator/adapter-config';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -51,7 +52,9 @@ function buildInput(overrides: Partial<QuoteRefreshInput> = {}): QuoteRefreshInp
 }
 
 describe('RouteFi swap quote refresh gate', () => {
-  it.each(['exactIn', 'exactOut'] as const)('clears the old %s quote when failed-pool recovery finishes without a usable alternative', async (quoteSide) => {
+  it.each([
+    ['exactIn', false], ['exactOut', false], ['exactIn', true], ['exactOut', true],
+  ] as const)('clears the old %s quote when no route remains or configuration changed (%s)', async (quoteSide, changed) => {
     const tokenIn = { chainId: 56, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'BNB' };
     const tokenOut = { ...tokenIn, address: '0x55d398326f99059ff775485246999027b3197955' as const, symbol: 'USDT' };
     const requestKey = 'failed-leg-recovery';
@@ -67,13 +70,13 @@ describe('RouteFi swap quote refresh gate', () => {
     });
     expect(view.result.current.quoteResult).toBe(oldQuote);
     expect(view.result.current.executablePreviewKey).toBe(requestKey);
-    requestQuoteFromRegistryMock.mockRejectedValueOnce(new FailedLegNoRouteError());
+    requestQuoteFromRegistryMock.mockRejectedValueOnce(changed ? new QuoteConfigError() : new FailedLegNoRouteError());
     const input = {
       activeSwapMode: standardSwapModeForChain(56), chainId: 56, tokenIn, tokenOut, currentQuoteKey: requestKey,
       previewKey: requestKey, isPreviewFresh: false, hasActiveAmount: true, estimatedQuoteActive: false, quotePollingSubmitting: false,
       status: 'previewLoading', pollingQuoteContext: { chainId: 56, inputToken: tokenIn, outputToken: tokenOut, quoteSide },
       quoteActions: view.result.current.actions, submitAttemptRef: { current: { phase: 'idle' } },
-      latestSwapStatusRef: { current: 'previewLoading' }, latestSwapAsyncContextRef: { current: {
+      latestSwapStatusRef: { current: changed ? 'previewReady' : 'previewLoading' }, latestSwapAsyncContextRef: { current: {
         quoteKey: requestKey, tokenInAddress: tokenIn.address, tokenOutAddress: tokenOut.address, account: '',
       } },
       setQuoteBlockingMessage: vi.fn(), clearTransientQuoteError: vi.fn(), setStatus: vi.fn(),
@@ -92,7 +95,7 @@ describe('RouteFi swap quote refresh gate', () => {
       expect(input.setStatus).toHaveBeenCalledWith('quoteUnavailable');
       expect(input.clearTransientQuoteError).toHaveBeenCalledOnce();
       expect(input.setQuoteBlockingMessage).toHaveBeenCalledWith(
-        '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。');
+        changed ? '报价功能已更新，麻烦进行页面刷新，再重新报价。' : '已临时排除无法交易的路径，暂未找到其他可用路径。请稍后重试或调整兑换数量。');
       expect(quoteSide === 'exactIn' ? input.setReceiveAmount : input.setPayAmount).toHaveBeenCalledWith('');
       expect(quoteSide === 'exactIn' ? input.setPayAmount : input.setReceiveAmount).not.toHaveBeenCalled();
     } finally {

@@ -4,6 +4,7 @@ import { t } from '../../../../../shared/i18n';
 import { buildQuoteRate } from '../../../domains/quotes/quote-estimate';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { type QuoteResult } from '../../../domains/quotes/quote-source';
+import { isQuoteInvalidatedError } from '../../../domains/quotes/quote-invalidated-error';
 import { buildSwapQuoteTimingContextKey, recordSwapQuoteTiming } from '../../../domains/quotes/quote-timing';
 import { getSwapQuoteRegistry } from '../modes/quote-registry';
 import { setCachedPreview } from '../quote/quote-cache';
@@ -95,16 +96,17 @@ export async function runSwapRefreshRuntime(
     else input.setPayAmount(previewInput(result.preview, input.tokenIn, input.tokenOut));
   };
 
-  const canResetUnavailableQuote = (requestKey: string): boolean => {
+  const canResetUnavailableQuote = (requestKey: string, invalidate = false): boolean => {
     if (control.isStopped()) return false;
     if (!isCurrentQuoteContext(requestKey)) return false;
     if (shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) return false;
-    if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return false;
+    if (!invalidate && input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return false;
     return true;
   };
 
   const resetUnavailableQuote = async (quoteError: unknown, requestKey: string) => {
-    if (!canResetUnavailableQuote(requestKey)) return;
+    const invalidate = isQuoteInvalidatedError(quoteError);
+    if (!canResetUnavailableQuote(requestKey, invalidate)) return;
     let message: string;
     try {
       const { describeTradeFailure } = await loadFailureRuntime();
@@ -129,7 +131,7 @@ export async function runSwapRefreshRuntime(
     } catch {
       message = t('Quote failed. Try again later.');
     }
-    if (!canResetUnavailableQuote(requestKey)) return;
+    if (!canResetUnavailableQuote(requestKey, invalidate)) return;
     if (isTransientQuoteError(quoteError)) {
       // 后台刷新遇到运输层抖动时，软过期报价在链级硬期限内继续可执行且静默重试，
       // 避免弱网把一次可提交交易降级成 loading。硬期限到达后才进入阻塞状态。

@@ -13,20 +13,21 @@ import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quote
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 import { historyLegs, historyRouteId, HISTORY_ROUTE_MS } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
+import { assertAdapterConfig, resetQuoteConfigForTests, ADAPTER_CONFIG_CHANGED } from '../../src/ecosystems/evm/domains/swap-aggregator/adapter-config';
 const a = '0x55d398326f99059ff775485246999027b3197955', b = '0x46f2564e0fa8248d15125e7e54173cfbdef91be7';
 const deployment = getAggregatorDeployment(56)!, client = new AggregatorClient(deployment), request = createDiscoveryRequest(56, a, b);
 const q:RouteQuote = { amountIn: 10n, amountOut: 20n, feeToken: a, feeAmount: 0n, plan: { feeNode: 0n, segments: [
  { segment: { adapter: deployment.contracts.PancakeV2Adapter!, params: { tokens: [a, b], hopData: ['0x'], recipient: a, context: '0x' } },
  fundingAmount: 10n, amountInMax: 10n, amountOut: 20n }] } };
 const context = { recipient: a, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } as const;
-beforeEach(() => clearAggregatorRouteMemoryForTests());
+beforeEach(() => { clearAggregatorRouteMemoryForTests();resetQuoteConfigForTests(); });
 
 it('accepts Metric only after its chain deployment is enabled', () => {
  const adapter = '0x1111111111111111111111111111111111111111';
  const input:CandidateStreamRequest = { version: 1, requestId: 'metric', chainId: 56, tokenIn: a, tokenOut: b, amount: '10', exactOutput: false, maxHops: 4,
   context, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY, knownPools: [], children: [], tokenDecimals: {} };
  const quote = { ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter } })) } } as RouteQuote;
- expect(() => validateServerPlan(quote, input, client)).toThrow('QUOTE_STREAM_ROUTE');
+ expect(() => validateServerPlan(quote, input, client)).toThrow(ADAPTER_CONFIG_CHANGED);
  const enabled = new AggregatorClient({ ...deployment, metric: { factory: '0x2a53833cc95548cf52c7b159110e22d3a9018f32', adapter } });
  expect(() => validateServerPlan(quote, input, enabled)).not.toThrow();
 });
@@ -35,7 +36,7 @@ function streamFixture(exactOutput = false) {
  const quoteContext: QuoteRequestContext = { chainId: 56, account: a,
   inputToken: { address: a, chainId: 56, decimals: 0, symbol: 'USDT' }, outputToken: { address: b, chainId: 56, decimals: 0, symbol: 'TOKEN' },
   payAmount: exactOutput ? '' : '10', receiveAmount: exactOutput ? '10' : '', quoteSide: exactOutput ? 'exactOut' : 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT' };
- const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: () => void; emitHistory: () => void; end: () => void }[] = [];
+ const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: (unknownAdapter?: boolean) => void; emitHistory: () => void; end: () => void }[] = [];
  const fetcher = vi.fn(async (_url, init) => {
   const input = parseCandidates(String(init?.body)) as CandidateStreamRequest;
   return new Response(new ReadableStream<Uint8Array>({
@@ -48,9 +49,10 @@ function streamFixture(exactOutput = false) {
       const legs = historyLegs(q.plan, deployment), observedAt = Date.now() - 1000;
       emit({ type: 'history', routeId: historyRouteId(legs), route: { legs, observedAt, expiresAt: observedAt + HISTORY_ROUTE_MS } } as QuoteStreamEvent);
      },
-     emitQuote() {
+     emitQuote(unknownAdapter = false) {
       const at = Date.now(), amount = BigInt(input.amount), quote = { ...q,
        amountIn: input.exactOutput ? amount / 2n : amount, amountOut: input.exactOutput ? amount : amount * 2n };
+      if (unknownAdapter) quote.plan = { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter: '0x1111111111111111111111111111111111111111' } })) };
       emit({ type: 'quote', quote: encodeQuote(quote), routeId: stableHash(planStructure(quote.plan)), quotedAt: at, expiresAt: at + 5000 } as QuoteStreamEvent);
      },
      end() { emit({ type: 'end', complete: true, sourcesComplete: true, evaluationComplete: true, hasQuote: true } as QuoteStreamEvent);controller.close(); },
@@ -67,6 +69,16 @@ function streamFixture(exactOutput = false) {
  }), scope, () => true);
  return { source, quoteContext, streams, fetcher, rpc, client };
 }
+
+it('an adapter update after a displayed quote rejects the round instead of returning the old winner, and blocks further HTTP/RPC', async () => {
+ const f = streamFixture(), progress = vi.fn(), running = f.source.quote(f.quoteContext, { requestKey: 'update', onProgress: progress });
+ const rejected = expect(running).rejects.toThrow(ADAPTER_CONFIG_CHANGED);
+ await vi.waitFor(() => expect(f.streams).toHaveLength(1));f.streams[0].emitQuote();
+ await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());f.streams[0].emitQuote(true);
+ await rejected;
+ await expect(f.source.quote({ ...f.quoteContext, payAmount: '11' }, { requestKey: 'next' })).rejects.toThrow(ADAPTER_CONFIG_CHANGED);
+ expect(f.fetcher).toHaveBeenCalledOnce();expect(f.rpc).not.toHaveBeenCalled();
+});
 
 it.each([false, true])('prices one historical path with the current amount, in parallel with the stream (EO=%s)', async (eo) => {
  const f = streamFixture(eo), progress = vi.fn();let release!:(r:unknown) => void;
@@ -189,6 +201,16 @@ it('consumes a winning quote without frontend path RPC and retains the original 
  expect(stages).toHaveLength(1);expect(stages[0].quotedAt).toBe(at);expect(stages[0].result.quote).toEqual(q);
  expect(onCoverage).toHaveBeenLastCalledWith(true);expect(rpc).not.toHaveBeenCalled();rpc.mockRestore();
 });
+it.each([
+ [400, ADAPTER_CONFIG_CHANGED, true], [400, 'INVALID_REQUEST_OR_CHAIN', false], [503, 'CANDIDATE_SERVICE_UNAVAILABLE', false],
+] as const)('only an explicit fixed-boundary mismatch blocks the chain (%s/%s)', async (status, error, changed) => {
+ const fetcher = vi.fn(async () => Response.json({ error }, { status }));
+ const stream = backendQuotes(request, client, { amount: 10n, exactOutput: false, context, tokens: [], current: () => true }, 'https://example.test/v3/quote', [], fetcher);
+ await expect(stream.next()).rejects.toThrow(changed ? ADAPTER_CONFIG_CHANGED : `QUOTE_HTTP_${status}`);
+ if (changed) expect(() => assertAdapterConfig(56)).toThrow(ADAPTER_CONFIG_CHANGED);
+ else expect(() => assertAdapterConfig(56)).not.toThrow();
+ expect(fetcher).toHaveBeenCalledOnce();
+});
 it('delivers a quote before end and cancels the unfinished stream when the consumer stops', async () => {
  const cancelled = vi.fn(), at = Date.now();
  const fetcher = vi.fn(async (_url, init) => {
@@ -218,5 +240,5 @@ it('validates the execution adapter and request amount even when some optional c
   first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY, knownPools: [], tokenDecimals: {}, children: [] } as const;
  expect(() => validateServerPlan(q, input, client)).not.toThrow();
  expect(() => validateServerPlan({ ...q, amountIn: 11n }, input, client)).toThrow('QUOTE_STREAM_AMOUNT');
- expect(() => validateServerPlan({ ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter: b } })) } }, input, client)).toThrow('QUOTE_STREAM_ROUTE');
+ expect(() => validateServerPlan({ ...q, plan: { ...q.plan, segments: q.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter: b } })) } }, input, client)).toThrow(ADAPTER_CONFIG_CHANGED);
 });

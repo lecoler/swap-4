@@ -143,6 +143,8 @@ export const jaJPEvm: LocaleMessages = {
   "Enter an amount first.": "最初に金額を入力します。",
   "Select trade tokens first.": "最初に取引トークンを選択します。",
   "Quote preview is unavailable. Please try again.": "見積プレビューは利用できません。もう一度試してください。",
+  "Quoting has been updated. Please refresh the page and request a new quote.": "見積機能が更新されました。ページを再読み込みして、再度見積もりを取得してください。",
+  "Unable to load quote configuration. Please refresh the page and try again.": "見積設定を読み込めません。ページを再読み込みしてお試しください。",
   "Too many requests. Try again later.": "リクエストが多すぎます。後でもう一度試してください。",
   "No usable liquidity is available.": "利用可能な流動性がありません。",
   "Quote failed. Try again later.": "引用に失敗しました。後でもう一度試してください。",

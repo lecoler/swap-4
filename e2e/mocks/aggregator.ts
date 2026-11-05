@@ -17,6 +17,9 @@ import { INFINITY_HOP, orderedTokens } from '../../src/ecosystems/evm/domains/sw
 import { encodeQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { RouteQuote, ExecutionPlan } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { QuoteConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/adapter-config';
+
+export const quoteConfigFixture = (): QuoteConfig => JSON.parse(readFileSync(new URL('../../backend/candidate-service/adapter-addresses.json', import.meta.url), 'utf8'));
 
 export { deployment as BSC_DEPLOYMENT };
 const uint256 = (value: bigint): Hex => `0x${value.toString(16).padStart(64, '0')}`;
@@ -32,6 +35,7 @@ interface MockOptions {
   onQuoteResponse?: () => void;
   onQuoteRequest?: (request: CandidateStreamRequest) => void;
   beforeDetails?: () => Promise<void>;
+  quoteAdapter?: () => Address;
 }
 const BALANCE = 1000n * 10n ** 18n, MAX = (1n << 256n) - 1n;
 const USDT: Address = '0x55d398326f99059ff775485246999027b3197955';
@@ -44,6 +48,7 @@ const taxSelectors = new Set(TAX_SIMULATOR_ABI.filter(item => item.type === 'fun
 
 /** All quotes are deterministic fixtures, but use the real v3 wire and current helper ABIs. */
 export async function mockAggregator(page: Page, options: MockOptions = {}) {
+  await page.route('**/quote/config', route => route.fulfill({ json: quoteConfigFixture(), headers: { 'cache-control': 'no-store' } }));
   const market = options.market;
   const isInternal = (token: string) => Boolean(market && same(token, market.token));
   const classification = (token: Address) => {
@@ -81,7 +86,7 @@ export async function mockAggregator(page: Page, options: MockOptions = {}) {
     const b = request.last.enabled ? request.last.tokenIn : request.tokenOut;
     if (!same(a, b)) {
       const [currency0, currency1] = orderedTokens(a, b);
-      add(a, b, deployment.contracts.InfinityCLAdapter!, encodeAbiParameters(INFINITY_HOP, [{
+      add(a, b, options.quoteAdapter?.() ?? deployment.contracts.InfinityCLAdapter!, encodeAbiParameters(INFINITY_HOP, [{
         key: { currency0, currency1, hooks: '0x7777777777777777777777777777777777777777',
           poolManager: '0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b', fee: 2500, parameters: ZERO_PARAMETERS }, hookData: '0x',
       }]));

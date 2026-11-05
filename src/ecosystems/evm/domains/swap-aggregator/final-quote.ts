@@ -12,8 +12,10 @@ import { AggregatorClient, planStructure, stableHash } from './client';
 import { applyTransferObservations } from './transfer-observations';
 import { failedLegScope, hasBlockedPlan, FailedLegRecoveryError } from './failed-legs';
 import { AGGREGATOR_SOURCE_ID, isAggregatorQuote, type RawAggregatorQuote } from './types';
+import { assertAdapterConfig } from './adapter-config';
 
 export function aggregatorSwapTx(raw: RawAggregatorQuote, recipient: Address = raw.request.recipient): TxPayload {
+  assertAdapterConfig(raw.deployment.chainId);
   const eo = raw.context.quoteSide === 'exactOut';
   if (raw.request.amount <= 0n || raw.request.limit <= 0n) throw new Error('AGGREGATOR_EXECUTION_BOUNDS_INVALID');
   return {
@@ -24,6 +26,7 @@ export function aggregatorSwapTx(raw: RawAggregatorQuote, recipient: Address = r
 }
 
 export async function buildAggregatorFinalQuote(input: BuildTradeInput): Promise<FinalQuote> {
+  assertAdapterConfig(input.chainId);
   if (input.quote.sourceId !== AGGREGATOR_SOURCE_ID || !isAggregatorQuote(input.quote.raw)) throw new Error('AGGREGATOR_QUOTE_REQUIRED');
   let raw = input.quote.raw;
   if (!raw.serverQuote && hasBlockedPlan(raw.request.plan, failedLegScope(raw))) throw new FailedLegRecoveryError(raw);

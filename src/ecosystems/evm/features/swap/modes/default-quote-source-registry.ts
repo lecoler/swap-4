@@ -7,8 +7,10 @@ import { createQuoteSourceRegistry } from '../../../domains/quotes/quote-source-
 import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 import { execution as aggregatorExecution } from '../../../domains/swap-aggregator/trade-execution-adapter';
 import { aggregatorMarketDetails } from './swap-aggregator/market-details';
+import { startPageQuoteConfig } from './swap-aggregator/page-quote-config';
 
 export function createDefaultQuoteSourceRegistry() {
+  void startPageQuoteConfig().catch(() => undefined);
   return createQuoteSourceRegistry<SwapQuoteSource>([
     () => Object.assign(new NativeWrapQuoteSource(), {
       execution: {
