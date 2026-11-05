@@ -34,7 +34,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 - chainId、RPC、包装币及现有基础币信息复用项目唯一配置，不复制第二份基础币表。费用配置仅由报价/执行合约读取新主入口，前端不发起收费配置请求；适配器对应的协议依赖以实际构造参数核对。
 - Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。本地 V2/V3 与 Worker 共用该配置、用途不同，具体配对范围见[池来源](pool-sources.md)。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
 - 候选编排根据本链 `wrappedNative` 处理主币与包装主币（例如 ETH/WETH、BNB/WBNB）；配置主币不会排除包装币。仅当相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生币 PoolKey 不改写为包装币。
-- 当前核心部署及绑定以[正式部署事实源](production-deployment.md)为准，前端 deployments/ 由已核验清单生成，不维护另一份可独立修改的地址表。snapshotPages 标记有界续查，identitySnapshots 标记缺失身份与深度合并读取，poolSnapshots 标记候选状态字段；六链生产由后端消费候选能力，本地工具按显式配置使用。产物不包含凭据。
+- 当前核心部署及绑定以[正式部署事实源](production-deployment.md)为准，前端 deployments/ 保留已核验的主入口、查询合约及协议角色。适配器运行时地址以以下后端配置为准。snapshotPages 标记有界续查，identitySnapshots 标记缺失身份与深度合并读取，poolSnapshots 标记候选状态字段；六链生产由后端消费候选能力，本地工具按显式配置使用。产物不包含凭据。
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。七条 EVM 链使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎，Native Wrap 沿原专用模式。
 - 前端不提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再执行正常路径刷新；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。六链候选筛选与寻优规则以[后端 v3](backend-candidate-service-plan.md)为准，PGP 本地注册时注入领域报价源；公共页面不承担筛选，领域层不反向依赖 features。
 - 本地候选工具及 PGP 的候选价格快照由已核验部署清单的 poolSnapshots 标记启用，不通过失败 RPC 探测能力。六链生产由后端使用候选能力，浏览器不消费候选状态表或逐批调用寻优合约；本地工具的筛选预算不能当作后端生产规则。
@@ -50,6 +50,18 @@ src/ecosystems/evm/domains/swap-aggregator/
 按 [选币与模式切换](launchpads.md#选币与模式切换)接入。已核验市场部署存在时，Robinhood 开启 poolDetection 并加载新模式 selection，failurePolicy=block；选币完成即批量分类，结果驱动 `swap-aggregator` / `swap-aggregator-internal`、executionReady 与 recipientPolicy。报价源、缓存、EI/EO、接收能力消费同一上下文，公共 UI 不解析平台。tokenPrices loader 独立注册，缺市场部署时不启用新辅助能力。
 
 三辅助入口共用分类结果/来源配置：MarketLens 读取详情，TokenPriceLens 统一价格；金额变化不重复分类，不新增金额前置请求。其他链保持各自 selection 与初始化流程。
+
+## 页面适配器配置
+
+- `GET https://api.muskswap.ai/quote/config` 返回 `{ version: 1, chains: { [chainId]: { executor, adapters: { [role]: address } } } }`，一次包含七条已启用 EVM 链。`executor` 仅校验与本地主入口一致，不允许远端改写主入口、授权对象、收费币、收费规则、ABI、Factory 或 Manager。
+- 地址事实源为 `backend/candidate-service/adapter-addresses.json`。服务启动时校验并装入 HTTP/计算线程共用映射，接口只读内存，不查库、Redis、RPC 或第三方。后续兼容 ABI 的适配器升级，只需修改此文件、核验绑定并发布后端；新增协议/角色或改变编码仍需更新前端。链级部署清单继续记录真实部署。
+- 新交易模式注册时发起一次 GET；预询价、正式报价、内盘固定腿和市价/详情读取共用该 Promise。切链、换币和修改金额不重取，选币取消不取消配置请求。页面内保留快照，刷新页面才重新获取；接口与浏览器均 `no-store`，CDN 不得另设强制缓存。超时/失败不回退打包的旧地址，提示刷新后重试。
+- 地址按现有角色映射到普通协议、Factory 绑定、协议展示、Metric 和曲线固定腿；修改后的地址参与本链缓存身份。PGP 仍本地 V2 报价，只共享此地址配置，不请求 v3。
+- v3 **不传、不校验配置版本参数**。已加载旧快照的页面，收到不在当前白名单内的报价/历史路线适配器，或后端拒绝旧内盘固定腿（HTTP 400、`QUOTE_ADAPTER_CONFIG_CHANGED`）时，提示“报价功能已更新，麻烦进行页面刷新，再重新报价。”普通 400、网络失败、无流动性不能误报为配置更新。
+- 不匹配后阻止该链继续报价/构造交易，清除已显示和可执行的旧报价，保留用户输入与选币；不得因缓存回退而吞掉提示。页面刷新获取新地址后恢复。未再次收到后端响应的本地固定重报、PGP 不主动发现远端更新，此接口不承担实时推送或强制撤销旧合约。
+- 发布顺序：后端与 Nginx 先增加 GET，保留旧 v3 契约和现有适配器地址；核验旧格式 EI/EO 后再分发前端。静态站点由用户部署。首次接入不能同时替换适配器，否则仍使用旧前端的页面没有本次刷新提示。后续地址升级前确认新地址、主入口绑定、协议角色及 ABI；配置 API 可信域名是适配器地址的信任边界，HTTPS/后端配置访问权限不得弱化。
+
+入口：`adapter-config.ts`（校验、映射及失效状态）、`quote-config-schema.ts`（固定角色/主入口）、`page-quote-config.ts`（单次获取）。`swap-refresh-runtime.ts` 只消费通用终止性报价错误，不新增适配器 UI 分支。限流与来源限制见[入口规则](backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)。
 
 ## 池来源与统一候选发现
 

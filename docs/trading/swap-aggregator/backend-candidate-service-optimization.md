@@ -140,7 +140,7 @@ v3 的 Transit、TokenPocket、Pancake 使用独立、无固定活动连接上�
 
 ## v3 IP 限流与请求来源限制
 
-规则只作用于 v3 唯一报价入口，其他服务保持各自规则。
+规则作用于 v3 报价和页面适配器配置入口，其他服务保持各自规则。
 
 以下契约已在候选专属 Nginx 生效。IP 限制控制请求速率，来源限制控制允许访问的网页来源；不按域名把全站用户合并成一个 10 次/秒额度，也不新增登录接口。
 
@@ -148,11 +148,11 @@ v3 的 Transit、TokenPocket、Pancake 使用独立、无固定活动连接上�
 
 | 项目 | 当前行为 |
 | --- | --- |
-| 唯一业务范围 | `api.muskswap.ai` 的 `POST /v3/quote`；现有 443/9999 入口使用同一额度，不能换端口绕过 |
+| 业务范围 | `api.muskswap.ai` 的 `POST /v3/quote` 与 `GET /quote/config` 共用额度；现有 443/9999 入口也使用同一额度，不能换端口或接口绕过 |
 | 持续速率 | 每实际客户端 IP `10r/s`，不同 IP 独立，同公网出口共享；不按链、币对、来源域名拆分额度 |
 | 突发处理 | `burst=10 nodelay`，允许短时突发且不在入口排队；超出预算拒绝。这是平均速率加突发预算，不是严格滚动一秒最多十次 |
 | 限频响应 | Nginx 明确配置 429，补充 `Retry-After: 1`；合法来源仍有 CORS 和 `Access-Control-Expose-Headers: Retry-After`，前端能读到拒绝原因和重试时间 |
-| 流与预检 | 一次候选 POST 算一次请求，流内增量不另计；OPTIONS 核对来源，合法则 204，不消耗报价额度 |
+| 流与预检 | 一次报价 POST 或配置 GET 算一次请求，流内增量不另计；OPTIONS 核对来源，合法则 204，不消耗额度 |
 | 取消全局并发限制 | 已移除报价 location 的 `limit_conn candidate_capacity 32`，不在 Node 入口另设全局 32；实时来源直接并发，RPC/计算调度和流式背压按前文执行 |
 
 客户端 IP：直连使用连接地址；仅从已核验的可信代理地址接受 `X-Forwarded-For` 最后一项，不把任意转发头直接作为限流键。现有 CDN 已通过两个实际出口及伪造头对照，无需新增 CDN 配置；精确地址名单、更新条件和未知回源地址的限制见[服务器说明](../../../backend/candidate-service/server.md#https-与续签)。配置语义参见 Nginx 官方 [limit_req](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) 与 [realip](https://nginx.org/en/docs/http/ngx_http_realip_module.html)。
@@ -167,7 +167,7 @@ v3 的 Transit、TokenPocket、Pancake 使用独立、无固定活动连接上�
 
 生产来源精确匹配，不使用 `*.muskswap.*` 或域名包含判断；额外子域名、生产非默认端口和其他局域网地址必须显式配置。上述本地来源可以开发调试，但同样受每 IP 额度约束。
 
-- POST 沿用现有轻量过滤语义：有 Origin 时必须在允许名单内；有 Referer 时其来源也必须合法，可带页面路径。非空非法 Origin 不能用合法 Referer 绕过；`Origin: null` 拒绝；两者都缺失返回 403。
+- 报价 POST 与配置 GET 使用相同轻量过滤：有 Origin 时必须在允许名单内；有 Referer 时其来源也必须合法，可带页面路径。非空非法 Origin 不能用合法 Referer 绕过；`Origin: null` 拒绝；两者都缺失返回 403。
 - OPTIONS 必须有合法 Origin，非法来源返回 403，不进入候选服务。缺少 Fetch Metadata 不单独判错，继续兼容钱包 WebView；UA/来源头均不能证明调用者身份。
 - CORS 只回显已允许的 Origin，不使用 `*` 或无条件回显。来源拒绝 403 不自动重试；入口 429 仅允许当前有效报价按 `Retry-After` 有限重试，切币、改金额和取消后停止旧请求重试。
 - Origin/Referer 可由脚本伪造，此方案是轻量过滤和防滥用，不承诺完全防盗用。不能因为域名通过就豁免 IP 限频。

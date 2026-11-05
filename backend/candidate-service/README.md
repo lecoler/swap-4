@@ -1,6 +1,8 @@
 # v3 流式报价服务
 
-后端 v3 已部署至 `api.muskswap.ai`，支持 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood。PGP 保持本地 V2。唯一业务入口为 `POST /v3/quote`，v2 及健康检查接口已移除；职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。静态站点版本与后端发布分别核验。
+后端 v3 已部署至 `api.muskswap.ai`，支持 BSC、Ethereum、Base、Arbitrum、X Layer、Robinhood。PGP 保持本地 V2。报价入口为 `POST /v3/quote`，页面地址配置为 `GET /quote/config`；v2 及健康检查接口已移除。职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。静态站点版本与后端发布分别核验。
+
+适配器运行时地址集中于 `adapter-addresses.json`，由 `adapter-config.ts` 校验并供主进程、计算线程和配置接口共用；普通协议、Metric 和内盘固定腿一起映射。接口不读取私密运行配置。兼容范围、前端一次加载与后端先行发布规则见[页面适配器配置](../../docs/trading/swap-aggregator/frontend-config.md#页面适配器配置)。部署包仍为编译产物，地址表随构建打入，不上传业务源码或 `.env`。
 
 [首报与共享调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已部署并复验，包括已知池首报、共享发现、两个计算线程、流式背压、[每 IP 10 次/秒与来源限制](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，已取消 v2 全局 32 并发。CDN 真实 IP 的信任范围见[服务器说明](server.md#https-与续签)。前端静态产物单独交付，后端上线不代表站点已更新。
 
@@ -52,6 +54,8 @@ DexPaprika 的 X Layer 池来源已部署启用，服务器认证查询和公网
 实时请求只触发独立任务，不 await、不加入来源完成计数、不推送本轮候选。缓存和数据库收到身份后，后续请求/刷新复用；旧深度的观测时间不变。后台最多 2 个在途任务、256 个待执行任务，单任务 10 秒；相同链/子图/查询范围在途复用，成功刷新间隔沿用统一 5 秒配置，失败至少冷却 30 秒并尊重 Retry-After。队列满只跳过此次后台触发，后续请求仍可再触发。金额、用户和 EI/EO 不参与后台身份；切币不取消共享任务，服务关闭时统一取消并等待。
 
 ## 安装与发布
+
+发布动态地址后执行 `node dist/verify-service.mjs --quote-config`；本机或服务器加 `--public` 检查 CDN 入口。该模式只读取公开地址配置和 `no-store` 响应，不访问私密配置、数据库或链上 RPC。
 
 先运行 `node backend/candidate-service/deploy/deploy-service.mjs --package` 本地构建；显式文件白名单打包，不读取 `.env`。
 

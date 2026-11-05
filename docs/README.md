@@ -7,6 +7,7 @@
 | --- | --- |
 | 交易体系 | [trading/README.md](trading/README.md)：当前引擎分布、共用边界和体系归属 |
 | 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[发行平台](trading/swap-aggregator/launchpads.md)、[独立测税](trading/swap-aggregator/tax-simulator.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：六链使用后端 v3，PGP 保持前端本地 V2；各链入口见交易体系索引 |
+| 适配器动态配置 | [页面适配器配置](trading/swap-aggregator/frontend-config.md#页面适配器配置)：每页一次 GET，沿用适配器白名单，不新增 v3 版本参数；地址升级后提示刷新，主入口与收费配置仍固定 |
 | Arbitrum 新模式 | [链级接入与部署](trading/swap-aggregator/arbitrum.md)：首批 11 个基础合约及后续查询升级见链级清单，前端消费 v3；子图仅后台补池 |
 | PGP 新模式 | [链级接入与部署](trading/swap-aggregator/pgp.md)：九个合约已部署核验、当前分支已启用；仅本链 V2、无 Worker 池来源 API |
 | Unified | [trading/unified](trading/unified/README.md)：BSC 旧部署、只读 QuoteFacade 路线发现及回归工具；后端快报复用发现能力，不复用旧交易执行 |
