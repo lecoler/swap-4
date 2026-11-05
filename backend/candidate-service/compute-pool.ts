@@ -1,13 +1,14 @@
 import { Worker } from 'node:worker_threads';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { CandidateComputer,ComputeTask,ScopeTask,ScopeResult,WorkerTask,WorkerResult } from './compute';
+import type {HeapSample} from './heap-monitor';
 
 interface Subscriber {resolve(value:WorkerResult):void;reject(error:Error):void;detach():void}
 interface Job {
-  id:number;key:string;task:WorkerTask;flag:Int32Array;subscribers:Set<Subscriber>;
+  id:number;key:string;at:number;task:WorkerTask;flag:Int32Array;subscribers:Set<Subscriber>;
   timer:ReturnType<typeof setTimeout>;started:boolean;
 }
-interface Slot {worker:Worker;job?:Job;failed:boolean;cancelTimer?:ReturnType<typeof setTimeout>}
+interface Slot {worker:Worker;job?:Job;failed:boolean;cancelTimer?:ReturnType<typeof setTimeout>;memory?:HeapSample}
 /** One process-wide CPU pool; workers receive no credentials, sockets or stores. */
 export class ComputePool implements CandidateComputer {
   private jobs=new Map<string,Job>();
@@ -19,6 +20,11 @@ export class ComputePool implements CandidateComputer {
   constructor(private size=2,private entry=new URL('./compute-worker.mjs',import.meta.url),private maxQueued=256,
     private fatal:()=>void=()=>{}){
     for(let i=0;i<size;i++)this.spawn();
+  }
+  activity(){
+    let oldestMs=0;for(const job of this.jobs.values())oldestMs=Math.max(oldestMs,Date.now()-job.at);
+    return {workers:this.slots.length,running:this.slots.filter(slot=>!!slot.job).length,queued:this.queued.length,oldestMs,
+      memory:this.slots.flatMap(slot=>slot.memory?[{threadId:slot.worker.threadId,sample:slot.memory}]:[])};
   }
   compute(key:string,task:ComputeTask,signal:AbortSignal):Promise<CandidateGroup[]>{
     return this.submit(`groups:${key}`,{kind:'groups',value:task},signal) as Promise<CandidateGroup[]>;
@@ -32,7 +38,7 @@ export class ComputePool implements CandidateComputer {
     let job=this.jobs.get(key);
     if(!job){
       if(this.queued.length>=this.maxQueued)return Promise.reject(Error('COMPUTE_QUEUE_FULL'));
-      job={id:++this.serial,key,task,flag:new Int32Array(new SharedArrayBuffer(4)),subscribers:new Set(),
+      job={id:++this.serial,key,at:Date.now(),task,flag:new Int32Array(new SharedArrayBuffer(4)),subscribers:new Set(),
         timer:undefined as never,started:false};
       const created=job;
       job.timer=setTimeout(()=>this.finish(created,Error('COMPUTE_TIMEOUT')),5000);
@@ -68,7 +74,8 @@ export class ComputePool implements CandidateComputer {
   private spawn(){
     const slot:Slot={worker:new Worker(this.entry,{env:{},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:256}}),failed:false};
     this.slots.push(slot);
-    slot.worker.on('message',(message:{id:number;result?:WorkerResult;error?:string})=>{
+    slot.worker.on('message',(message:{id:number;result?:WorkerResult;error?:string}|{type:'memory';sample:HeapSample})=>{
+      if('type' in message){slot.memory=message.sample;return;}
       const job=slot.job;if(!job||message.id!==job.id)return;
       clearTimeout(slot.cancelTimer);slot.cancelTimer=undefined;
       this.finish(job,message.error?Error(message.error):undefined,message.result);

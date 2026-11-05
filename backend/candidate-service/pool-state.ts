@@ -24,7 +24,11 @@ export class PoolState {
   // Deterministic validation only: every caller-controlled field is part of
   // the key, scoped to this immutable chain/deployment instance. No depth TTL.
   private validation=createStaticDiscoveryCache<boolean>(20000);
-  private pending = new Map<string, {promise:Promise<PoolRecord | undefined>;priority:WorkPriority}>();
+  private pending = new Map<string, {promise:Promise<PoolRecord | undefined>;priority:WorkPriority;at:number}>();
+  activity(now=Date.now()){
+    let oldestMs=0;for(const job of this.pending.values())oldestMs=Math.max(oldestMs,now-job.at);
+    return {records:this.records.size,identities:this.identities.size,negatives:this.negatives.size,pending:this.pending.size,oldestMs};
+  }
   constructor(readonly chain:CandidateChain, rpc:AggregatorRpc) { this.client = new AggregatorClient(chain.deployment, rpc); }
   seed(rows:readonly PoolRecord[]) {
  for (const r of rows) {
@@ -64,7 +68,7 @@ export class PoolState {
       if (prior) { if(options.urgent)prior.priority.promote();tasks.push(prior.promise);continue; }
       if (Date.now() - (this.negatives.get(id) ?? 0) < ttl) { tasks.push(Promise.resolve(undefined));continue; }
       missing.push(hint);const job = new Promise<PoolRecord | undefined>((resolve, reject) => { resolvers.push(resolve);rejecters.push(reject); }).finally(() => this.pending.delete(id));
-      this.pending.set(id, {promise:job,priority});tasks.push(job);
+      this.pending.set(id, {promise:job,priority,at:Date.now()});tasks.push(job);
     }
     if (missing.length) void rpcPriority.run(priority,()=>this.readBatch(missing)).then((rows) => rows.forEach((r, i) => resolvers[i](r)), (error) => rejecters.forEach((reject) => reject(error)));
     // Subscribe immediately, including rejection handlers, before yielding to

@@ -20,6 +20,7 @@ import { reportFailure, type Reporter } from './diagnostics';
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
   private writes=new Set<Promise<void>>();
+  activity(){return {historyWrites:this.writes.size};}
   async flushHistory(){await Promise.all(this.writes);}
   constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
     private fast:FastQuote|false=contractFastQuote,private report:Reporter=()=>{},private history?:HistoryStore) {}
@@ -95,9 +96,10 @@ export class QuoteService {
     const fastWork=discovered.then(async value=>{
       if(!value||!current()||fastSignal.aborted)return [];
       for(const pool of value.pools)pools.set(`${pool.source.toLowerCase()}:${poolIdentity(pool)}`,pool);
-      if(value.result){
-        // This plan was fully quoted inside FastPathQuoter. Do not send it to
-        // PathQuoter again when the same route arrives from another source.
+      if(value.result&&!this.artifacts){
+        // Comparison tools without an execution overlay may reuse the quoted
+        // result. Production must check execution before publishing or marking
+        // this route complete; a mathematical quote is not execution evidence.
         const unquoted=value.groups.some(group=>!queue.completed.has(candidateGroupIdentity(group)));
         queue.complete(value.groups);
         if(unquoted)await publish(value.result);

@@ -14,7 +14,7 @@ import { type PoolStore,type PoolRecord,recordId,mergeRecord,MemoryPoolStore,CAN
 import { PoolState } from './pool-state';
 import { uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { SharedWork } from './work';
-import { SourceDiscovery } from './discovery';
+import { sourceDiscovery,type SourceDiscovery } from './discovery';
 import { createHash } from 'node:crypto';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
@@ -33,9 +33,19 @@ export class CandidateService {
   private retryWriteAt=0;
   private writing?:Promise<void>;
   private scopes=new Map<string,{at:number;value:ScopeResult}>();
+  prune(now=Date.now()){
+    this.memory.prune(now);
+    for(const [key,row] of this.scopes)if(now-row.at>=candidateTiming(this.chain.profile.chainId).cacheMs)this.scopes.delete(key);
+  }
+  activity(){return {...this.memory.activity(),scopes:this.scopes.size,persisted:this.persisted.size,
+    pendingWrites:this.pendingWrites.size,inFlightWrites:this.inFlightWrites.size,writing:Number(!!this.writing)};}
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
     private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:Reporter=()=>{},
-    private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=new SourceDiscovery(work);}
+    private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=sourceDiscovery(work);}
+  private retainSource=async(result:SourceResult)=>{
+    // Validate all identities, without new depth RPCs or fabricated fresh snapshots.
+    await this.learnIdentities(this.state.identify(result.pools).map(pool=>({pool,observedAt:0})));
+  };
   async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>){
     this.background?.(input);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
@@ -241,9 +251,12 @@ export class CandidateService {
     jobs.push(...sources.map(async source=>{
       let result:SourceResult;
       try{
-        result=await this.discovery.read(source,timing.cacheMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial);
+        result=await this.discovery.read(source,timing.cacheMs,deadline,pairSources.has(source.id)?pairKey:undefined,partial,{signal:current,retain:this.retainSource});
       }catch(error){const code=error instanceof Error?error.message:'';
-        problem(`${code==='SOURCE_COOLDOWN'?'SOURCE_COOLDOWN':failureDetails(error).timeout?'SOURCE_TIMEOUT':'SOURCE_FAILED'}:${source.id}`,error,source.id);return;}
+        if(code==='SOURCE_DEFERRED'){complete=false;this.report(`SOURCE_DEFERRED:${source.id}`,{reason:'BACKGROUND_PENDING',chainId:input.chainId,requestId:input.requestId,source:source.id});return;}
+        const kind=code==='SOURCE_KEY_COOLDOWN'||code==='SOURCE_COOLDOWN'?code:
+          failureDetails(error).timeout?'SOURCE_TIMEOUT':'SOURCE_FAILED';
+        problem(`${kind}:${source.id}`,error,source.id);return;}
       if(result.complete===false)complete=false;
       try{await integrate(result);}catch(error){problem('SOURCE_INTEGRATION_FAILED',error,source.id);}
       if(result.rateLimit)this.report(`SOURCE_RATE_LIMITED:${source.id}`);
@@ -260,7 +273,7 @@ export class CandidateService {
     clearTimeout(budget);
     await emit({type:'end',complete});ended=true;
     }finally{
-      clearTimeout(budget);ended=true;if(stop)current.removeEventListener('abort',stop);
+      clearTimeout(budget);ended=true;if(stop)current.removeEventListener('abort',stop);lifetime.abort();
     }
   }
   private persist(rows:PoolRecord[]){
@@ -288,12 +301,13 @@ export class CandidateService {
         try{
           await this.store.put(this.chain.profile.chainId,batch);
           for(const row of batch){const id=recordId(row.pool);this.persisted.delete(id);this.persisted.set(id,row.observedAt);}
+          while(this.persisted.size>20000)this.persisted.delete(this.persisted.keys().next().value!);
         }catch{
           for(const row of batch){const id=recordId(row.pool);this.pendingWrites.set(id,mergeRecord(this.pendingWrites.get(id),row));}
           this.trimPending();this.retryWriteAt=Date.now()+3000;this.report('POOL_WRITE_FAILED');return;
         }finally{this.inFlightWrites.clear();}
       }
-    })().finally(()=>{this.writing=undefined;while(this.persisted.size>20000)this.persisted.delete(this.persisted.keys().next().value!);});
+    })().finally(()=>{this.writing=undefined;});
   }
   async flush(){
     await this.writing;

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { failureDetails,reportFailure } from '../diagnostics';
+import { failureDetails,logReport,reportFailure } from '../diagnostics';
+import { encodeErrorResult,toFunctionSelector } from 'viem';
+import { STANDARD_ERROR_ABI } from '../../../src/ecosystems/evm/domains/trading/contract-error-catalog';
 import { CandidateService } from '../service';
 import { SubgraphBackground } from '../subgraph-background';
 import { candidateChain } from '../chains';
@@ -34,6 +36,27 @@ test('client cancellation during a shared computation is not a SQL or upstream f
  const s=new CandidateService(chain,state,store,new SharedWork(),source,e=>codes.push(e),undefined,computer);
  const running=s.stream(input,()=>{},controller.signal);await ready;await new Promise(r=>setTimeout(r,5));controller.abort();await running;await new Promise(r=>setTimeout(r,5));
  assert.deepEqual(codes,[]);
+});
+
+test('revert diagnostics record safe selectors and classifications without leaking error arguments or client strings',t=>{
+  const rows:string[]=[];
+  t.mock.method(console,'error',(line:string)=>rows.push(line));
+  const secret='PRIVATE_TEST_INPUT';
+  const check=(data:string,expected:string)=>{
+    const error=Error(secret,{cause:Object.assign(Error('execution reverted'),{code:3,data})});
+    reportFailure(logReport,'QUOTE_SEARCH_FAILED',error,{requestId:secret});
+    const row=JSON.parse(rows.at(-1)!);
+    assert.equal(row.revertSelector,data.slice(0,10));
+    assert.equal(row.revertReason,expected);
+    assert.equal(row.reason,'EVM_REVERT');
+    assert.match(row.requestId,/^hash:/);
+  };
+  check(toFunctionSelector('InvalidAdapterData()'),'InvalidAdapterData');
+  check(encodeErrorResult({abi:STANDARD_ERROR_ABI,errorName:'Panic',args:[17n]}),'PANIC_0x11');
+  check(encodeErrorResult({abi:STANDARD_ERROR_ABI,errorName:'Error',args:[secret]}),'UNRECOGNIZED_ERROR_STRING');
+  check('0x12345678'+'deadcafe'.repeat(8),'UNKNOWN_SELECTOR');
+  assert.equal(failureDetails(Object.assign(Error('execution reverted'),{data:'0x'})).details.revertReason,'NO_SELECTOR');
+  assert.doesNotMatch(rows.join(''),/PRIVATE_TEST_INPUT|deadcafe|50524956415445/i);
 });
 test('inner Graph timeout remains a timeout even before the outer timer expires',async()=>{
  const rows:{code:string;reason?:string;status?:number}[]=[],ids=new Map((chain.source.subgraphs??[]).map(s=>[new URL(s.endpoint).pathname,'graph-id']));

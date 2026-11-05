@@ -1,5 +1,10 @@
 import { parentPort } from 'node:worker_threads';
 import { computeGroups,computeScope,type WorkerTask } from './compute';
+import {startHeapMonitor} from './heap-monitor';
+
+const heap=startHeapMonitor();
+const report=()=>parentPort!.postMessage({type:'memory',sample:heap.snapshot(true)});
+report();setInterval(report,60000).unref();
 
 parentPort!.on('message',({id,task,cancel}:{id:number;task:WorkerTask;cancel:SharedArrayBuffer})=>{
   const flag=new Int32Array(cancel);

@@ -6,6 +6,8 @@ import { CandidateStream } from './candidate-stream';
 import { CANDIDATE_COMPACT_MEDIA } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
 import type { QuoteService } from './quote-service';
 import { quoteDeployment } from './chains';
+import { logReport,type Reporter } from './diagnostics';
+import type { QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 // Match the ABI encoder: lowercase and valid EIP-55 are accepted; invalid mixed case is a 400.
 const address=(a:unknown)=>typeof a==='string'&&isAddress(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
@@ -33,7 +35,7 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
   if(r.first.enabled&&r.first.tokenIn.toLowerCase()!==r.tokenIn.toLowerCase()||r.last.enabled&&r.last.tokenOut.toLowerCase()!==r.tokenOut.toLowerCase())throw Error('BOUNDARY_ENDPOINT_MISMATCH');
   return r;
 }
-export function candidateApp(resolve:(chainId:number,metric?:boolean)=>CandidateService,resolveQuote?:(chainId:number,metric?:boolean)=>QuoteService,candidateBenchmark=false){
+export function candidateApp(resolve:(chainId:number,metric?:boolean)=>CandidateService,resolveQuote?:(chainId:number,metric?:boolean)=>QuoteService,candidateBenchmark=false,report:Reporter=logReport){
   const app=Fastify({logger:false,bodyLimit:256*1024});
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});
@@ -53,6 +55,7 @@ export function candidateApp(resolve:(chainId:number,metric?:boolean)=>Candidate
     return reply.send(stream);
   });
   if(resolveQuote)app.post('/v3/quote',async(request,reply)=>{
+    const started=performance.now();
     let input:CandidateStreamRequest,service:QuoteService;
     try{
       input=validateRequest(request.body);
@@ -63,12 +66,40 @@ export function candidateApp(resolve:(chainId:number,metric?:boolean)=>Candidate
       service=resolveQuote(input.chainId,input.metric===true);
     }catch{return reply.code(400).send({error:'INVALID_REQUEST_OR_CHAIN'});}
     const controller=new AbortController(),stream=new CandidateStream(controller.signal);
-    stream.once('error',()=>controller.abort());
-    const cancel=()=>{if(!reply.raw.writableEnded)controller.abort();};reply.raw.on('close',cancel);
+    const context={chainId:input.chainId,requestId:input.requestId,streamId:request.id};
+    const elapsed=()=>Math.round(performance.now()-started);
+    let firstQuoteMs:number|null=null,finished=false,streamError=false;
+    let end:Extract<QuoteStreamEvent,{type:'end'}>|undefined;
+    const finish=(reason:string)=>{
+      if(finished)return;
+      finished=true;
+      report('QUOTE_STREAM_FINISHED',{...context,reason,elapsedMs:elapsed(),firstQuoteMs,hasQuote:firstQuoteMs!==null,
+        ...(end&&{sourcesComplete:end.sourcesComplete,evaluationComplete:end.evaluationComplete})});
+    };
+    stream.once('error',()=>{
+      if(!controller.signal.aborted&&!reply.raw.destroyed)streamError=true;
+      controller.abort();
+    });
+    reply.raw.once('finish',()=>finish(end&&!streamError?'COMPLETED':'STREAM_ERROR'));
+    reply.raw.once('close',()=>{
+      if(!reply.raw.writableFinished){
+        finish(streamError?'STREAM_ERROR':'CLIENT_CLOSED');
+        controller.abort();
+      }
+    });
     reply.header('content-type','application/x-ndjson; charset=utf-8').header('cache-control','no-store').header('x-accel-buffering','no');
-    void service.stream(input,event=>stream.send(event),controller.signal)
-      .then(()=>{if(!stream.destroyed)stream.push(null);},()=>stream.destroy(Error('QUOTE_STREAM_FAILED')))
-      .finally(()=>reply.raw.removeListener('close',cancel));
+    void service.stream(input,async event=>{
+      await stream.send(event);
+      if(finished)return;
+      if(event.type==='quote'&&firstQuoteMs===null){
+        firstQuoteMs=elapsed();
+        report('QUOTE_FIRST_SENT',{...context,reason:'FIRST_QUOTE',firstQuoteMs});
+      }
+      if(event.type==='end')end=event;
+    },controller.signal).then(()=>{if(!stream.destroyed)stream.push(null);},()=>{
+      if(!controller.signal.aborted)streamError=true;
+      stream.destroy(Error('QUOTE_STREAM_FAILED'));
+    });
     return reply.send(stream);
   });
   return app;

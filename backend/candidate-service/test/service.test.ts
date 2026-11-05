@@ -4,6 +4,7 @@ import { candidateChain } from '../chains';
 import { CandidateService,eligible } from '../service';
 import { MemoryPoolStore,type ReadyRows } from '../storage';
 import { SharedWork } from '../work';
+import { sourceDiscovery } from '../discovery';
 import { connectionScope } from '../connection-scope';
 import { PoolState } from '../pool-state';
 import type { SourcePool } from '../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
@@ -29,6 +30,30 @@ const request:CandidateStreamRequest={version:1,requestId:'one',chainId:56,token
 const snapshot:PoolSnapshot={state:1,depth:1000000n,reserve0:1000000n,reserve1:1000000n,sqrtPriceX96:0n,tick:0,lpFee:3000,protocolFee:0};
 const identities=new PoolState(chain,{call:async()=>{throw Error('IDENTITY_MUST_NOT_READ_CHAIN');}} as never);
 const identify=identities.identify.bind(identities);
+
+test('deferred Pancake pools survive an ended stream and the next EI/EO keeps the full candidate set',async()=>{
+ for(const exactOutput of [false,true]){
+  const factory=chain.profile.sources.v2Sources[1].factory;
+  const extra={...direct,source:factory,pool:computeV2PoolAddress(factory,inputToken,outputToken,chain.profile.initCodeHashes[factory])};
+  const pools=[direct,extra],result={pools:pools.map(hint),routes:[]};let finish!:()=>void,calls=0;
+  const gate=new Promise<void>(r=>finish=r),store=new MemoryPoolStore(),work=new SharedWork();
+  const state={identify,seed:()=>{},read:async(hints:SourcePool[],known:Pool[])=>identify(hints,known).map(pool=>({pool,snapshot,observedAt:Date.now()}))} as unknown as PoolState;
+  const slow={id:'pancake',quota:'pancake',key:'late-pair',timeoutMs:20,backgroundTimeoutMs:1000,run:async()=>{calls++;await gate;return result;}};
+  const service=new CandidateService(chain,state,store,work,()=>[slow]);
+  const first:CandidateStreamEvent[]=[];await service.stream({...request,exactOutput},e=>{first.push(e);},new AbortController().signal,true);
+  assert.ok(first.some(e=>e.type==='end'&&!e.complete));assert.equal(calls,1);const firstLength=first.length;
+  finish();await new Promise<void>(r=>setImmediate(r));await service.flush();
+  assert.equal(first.length,firstLength);const persisted=await store.byIdentity(56,pools);
+  assert.equal(persisted.length,2);assert.ok(persisted.every(r=>r.observedAt===0&&!r.snapshot));
+  const next:CandidateStreamEvent[]=[],baseline:CandidateStreamEvent[]=[];
+  await service.stream({...request,exactOutput},e=>{next.push(e);},new AbortController().signal,true);
+  const fresh=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[{...slow,run:async()=>result}]);
+  await fresh.stream({...request,exactOutput},e=>{baseline.push(e);},new AbortController().signal,true);
+  const groups=(events:CandidateStreamEvent[])=>[...new Set(events.flatMap(e=>e.type==='candidates'?e.groups.map(g=>g.id):[]))].sort();
+  assert.ok(groups(next).length);assert.deepEqual(groups(next),groups(baseline));assert.equal(calls,1);
+  assert.ok(next.some(e=>e.type==='end'&&e.complete));await sourceDiscovery(work).close();
+ }
+});
 function depthResult(data:`0x${string}`,calls:string[]){
   const decoded=decodeFunctionData({abi:CANDIDATES_ABI,data});
   assert.equal(decoded.functionName,'readPoolPage');

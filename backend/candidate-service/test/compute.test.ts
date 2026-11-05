@@ -38,6 +38,8 @@ test('bundled workers preserve six-chain EI/EO results and share work across sub
    const a=pool.compute('shared-cancel',task,first.signal),b=pool.compute('shared-cancel',task,second.signal);
    const cancelled=assert.rejects(a,/CANCELLED/);first.abort();
    await cancelled;assert.deepEqual(await b,computeGroups(task));
+   const memory=pool.activity().memory;
+   assert.equal(memory.length,2);assert.ok(memory.every(row=>row.sample.heapUsedBytes>0&&row.sample.heapLimitBytes>row.sample.heapUsedBytes));
  }finally{await pool.close();}
  await assert.rejects(pool.compute('closed',fixture(56),new AbortController().signal),/CLOSED/);
 });

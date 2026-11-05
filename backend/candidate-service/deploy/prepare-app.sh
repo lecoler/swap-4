@@ -29,7 +29,8 @@ const worker=new Worker(new URL('./dist/compute-worker.mjs',`file://${process.cw
 try{
   const result=await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>reject(Error('WORKER_BOOT_TIMEOUT')),5000);
-    worker.once('message',value=>{clearTimeout(timer);resolve(value);});
+    const receive=value=>{if(value.id!==1)return;clearTimeout(timer);worker.off('message',receive);resolve(value);};
+    worker.on('message',receive);
     worker.once('error',()=>{clearTimeout(timer);reject(Error('WORKER_BOOT_FAILED'));});
     worker.postMessage({id:1,task:{},cancel:flag.buffer});
   });

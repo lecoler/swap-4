@@ -108,12 +108,14 @@ export function extractPancakePools(body, request) {
   return { chainId: request.chainId, updatedAt, pools: [...found.values()] };
 }
 
-export function readPancake(request, signal, { transport = https.request, timeoutMs = 5000, maxBytes = 8 * 1024 * 1024, connectionAgent = agent } = {}) {
+export function readPancake(request, signal, { transport = https.request, timeoutMs = 5000, maxBytes = 8 * 1024 * 1024, connectionAgent = agent,
+  onHeaders = /** @type {((elapsed:number,status:number)=>void)|undefined} */ (undefined) } = {}) {
   return new Promise((resolve, reject) => {
     const started = performance.now(), chunks = [];let bytes = 0, response;
     const upstream = transport(pancakeUrl(request), { method: 'GET', agent: connectionAgent, family: 4, signal,
       headers: { accept: 'application/json', 'accept-encoding': 'identity', 'user-agent': 'MuskSwap-PoolMetadata/1' } }, (res) => {
       response = res;
+      onHeaders?.(Math.round(performance.now()-started),res.statusCode);
       if (res.statusCode !== 200) {
         const retry = res.headers['retry-after'];
         const retryAfter = typeof retry === 'string' && (/^\d{1,8}$/.test(retry) || /^[A-Za-z]{3}, /.test(retry) && Number.isFinite(Date.parse(retry))) ? retry : undefined;

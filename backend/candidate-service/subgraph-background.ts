@@ -17,6 +17,8 @@ export class SubgraphBackground {
   private next=new Map<string,number>();
   private active=new Map<AbortController,Promise<void>>();
   private stopped=false;
+  activity(){return {queued:this.queue.length,running:this.active.size,pending:this.pending.size,cooldownKeys:this.next.size};}
+  prune(now=Date.now()){for(const [key,until] of this.next)if(until<=now)this.next.delete(key);}
   constructor(private ids:ReadonlyMap<string,string>,private read:GraphRead,
     private report:Reporter,private refreshMs=CANDIDATE_CACHE_MS,private timeoutMs=10000){}
   trigger(input:CandidateStreamRequest,chain:CandidateChain,state:Pick<PoolState,'identify'>,

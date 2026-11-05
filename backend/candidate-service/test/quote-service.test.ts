@@ -15,6 +15,8 @@ import type { FastQuote } from '../fast-quote';
 import { MemoryPoolStore } from '../storage';
 import { historyLegs,historyWrites,historyPairKey,historyScope } from '../../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 import { encodeAbiParameters,parseAbiParameters } from 'viem';
+import type { FailureDetails } from '../diagnostics';
+import type { ProbeArtifacts } from '../probe-client';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2],zero=EMPTY_BOUNDARY.adapter;
 const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
 const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
@@ -184,6 +186,49 @@ test('quote HTTP streams the compact winner and rejects an unconfigured internal
   }finally{await app.close();}
 });
 
+for(const mode of ['empty','partial','cancel-before','cancel-after','error-after'] as const){
+  test('HTTP quote telemetry records one terminal outcome: '+mode,{timeout:5000},async()=>{
+    const rows:Array<FailureDetails & {code:string}>=[],finished=deferred(),sent=deferred();
+    const withQuote=['partial','cancel-after','error-after'].includes(mode);
+    const s=service(async()=>{},async()=>found());
+    s.stream=async(r,send,signal)=>{
+      const base={version:1 as const,requestId:r.requestId,sequence:1};
+      const at=Date.now();
+      await send({...base,type:'history',routeId:'0x01',route:{legs:[],observedAt:at,expiresAt:at+5000}});
+      if(withQuote){
+        for(const sequence of [2,3])await send({...base,sequence,type:'quote',routeId:'0x02',quote:encodeQuote(quote()),quotedAt:at,expiresAt:at+5000});
+      }
+      sent.resolve();
+      if(mode==='error-after')throw Error('controlled producer failure');
+      if(mode.startsWith('cancel')){
+        await new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}));
+        return;
+      }
+      await send({...base,sequence:4,type:'end',complete:!withQuote,sourcesComplete:!withQuote,evaluationComplete:true,hasQuote:withQuote});
+    };
+    const app=candidateApp(()=>{throw Error('unused');},()=>s,false,(code,details)=>{
+      rows.push({code,...details!});
+      if(code==='QUOTE_STREAM_FINISHED')finished.resolve();
+    });
+    try{
+      const url=await app.listen({host:'127.0.0.1',port:0});
+      const abort=new AbortController();
+      const response=fetch(url+'/v3/quote',{method:'POST',headers:{'content-type':'application/json'},
+        body:stringifyCandidates(input),signal:abort.signal}).then(r=>r.text()).catch(()=>undefined);
+      await sent.promise;
+      if(mode.startsWith('cancel'))abort.abort();
+      await response;await finished.promise;
+      assert.deepEqual(rows.map(r=>r.code),withQuote?['QUOTE_FIRST_SENT','QUOTE_STREAM_FINISHED']:['QUOTE_STREAM_FINISHED']);
+      const last=rows.at(-1)!;
+      assert.equal(last.hasQuote,withQuote);
+      assert.equal(last.firstQuoteMs===null,!withQuote);
+      assert.equal(last.reason,mode.startsWith('cancel')?'CLIENT_CLOSED':mode==='error-after'?'STREAM_ERROR':'COMPLETED');
+      if(withQuote)assert.equal(last.firstQuoteMs,rows[0].firstQuoteMs);
+      assert.equal(last.evaluationComplete,mode==='empty'||mode==='partial'?true:undefined);
+    }finally{await app.close();}
+  });
+}
+
 test('fast result publishes while a full RPC is blocked; later identical route is not quoted again',async()=>{
   const fullStarted=deferred(),releaseFull=deferred(),gotFast=deferred();let calls=0,fastCalls=0;
   const client=new AggregatorClient(chain.deployment);
@@ -218,6 +263,31 @@ test('BSC fast path is probed concurrently, receives current amount, and dedupli
     const out:QuoteStreamEvent[]=[];
     await new Q(candidates,client,undefined,fast).stream({...input,exactOutput},async e=>{out.push(e);if(e.type==='quote')fastPublished.resolve();},new AbortController().signal);
     assert.deepEqual(calls.sort(),[1,2]);assert.equal(out.at(-1)?.type,'end');
+  }
+});
+
+test('production fast quantities cannot bypass execution probing or reintroduce a rejected route through a full source',async()=>{
+  for(const exactOutput of [false,true]){
+    const probed=deferred(),calls:string[]=[],out:QuoteStreamEvent[]=[];
+    const client=new AggregatorClient(chain.deployment);
+    client.search=async(selection,_amount,eo)=>{
+      assert.equal(eo,exactOutput);assert.ok('groups' in selection);
+      const id=selection.groups[0].id;calls.push(id);
+      if(id==='1'){probed.resolve();return {...found(),status:2};}
+      return found(quote(150n));
+    };
+    class Q extends QuoteService {protected createClient(){return client;}}
+    const artifacts:ProbeArtifacts={abi:[],runtime:'0x',overlay:{abi:[],runtime:'0x'}};
+    const fast:FastQuote=async()=>({pools:[],groups:[group(1)],result:found(quote(999n))});
+    const candidates:Pick<CandidateService,'stream'>={stream:async(_r,send,_s,_retain,supplement)=>{
+      await supplement;await probed.promise;
+      await send(event([group(1),group(2)]));
+      await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+    }};
+    await new Q(candidates,client,artifacts,fast).stream({...input,exactOutput},async e=>{out.push(e);},new AbortController().signal);
+    assert.deepEqual(calls,['1','2']);
+    assert.deepEqual(out.filter(e=>e.type==='quote').map(e=>decodeQuote(e.quote).amountOut),[150n]);
+    assert.ok(out.at(-1)?.type==='end'&&(out.at(-1) as any).complete);
   }
 });
 

@@ -8,6 +8,8 @@ import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swa
 import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { HistoryRoute, HistoryWrite, HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
+import { parseRpcHealth, type RpcHealthRecord, type RpcHealthStore } from './rpc-health';
+import { StorageOperations,MYSQL_STATEMENT_LIMIT } from './storage-io';
 
 export interface PoolRecord { pool: Pool; observedAt: number; snapshot?: PoolSnapshot }
 export type ReadyRows=(rows:PoolRecord[])=>void|Promise<void>;
@@ -42,6 +44,11 @@ export class MemoryPoolStore implements PoolStore, HistoryStore {
   private rows=new Map<string,PoolRecord>();
   private groups=new Map<string,{expires:number;value:CandidateGroup[]}>();
   constructor(private maxEntries=10000){}
+  prune(now=Date.now()){
+    for(const [key,entry] of this.groups)if(entry.expires<=now)this.groups.delete(key);
+    for(const [key,entry] of this.history)if(entry.expiresAt<=now)this.history.delete(key);
+  }
+  activity(){return {poolRows:this.rows.size,candidateEntries:this.groups.size,historyEntries:this.history.size};}
   async adjacent(chainId:number,tokens:readonly string[]) {
     const set=new Set(tokens.map(t=>t.toLowerCase()));
     return [...this.rows].filter(([key,r])=>key.startsWith(`${chainId}:`)&&(set.has(r.pool.key.currency0.toLowerCase())||set.has(r.pool.key.currency1.toLowerCase()))).map(([,r])=>r);
@@ -71,17 +78,32 @@ const FILL_STATE="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(o
 // The record's absolute expiresAt remains authoritative; SET PX gives the key
 // only its remaining lifetime, without extending a historical quote's validity.
 export const FILL_HISTORY="local old=redis.call('GET',KEYS[1]); if old and cjson.decode(old).observedAt>=tonumber(ARGV[1]) then return 0 end; redis.call('SET',KEYS[1],ARGV[2],'PX',ARGV[3]); return 1";
-export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
+export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthStore {
   private writtenIdentities=new Map<string,string>();
-  private constructor(private db:MysqlPool,private redis:ReturnType<typeof createClient>){}
+  private operations=new StorageOperations();
+  private reconnecting?:Promise<void>;
+  private closed=false;
+  private constructor(private db:MysqlPool,private redis:ReturnType<typeof createClient>,private report:(code:string)=>void=()=>{}){}
+  activity(){return {...this.operations.activity(),writtenIdentities:this.writtenIdentities.size,redisReconnecting:Number(!!this.reconnecting)};}
+  private redisCall<T>(run:()=>Promise<T>){
+    return this.operations.run('redis',run,()=>{
+      if(this.closed||this.reconnecting)return;
+      // All commands share this connection. Flush them together, then reconnect
+      // once; never replay a timed-out write whose execution is uncertain.
+      this.report('REDIS_OPERATION_TIMEOUT');this.redis.destroy();
+      this.reconnecting=this.redis.connect().then(()=>{},()=>this.report('REDIS_RECONNECT_FAILED'))
+        .finally(()=>{this.reconnecting=undefined;});
+    });
+  }
   static async connect(mysqlUrl:string,redisUrl:string,onError:(kind:string)=>void,caFile?:string) {
     let db:MysqlPool|undefined,redis:ReturnType<typeof createClient>|undefined;
     try{
-      db=createPool({uri:mysqlUrl,connectionLimit:8,waitForConnections:true,queueLimit:128,connectTimeout:3000,
+      db=createPool({uri:mysqlUrl,connectionLimit:8,waitForConnections:true,queueLimit:128,connectTimeout:3000,maxPreparedStatements:MYSQL_STATEMENT_LIMIT,
         ...(caFile?{ssl:{ca:await readFile(caFile),rejectUnauthorized:true}}:{})});
       redis=createClient({url:redisUrl,socket:{connectTimeout:3000},disableOfflineQueue:true});
       redis.on('error',()=>onError('REDIS_CONNECTION'));
-      await redis.connect();await db.execute('SELECT 1');return new MysqlRedisPoolStore(db,redis);
+      await redis.connect();const store=new MysqlRedisPoolStore(db,redis,onError);
+      await store.operations.mysql(db,c=>c.execute('SELECT 1'));return store;
     }catch{
       if(db)await Promise.allSettled([db.end()]);if(redis?.isOpen)redis.destroy();
       throw Error('CANDIDATE_STORAGE_UNAVAILABLE');
@@ -94,7 +116,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
     const tx=this.redis.multi();
     for(const row of rows)tx.eval(FILL_STATE,{keys:[this.stateKey(chainId,row.pool)],
       arguments:[String(row.observedAt),stringifyCandidates({snapshot:row.snapshot,observedAt:row.observedAt}),String(CACHE_SECONDS)]});
-    const values=await tx.exec();
+    const values=await this.redisCall(()=>tx.exec());
     return rows.map((row,i)=>({pool:row.pool,...parseCandidates(String(values[i])) as Pick<PoolRecord,'snapshot'|'observedAt'>}));
   }
   async adjacent(chainId:number,tokens:readonly string[],onReady?:ReadyRows) {
@@ -105,7 +127,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
     };
     for(const group of chunks([...new Set(tokens.map(t=>t.toLowerCase()))])){
       const keys=group.map(t=>this.indexKey(chainId,t));
-      const cached=await this.redis.mGet(keys.flatMap(key=>[key,`${key}:generation`]));
+      const cached=await this.redisCall(()=>this.redis.mGet(keys.flatMap(key=>[key,`${key}:generation`])));
       const missing:{token:string;key:string;generation:string}[]=[];
       group.forEach((token,i)=>{
         const value=cached[2*i];
@@ -118,13 +140,13 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
       if(!missing.length){await cachedStates;continue;}
       await Promise.all([cachedStates,(async()=>{
       const tokens=missing.map(m=>m.token),params=placeholders(tokens.length);
-      const [found]=await this.db.execute<RowDataPacket[]>(`SELECT body FROM candidate_pools WHERE chain_id=? AND token0 IN (${params})
-        UNION SELECT body FROM candidate_pools WHERE chain_id=? AND token1 IN (${params})`,[chainId,...tokens,chainId,...tokens]);
+      const [found]=await this.operations.mysql(this.db,c=>c.execute<RowDataPacket[]>(`SELECT body FROM candidate_pools WHERE chain_id=? AND token0 IN (${params})
+        UNION SELECT body FROM candidate_pools WHERE chain_id=? AND token1 IN (${params})`,[chainId,...tokens,chainId,...tokens]));
       const data=found.map(r=>parseCandidates(String(r.body)) as Pool),tx=this.redis.multi();
       for(const p of data)pools.set(recordId(p),p);
       for(const {token,key,generation} of missing)tx.eval(FILL_INDEX,{keys:[key,`${key}:generation`],arguments:[generation,
         stringifyCandidates(data.filter(p=>p.key.currency0.toLowerCase()===token||p.key.currency1.toLowerCase()===token)),String(CACHE_SECONDS)]});
-      await Promise.all([tx.exec(),this.byIdentity(chainId,data,consume)]);
+      await Promise.all([this.redisCall(()=>tx.exec()),this.byIdentity(chainId,data,consume)]);
       })()]);
     }
     return [...rows.values()];
@@ -132,7 +154,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
   async byIdentity(chainId:number,input:readonly Pool[],onReady?:ReadyRows) {
     const pools=new Map(input.map(p=>[recordId(p),p])),rows=new Map<string,PoolRecord>();
     for(const group of chunks([...pools.values()])){
-      const cached=await this.redis.mGet(group.map(p=>this.stateKey(chainId,p))),missing:Pool[]=[];
+      const cached=await this.redisCall(()=>this.redis.mGet(group.map(p=>this.stateKey(chainId,p)))),missing:Pool[]=[];
       const ready:PoolRecord[]=[];
       group.forEach((pool,i)=>{
         const value=cached[i];
@@ -141,7 +163,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
       });
       if(ready.length)await onReady?.(ready);
       if(!missing.length)continue;
-      const [found]=await this.db.execute<RowDataPacket[]>(`SELECT pool_id,body,observed_at FROM candidate_pool_states WHERE chain_id=? AND pool_id IN (${placeholders(missing.length)})`,[chainId,...missing.map(recordId)]);
+      const [found]=await this.operations.mysql(this.db,c=>c.execute<RowDataPacket[]>(`SELECT pool_id,body,observed_at FROM candidate_pool_states WHERE chain_id=? AND pool_id IN (${placeholders(missing.length)})`,[chainId,...missing.map(recordId)]));
       const states=found.map(r=>({pool:pools.get(String(r.pool_id))!,snapshot:parseCandidates(String(r.body)) as PoolSnapshot,observedAt:Number(r.observed_at)}));
       const saved=await this.cacheStates(chainId,states);
       for(const row of saved)rows.set(recordId(row.pool),row);
@@ -155,9 +177,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
       const identities=batch.map(r=>({pool:r.pool,body:stringifyCandidates(r.pool),id:`${chainId}:${recordId(r.pool)}`}));
       const changed=identities.filter(r=>this.writtenIdentities.get(r.id)!==r.body),states=batch.filter(hasState);
       let saved:PoolRecord[]=[];
-      const connection=await this.db.getConnection();
-      try{
-        await connection.beginTransaction();
+      await this.operations.mysql(this.db,async connection=>{
         if(changed.length)await connection.execute(`INSERT INTO candidate_pools(chain_id,pool_id,token0,token1,body) VALUES ${changed.map(()=>'(?,?,?,?,?)').join(',')}
           ON DUPLICATE KEY UPDATE body=VALUES(body)`,changed.flatMap(({pool:p,body})=>[chainId,recordId(p),p.key.currency0.toLowerCase(),p.key.currency1.toLowerCase(),body]));
         // observed_at is assigned last; stale writes cannot replace newer state.
@@ -168,13 +188,12 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
           const [found]=await connection.execute<RowDataPacket[]>(`SELECT pool_id,body,observed_at FROM candidate_pool_states WHERE chain_id=? AND pool_id IN (${placeholders(states.length)})`,[chainId,...states.map(r=>recordId(r.pool))]);
           saved=found.map(r=>({pool:unique.get(String(r.pool_id))!.pool,snapshot:parseCandidates(String(r.body)) as PoolSnapshot,observedAt:Number(r.observed_at)}));
         }
-        await connection.commit();
-      }catch(error){await connection.rollback();throw error;}finally{connection.release();}
+      },true);
       if(changed.length){
         const keys=new Set(changed.flatMap(({pool:p})=>[this.indexKey(chainId,p.key.currency0),this.indexKey(chainId,p.key.currency1)])),tx=this.redis.multi();
         // Generation guards write ordering; it is not cached query data.
         for(const key of keys)tx.incr(`${key}:generation`).expire(`${key}:generation`,7200).del(key);
-        await tx.exec();
+        await this.redisCall(()=>tx.exec());
       }
       await this.cacheStates(chainId,saved);
       // A failed Redis update leaves identities unacknowledged, so a later retry
@@ -183,14 +202,23 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore {
       while(this.writtenIdentities.size>20000)this.writtenIdentities.delete(this.writtenIdentities.keys().next().value!);
     }
   }
-  async candidates(key:string){const data=await this.redis.get(`${CANDIDATE_CACHE_REVISION}:groups:${key}`);return data?parseCandidates(data) as CandidateGroup[]:undefined;}
-  async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){await this.redis.set(`${CANDIDATE_CACHE_REVISION}:groups:${key}`,stringifyCandidates(groups),{PX:Math.max(1,Math.floor(ttlMs))});}
-  async historical(key:string){return (await this.redis.mGet([`${key}:direct`,`${key}:derived`])).map(data=>data?JSON.parse(data) as HistoryRoute:undefined);}
+  async candidates(key:string){const data=await this.redisCall(()=>this.redis.get(`${CANDIDATE_CACHE_REVISION}:groups:${key}`));return data?parseCandidates(data) as CandidateGroup[]:undefined;}
+  async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){await this.redisCall(()=>this.redis.set(`${CANDIDATE_CACHE_REVISION}:groups:${key}`,stringifyCandidates(groups),{PX:Math.max(1,Math.floor(ttlMs))}));}
+  async historical(key:string){return (await this.redisCall(()=>this.redis.mGet([`${key}:direct`,`${key}:derived`]))).map(data=>data?JSON.parse(data) as HistoryRoute:undefined);}
+  async loadRpcHealth(keys:string[]){
+    if(!keys.length)return [];
+    return (await this.redisCall(()=>this.redis.mGet(keys))).map(parseRpcHealth);
+  }
+  async saveRpcHealth(key:string,value:RpcHealthRecord|undefined){
+    // Node health is operational state, not a pool/quote cache. Never store URLs.
+    if(!value){await this.redisCall(()=>this.redis.del(key));return;}
+    await this.redisCall(()=>this.redis.set(key,JSON.stringify(value),{PX:Math.max(7*86400000,value.until-Date.now()+86400000)}));
+  }
   async saveHistorical(rows:readonly HistoryWrite[]){
     const current=rows.filter(r=>r.route.expiresAt>Date.now());if(!current.length)return;
     const tx=this.redis.multi();
     for(const {key,route} of current)tx.eval(FILL_HISTORY,{keys:[key],arguments:[String(route.observedAt),JSON.stringify(route),String(Math.max(1,route.expiresAt-Date.now()))]});
-    await tx.exec();
+    await this.redisCall(()=>tx.exec());
   }
-  async close(){await Promise.all([this.db.end(),this.redis.quit()]);}
+  async close(){this.closed=true;this.redis.destroy();await this.db.end();}
 }

@@ -114,3 +114,35 @@ test('source timeout aborts the active HTTP call once and enters cooldown withou
  assert.equal(started,1);assert.equal(aborted,1);
  assert.deepEqual(reports,['UPSTREAM_REQUEST_TIMEOUT:provider']);
 });
+
+test('consecutive 429 recovery backs off 5/10/20/30 seconds, concurrent late success cannot reset it',async t=>{
+ let now=100000;t.mock.method(Date,'now',()=>now);const work=new SharedWork();
+ let release!:()=>void;
+ const old=work.quota('gecko',now+1000,()=>new Promise<void>(r=>release=r));await new Promise<void>(r=>setImmediate(r));
+ const fail=()=>work.quota('gecko',now+1000,async()=>{throw Object.assign(Error('limited'),{status:429});});
+ await assert.rejects(fail());release();await old;
+ for(const wait of [5000,10000,20000,30000]){
+   now+=wait-1;await assert.rejects(fail(),/COOLDOWN/);now++;await assert.rejects(fail(),/limited/);
+ }
+ now+=30000;await work.quota('gecko',now+1000,async()=>42);await assert.rejects(fail());
+ now+=4999;await assert.rejects(fail(),/COOLDOWN/);now++;
+ assert.equal(await work.quota('gecko',now+1000,async()=>42),42);
+ work.rateLimited('blank','  ');now+=4999;await assert.rejects(work.quota('blank',now+1000,async()=>0),/COOLDOWN/);now++;
+ assert.equal(await work.quota('blank',now+1000,async()=>42),42);
+});
+
+test('Gecko honors the first Retry-After; a short header on consecutive recovery cannot defeat backoff',async t=>{
+  let now=100000;
+  t.mock.method(Date,'now',()=>now);
+  const work=new SharedWork();
+  const fail=(header:string)=>work.quota('geckoterminal',now+5000,async()=>{
+    throw Object.assign(Error('rate limited'),{status:429,retryAfter:header});
+  });
+  const ok=()=>work.quota('geckoterminal',now+5000,async()=>42);
+  for(const [header,delay] of [['1',1000],['1',10000],['1',20000],['1',30000],['60',60000]] as const){
+    await assert.rejects(fail(header),/rate limited/);
+    now+=delay-1;await assert.rejects(ok(),/COOLDOWN/);now++;
+  }
+  assert.equal(await ok(),42);
+  await assert.rejects(fail('1'));now+=1000;assert.equal(await ok(),42);
+});

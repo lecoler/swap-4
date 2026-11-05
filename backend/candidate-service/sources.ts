@@ -13,17 +13,20 @@ import type { CandidateChain } from './chains';
 import { uniswapSource } from './uniswap';
 import { metricSources } from './metric';
 import { parseDexPaprika } from './dexpaprika';
+import type { FailureDetails } from './diagnostics';
 // v2 has no source concurrency queue, including the HTTP connection pool.
 // Legacy proxy callers keep their existing transport defaults.
 const sourceAgent = new Agent({ keepAlive: true, maxSockets: Infinity, maxTotalSockets: Infinity, maxFreeSockets: 4 });
 export const closeSourceConnections = () => sourceAgent.destroy();
 export interface SourceRoute { tokens: Address[]; factories: Address[]; pools: SourcePool[]; directions?: { tokenIn: Address;tokenOut: Address }[] }
 export interface SourceResult { pools: SourcePool[];routes: SourceRoute[];complete?: boolean;rateLimit?: { retryAfter?: string };failure?:'SOURCE_COOLDOWN'|'SOURCE_TIMEOUT'|'SOURCE_FAILED' }
+export type SourceObservation=Pick<FailureDetails,'headersMs'|'bytes'|'status'>;
 export interface SourceContext {
-  page(url:string,run:(signal:AbortSignal)=>Promise<any>):Promise<{body:any;at:number}>;
+  page(url:string,run:(signal:AbortSignal,observe?:(details:SourceObservation)=>void)=>Promise<any>):Promise<{body:any;at:number}>;
   progress(result:SourceResult):void;
+  observe?(details:SourceObservation):void;
 }
-export interface Source { id: string;quota: string;key: string;timeoutMs: number;paged?:boolean;run(signal:AbortSignal,context?:SourceContext):Promise<SourceResult> }
+export interface Source { id: string;quota: string;key: string;timeoutMs: number;backgroundTimeoutMs?:number;paged?:boolean;run(signal:AbortSignal,context?:SourceContext):Promise<SourceResult> }
 /** Preserve complete normalized V3 state; a lone TVL/L observation is not sufficient. */
 export function pancakeStates(pools:SourcePool[], body:any, fetchedAt:number):SourcePool[] {
   for (const p of pools) {
@@ -48,16 +51,29 @@ export function orderedTransitRoutes(body:any, pools:SourcePool[], wrappedNative
       directions: route.map((p:SourcePool, i:number) => ({ tokenIn: normalize(tokens[i], p), tokenOut: normalize(tokens[i + 1], p) })) }] : [];
   });
 }
-async function json(url:string, signal:AbortSignal, authorization?:string) {
+async function json(url:string, signal:AbortSignal, authorization?:string,observe?:(details:SourceObservation)=>void) {
+  const start=performance.now();
   const response = await fetch(url, { signal, redirect: authorization ? 'error' : 'follow',
     headers: { accept: 'application/json', ...(authorization ? { Authorization: authorization } : {}) } });
+  observe?.({headersMs:Math.round(performance.now()-start),status:response.status});
   if (!response.ok) {
     await response.body?.cancel();
     throw Object.assign(Error(`UPSTREAM_HTTP_${response.status}`), { status: response.status, retryAfter: response.headers.get('retry-after') });
   }
   const reader = response.body!.getReader();let size = 0, text = '';const decoder = new TextDecoder();
   for (;;) { const { value, done } = await reader.read();if (done) break;size += value.length;if (size > 8 * 1024 * 1024) { await reader.cancel();throw Error('UPSTREAM_TOO_LARGE'); }text += decoder.decode(value, { stream: true }); }
+  observe?.({bytes:size});
   return JSON.parse(text + decoder.decode());
+}
+/** HTTP 200 is not proof that GoPlus returned a usable token payload. */
+function validateGoPlus(body:any,token:string){
+  const providerCode=Number(body?.code),record=body?.result&&Object.entries(body.result).find(([a])=>a.toLowerCase()===token)?.[1] as {dex?:unknown}|undefined;
+  let sourceReason:string|undefined;
+  if(providerCode===4029)sourceReason='RATE_LIMITED';
+  else if(providerCode===2)sourceReason='DATA_PENDING_SYNC';
+  else if([2020,2021,4023].includes(providerCode)||providerCode===1&&!Array.isArray(record?.dex))sourceReason='TOKEN_DATA_UNAVAILABLE';
+  else if(providerCode!==1)sourceReason=Number.isSafeInteger(providerCode)?'UPSTREAM_API_ERROR':'INVALID_RESPONSE';
+  if(sourceReason)throw Object.assign(Error(`GOPLUS_${sourceReason}`),{status:200,sourceReason,...(Number.isSafeInteger(providerCode)?{providerCode}:{})});
 }
 export function candidateSources(input:CandidateStreamRequest, chain:CandidateChain):Source[] {
   const { source: p } = chain;
@@ -82,11 +98,13 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
       });
     }
   }
-  if (p.pancake)add('pancake', 'pancake', JSON.stringify([input.chainId,tokenIn.toLowerCase(),tokenOut.toLowerCase(),'v2,v3,infinityCl,infinityBin','full']), 5000, async (signal) => {
+  if (p.pancake){add('pancake', 'pancake', JSON.stringify([input.chainId,tokenIn.toLowerCase(),tokenOut.toLowerCase(),'v2,v3,infinityCl,infinityBin','full']), 5000, async (signal,context) => {
     const request = { chainId: input.chainId, addressA: tokenIn, addressB: tokenOut };
-    const raw = await readPancake(request, signal, { connectionAgent: sourceAgent }), body = extractPancakePools(raw.body, request);
+    const raw = await readPancake(request, signal, { connectionAgent: sourceAgent,timeoutMs:15000,
+      onHeaders:(headersMs:number,status:number)=>context?.observe?.({headersMs,status}) }), body = extractPancakePools(raw.body, request);
+    context?.observe?.({bytes:raw.bytes});
     const at = Date.now();return { pools: pancakeStates(parsePancakePools(JSON.stringify(body), r, p, at), body, at), routes: [] };
-  });
+  });sources.at(-1)!.backgroundTimeoutMs=15000;}
   for (const id of ['dexscreener', 'geckoterminal', 'goplus', 'rhpools', 'dexpaprika'] as const) {
     const network = p.networks[id];if (!network) continue;
     const authorization = id === 'dexpaprika' ? process.env.CANDIDATE_DEXPAPRIKA_API_KEY : undefined;
@@ -105,7 +123,12 @@ export function candidateSources(input:CandidateStreamRequest, chain:CandidateCh
           id === 'goplus' ? `https://api.gopluslabs.io/api/v1/token_security/${network}?contract_addresses=${token}` :
           id === 'dexpaprika' ? `https://api.dexpaprika.com/networks/${network}/pools/search?${new URLSearchParams({token_address:token,order_by:'liquidity_usd',sort:'desc',limit:'100',...(cursor?{cursor}:{})})}` :
           `https://rhpools.lol/api/v1/pools?token=${token}&offset=${offset}&limit=100`;
-        const loaded:{body:any;at:number}=context?await context.page(url,s=>json(url,s,authorization)):{body:await json(url,signal,authorization),at:Date.now()};
+        const load=async(s:AbortSignal,observe?:(details:SourceObservation)=>void)=>{
+          const body=await json(url,s,authorization,observe);
+          if(id==='goplus')validateGoPlus(body,token);
+          return body;
+        };
+        const loaded:{body:any;at:number}=context?await context.page(url,load):{body:await load(signal),at:Date.now()};
         const body=loaded.body,pools=id==='dexpaprika'?parseDexPaprika(body,token,network,loaded.at):parseSourcePools(id,body,token,p,loaded.at);
         found.push(...pools);
         if(pools.length)context?.progress({pools,routes:[],complete:false});

@@ -7,6 +7,7 @@ import { Readable } from 'node:stream';
 import { isIP } from 'node:net';
 import { createPool } from 'mysql2/promise';
 import { createClient } from 'redis';
+import { RPC_PROBE_TARGET, RPC_PROBE_CODE, RPC_PROBE_RESULT, rpcHealthKey, parseRpcHealth } from './rpc-health';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { stringifyCandidates,parseCandidates,type CandidateStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { CANDIDATE_COMPACT_MEDIA,candidateWireDecoder,type CompactCandidateEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-wire';
@@ -34,10 +35,10 @@ async function verifyRpc() {
         chainOk=Number(await rpc.request({method:'eth_chainId'}))===chain;
         const to='0x0000000000000000000000000000000000000001';
         // Use a non-precompile address; return 42 only if code override works.
-        const target='0x1111111111111111111111111111111111111234';
+        const target=RPC_PROBE_TARGET;
         const result=await rpc.request({method:'eth_call',params:[{to:target,from:to},'latest',
-          {[target]:{code:'0x602a60005260206000f3'}}]} as never);
-        overrideOk=result==='0x'+'2a'.padStart(64,'0');
+          {[target]:{code:RPC_PROBE_CODE}}]} as never);
+        overrideOk=result===RPC_PROBE_RESULT;
       }catch(error){
         for(let e=error as {status?:number;code?:number;cause?:unknown},i=0;e&&i<10;e=e.cause as typeof e,i++){
           if(typeof e.status==='number')errorCode=`HTTP_${e.status}`;
@@ -56,7 +57,24 @@ async function verifyRpc() {
     [...new Set(checks.map(c=>c.chain))].some(chain=>!checks.some(c=>c.chain===chain&&c.chainOk&&c.overrideOk)))throw Error();
 }
 
+async function inspectRpcHealth(){
+  const config=JSON.parse(await readFile('/etc/muskswap-candidate/runtime.json','utf8'));
+  const redis=createClient({url:config.CANDIDATE_REDIS_URL,socket:{connectTimeout:3000,reconnectStrategy:false}});
+  redis.on('error',()=>{}); // main emits only SERVICE_VERIFICATION_FAILED.
+  try{
+    await redis.connect();
+    for(const chain of [1,56,8453,42161,196,4663]){
+      if(!config[`CANDIDATE_RPC_${chain}`])continue;
+      const keys=candidateRpcUrls(config[`CANDIDATE_RPC_${chain}`]).map(url=>rpcHealthKey(chain,url));
+      const rows=(await redis.mGet(keys)).map(parseRpcHealth);
+      console.log(JSON.stringify({check:'rpc-health-records',chain,nodes:rows.map((r,i)=>({node:i+1,persisted:!!r,
+        ...(r?{kind:r.kind,failures:r.failures,step:r.step,until:r.until}: {})}))}));
+    }
+  }finally{if(redis.isOpen)redis.destroy();}
+}
+
 async function main(){
+  if(process.argv.includes('--rpc-health'))return inspectRpcHealth();
   if(process.argv.includes('--rpc-check'))return verifyRpc();
   const option=(name:string,fallback:string)=>process.argv.find(arg=>arg.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;
   const publicCheck=process.argv.includes('--public');
@@ -73,11 +91,12 @@ async function main(){
   const inputDecimals=Number(option('input-decimals','18'));
   if(![1,56,8453,42161,196,4663].includes(chainId)||!/^0x[0-9a-f]{40}$/.test(inputToken)||!Number.isInteger(inputDecimals)||inputDecimals<0||inputDecimals>255)throw Error();
   const waitMs=Number(option('fresh-wait-ms','0')),output=option('report','');
+  const timeoutMs=Number(option('timeout-ms','40000'));
   const traceChunks=process.argv.includes('--trace-chunks'),direct=process.argv.includes('--direct-origin');
   const connectAddress=option('connect-address','119.8.120.179');
   const requestPrefix=option('request-prefix','');
   if(!/^[a-zA-Z0-9_-]{0,64}$/.test(requestPrefix)||direct&&(!publicCheck||!traceChunks||!isIP(connectAddress)))throw Error();
-  if(!tokens.every(t=>/^0x[0-9a-f]{40}$/.test(t))||![initialAmount,repeatAmount].every(a=>/^[1-9]\d*$/.test(a))||!Number.isInteger(waitMs)||waitMs<0||waitMs>60000)throw Error();
+  if(!tokens.every(t=>/^0x[0-9a-f]{40}$/.test(t))||![initialAmount,repeatAmount].every(a=>/^[1-9]\d*$/.test(a))||!Number.isInteger(waitMs)||waitMs<0||waitMs>60000||!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw Error();
   // Explicit token suites use the caller's verified decimals (18 by default).
   const decimals=Number(option('decimals','18'));
   if(!Number.isInteger(decimals)||decimals<0||decimals>255)throw Error();
@@ -134,7 +153,7 @@ async function main(){
     const headers={'content-type':'application/json',
       ...(compact?{accept:CANDIDATE_COMPACT_MEDIA}:{}),
       ...(publicCheck?{origin,'user-agent':'MuskSwapDeploymentCheck'}:{})};
-    const body=stringifyCandidates(input),signal=AbortSignal.timeout(40000);
+    const body=stringifyCandidates(input),signal=AbortSignal.timeout(timeoutMs);
     // The diagnostic transport keeps the domain/SNI and normal certificate
     // validation. Only DNS resolution changes when bypassing the CDN.
     const response=publicCheck&&traceChunks?await new Promise<Response>((resolve,reject)=>{
