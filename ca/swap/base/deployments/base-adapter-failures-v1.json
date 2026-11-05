@@ -1,0 +1,138 @@
+{
+  "chainId": 8453,
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "previewHash": "0x4697f84972efb9c3ca188a1813445c5fe267a8227dbcb5ad77f91f1234ec4687",
+  "revision": "base-adapter-failures-4697f84972ef",
+  "status": "complete",
+  "feeConfigHash": "0x4c963f36748f3f42ce079f97ba2dd50a9444c61b0f80df1e291b6cb068e49d82",
+  "routerRuntimeHash": "0x2276e7f1e6bcb1998cad0f8018bd66e8b60c68822d6902fcf17508f713ed3a44",
+  "contracts": {
+    "UniswapV2Adapter": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+    "UniswapV3Adapter": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+    "UniswapV4Adapter": "0x81fe675356604698d9E87EAd504C722f0Aab65f2"
+  },
+  "deployments": {
+    "UniswapV2Adapter": {
+      "name": "UniswapV2Adapter",
+      "artifactName": "UniswapV2Adapter",
+      "currentAddress": "0xF00de63a01121BBCD7f13327DA8E48d99e2Df595",
+      "address": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+      "nonce": 21,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x8909dc15e40173ff4699343b6eb8132c65e18ec6"
+      ],
+      "gas": "1846351",
+      "gasLimit": "2215622",
+      "extraFeeWei": "34082835497",
+      "estimatedWei": "11112188835497",
+      "maximumWei": "26655629670994",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0xb7a164cbc204babdc717c7ff7b0864bbf0b04a54a1dd55650b50502e6580f47e",
+      "runtimeHash": "0xe345939059fa60456a5ac0e38ffcb17b018efa8da9752886f4662e15ae9473b4",
+      "currentRuntimeHash": "0x5fa4621b7df1aff49b1dc38d02979da8c6fee14e7e62b6c728bc2b9770117d78",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "1846351",
+      "extraFeeCapWei": "68165670994",
+      "status": "confirmed",
+      "transactionHash": "0xeb1a2ce8b855ba6d72da3f1d9d46f4339b6daa6cbeebab47cd5dd763b7a82c6f",
+      "gasPriceWei": "7200000",
+      "blockNumber": "53533972",
+      "gasUsed": "1830655",
+      "effectiveGasPrice": "7200000",
+      "l1FeeWei": "0x46d7dcb56",
+      "operatorFeeWei": "0"
+    },
+    "UniswapV3Adapter": {
+      "name": "UniswapV3Adapter",
+      "artifactName": "UniswapV3Adapter",
+      "currentAddress": "0x3Fe31E0Ce487fE9186cc0419f41b920a988Aeb0B",
+      "address": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+      "nonce": 22,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x33128a8fc17869897dce68ed026d694621f6fdfd",
+        "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a"
+      ],
+      "gas": "2819896",
+      "gasLimit": "3383876",
+      "extraFeeWei": "52216511990",
+      "estimatedWei": "16971592511990",
+      "maximumWei": "40710945023980",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0x0b1a4e895ed1ca9bdc84cd5995105a7237236f22a4ed19880fd1f17cde985925",
+      "runtimeHash": "0x51c7b172f608b855250430407beb088573a4489a47da25f7e9737e6fb54215f5",
+      "currentRuntimeHash": "0x8f97c88ed950d729bfffd9f420156f19e238cc5eb57d0a39f32f1c902f5d5149",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "2819896",
+      "extraFeeCapWei": "104433023980",
+      "status": "confirmed",
+      "transactionHash": "0x56a155694e397f1db6544ba33ca44ea9d3a11c56f274ec0be7e096ea7f8a8681",
+      "gasPriceWei": "7200000",
+      "blockNumber": "53533976",
+      "gasUsed": "2796534",
+      "effectiveGasPrice": "7200000",
+      "l1FeeWei": "0x6a6918bbf",
+      "operatorFeeWei": "0"
+    },
+    "UniswapV4Adapter": {
+      "name": "UniswapV4Adapter",
+      "artifactName": "UniswapV4Adapter",
+      "currentAddress": "0xd8E86f547dfD20328536F80db59aAE73D800037E",
+      "address": "0x81fe675356604698d9E87EAd504C722f0Aab65f2",
+      "nonce": 23,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x498581ff718922c3f8e6a244956af099b2652b2b",
+        "0xd6145b2d3f379919e8cdeda7b97e37c4b2ca9c40",
+        "0x000000000022d473030f116ddee9f6b43ac78ba3"
+      ],
+      "gas": "3491507",
+      "gasLimit": "4189809",
+      "extraFeeWei": "65274494345",
+      "estimatedWei": "21014316494345",
+      "maximumWei": "50408256988690",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0x3adc7ca498b56cffcd9593b314c07e59d69fd63022256244c7cff360d83356bd",
+      "runtimeHash": "0x17e572d2031a98f573ce9d4385ba48b4cd7614bb571d0f12230f614201c8dec5",
+      "currentRuntimeHash": "0xc583f200f10100d407e00197924162d573115d06c69a3a30f127c32f261528c4",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "3491507",
+      "extraFeeCapWei": "130548988690",
+      "status": "confirmed",
+      "transactionHash": "0x7568c671ccc56915db70ed2ecfa880a4ea7f851c9047f0387faa18626719885c",
+      "gasPriceWei": "7200000",
+      "blockNumber": "53533980",
+      "gasUsed": "3462857",
+      "effectiveGasPrice": "7200000",
+      "l1FeeWei": "0x80badd902",
+      "operatorFeeWei": "0"
+    }
+  },
+  "bindings": {
+    "UniswapV2Adapter": {
+      "chainId": "8453",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "factory": "0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6"
+    },
+    "UniswapV3Adapter": {
+      "chainId": "8453",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "factory": "0x33128a8fC17869897dcE68Ed026d694621f6FDfD",
+      "quoter": "0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a"
+    },
+    "UniswapV4Adapter": {
+      "chainId": "8453",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "poolManager": "0x498581fF718922c3f8e6A244956aF099B2652b2b",
+      "router": "0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40"
+    }
+  },
+  "verifiedAt": "2026-11-05T05:47:01.132Z",
+  "gasCostWei": "58330468070935"
+}

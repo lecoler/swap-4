@@ -3,6 +3,10 @@ pragma solidity 0.8.34;
 
 /// @notice Identifies the V2 call that reverted, preserving the original error bytes.
 error LegExecutionFailed(address adapter, address pool, address tokenIn, address tokenOut, bytes reason);
+// hopId binds the complete protocol hop data (including PoolKey/hookData), not a segment index.
+error SwapLegFailed(address adapter, bytes32 hopId, address tokenIn, address tokenOut, bytes reason);
+// Internal callback boundary. The outer adapter unwraps this; it is never pool-failure evidence.
+error CallbackPaymentFailed(bytes reason);
 
 error InvalidAddress(bytes32 field, address value);
 error InvalidContract(address target);

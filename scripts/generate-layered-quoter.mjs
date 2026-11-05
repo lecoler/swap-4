@@ -6,7 +6,7 @@ import { keccak256, toHex } from 'viem';
 import { frontendAbi } from '../ca/swap/shared/frontend-abi.mjs';
 export async function compileLayeredQuoter({probe=false}={}) {
 const root = fileURLToPath(new URL('../ca/swap/robinhood/',import.meta.url)), sources = {};
-for (const name of ['LayeredPathQuoter.sol', 'SwapTypes.sol', 'SwapMath.sol', 'SwapErrors.sol',...probe?['LegProbeQuoter.sol','SwapAssets.sol','SwapExecutor.sol']:[]])
+for (const name of ['LayeredPathQuoter.sol', 'SwapTypes.sol', 'SwapMath.sol', 'SwapErrors.sol',...probe?['LegProbeQuoter.sol','LegFailure.sol','SwapAssets.sol','SwapExecutor.sol']:[]])
   sources[name] = { content: await fs.readFile(root + name, 'utf8') };
 const input = { language: 'Solidity', sources, settings: { optimizer: { enabled: true, runs: 200 }, viaIR: true, evmVersion: 'cancun', metadata: { appendCBOR: false }, outputSelection: { '*': { '*': ['abi', 'storageLayout', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } } } };
 const out = JSON.parse(solc.compile(JSON.stringify(input)));

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encodeAbiParameters, parseAbiParameters, encodeFunctionData, decodeErrorResult } from 'viem';
-import { compile } from '../scripts/compile.mjs';
+import { compileAdapterFailures } from '../../shared/adapter-failure-build.mjs';
 import { localVM, USER, OTHER, ZERO, MAX } from './vm.mjs';
-const build=compile({tests:true});
+const build=compileAdapterFailures({tests:true,cache:'.tmp/adapter-failure-upgrade/build.json'});
 const enc=(t,v)=>encodeAbiParameters(parseAbiParameters(t),v);
 async function setup(forward=false) {
  const {artifacts}=await build,e=await localVM(artifacts);

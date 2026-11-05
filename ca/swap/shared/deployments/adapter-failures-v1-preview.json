@@ -1,0 +1,902 @@
+{
+  "measuredAt": "2026-11-05T05:22:11.644Z",
+  "router": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "broadcast": false,
+  "chains": [
+    {
+      "chainId": 56,
+      "slug": "bsc",
+      "nonce": 91,
+      "balanceWei": "11899978817117075",
+      "gasPriceWei": "50000000",
+      "routerRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xEf43102047988180f59bB8F4F4541E2D71E66274",
+          "address": "0x7bB09902e1366a32eD984F6E17BC2666D8B89F4B",
+          "nonce": 91,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x8909dc15e40173ff4699343b6eb8132c65e18ec6"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "92317550000000",
+          "maximumWei": "221562200000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xb7a164cbc204babdc717c7ff7b0864bbf0b04a54a1dd55650b50502e6580f47e",
+          "runtimeHash": "0x6616adb4dd21d9e16e0b7ed84aa7f90a4a54564a8ce89e0dd54a615aabd99168",
+          "currentRuntimeHash": "0x16634b9f17107f3cbbf6fe6dfd04b85d24876003fbac0bbe79361b724045a7db"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0x434eF27d3fCF23bE349A08B0573a8ef3C2c76FA6",
+          "address": "0xaF55B391E3640fC80e34Ba3ef9965ceaFa83d157",
+          "nonce": 92,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xdb1d10011ad0ff90774d0c6bb92e5c5c8b4461f7",
+            "0x78d78e420da98ad378d7799be8f4af69033eb077"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "0",
+          "estimatedWei": "140994800000000",
+          "maximumWei": "338387600000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xd7931747d77f030d70a531c5ca47a2e1f2b0a5dd7636ecdcfb8b8dbe3f7ab97f",
+          "runtimeHash": "0xc168b26d3f62f1bd70afe19312107a77d29172f814f88191573dc4ad184e7c64",
+          "currentRuntimeHash": "0x7373f846b341eba1349e3c836823ecc5b65b0554c50a04236ab91137582f479f"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0xABd473Ea501eFA1B6A9Da4fA0A5e66F856d5B098",
+          "address": "0x89726Dc93df4B37f635648eF711085973889F819",
+          "nonce": 93,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x28e2ea090877bf75740558f6bfb36a5ffee9e9df",
+            "0xdc264714f68d84cf29bc605589405e78bdbe7c9f",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491507",
+          "gasLimit": "4189809",
+          "extraFeeWei": "0",
+          "estimatedWei": "174575350000000",
+          "maximumWei": "418980900000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x56a7a0b54053d83e5bff629ae2669998458af6d5f391f0411172c6071e3370bf",
+          "runtimeHash": "0x12de80daff944d8a8597423790d9d85099128c5b9894c6f5afff93b389610b75",
+          "currentRuntimeHash": "0xe551be3f8291db3a145ffff1820fb7a677f414ddcc06606dbd7da5855447a58b"
+        },
+        {
+          "name": "PancakeV3Adapter",
+          "artifactName": "PancakeV3Adapter",
+          "currentAddress": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
+          "address": "0x4c3e9C9f889D0ed98eaf606f2F18414F7fef27a8",
+          "nonce": 94,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x0bfbcf9fa4f9c56b0f40a671ad40e0805a091865",
+            "0xb048bbc1ee6b733fffcfb9e9cef7375518e25997"
+          ],
+          "gas": "2828820",
+          "gasLimit": "3394584",
+          "extraFeeWei": "0",
+          "estimatedWei": "141441000000000",
+          "maximumWei": "339458400000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x8431e2245b0b2b90311539cbd7d3f9b758372caaa9aac113c17a582718d89d6a",
+          "runtimeHash": "0xc8a5bafb36a0ae5c256fda4e8ee6819ce68c4d52f827f17d29a78029c2937390",
+          "currentRuntimeHash": "0xbbd625be7ffc2eab6ad2cdd3e67e859cc9b3e76f98d01828792040d1180f3a24"
+        },
+        {
+          "name": "FstSwapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xf49CcF2033dFc69B9f1D1B5a7f5C5d355ab77c79",
+          "address": "0x4Dd19923971f3A6Dcc65715c37d7715e02Ec6458",
+          "nonce": 95,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x9a272d734c5a0d7d84e0a892e891a553e8066dce"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "92317550000000",
+          "maximumWei": "221562200000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xb5b97dcb4bb565b5d5a530b55d482c0f39ffc2a1c3305637768bce76d9865a50",
+          "runtimeHash": "0x93a4355accc1f8fe442a75557775304aa43d96ca10b3c81080c61099f5c1520e",
+          "currentRuntimeHash": "0x092877f953abd0fc483b325f97f24521f11464608661d2fe5a0f8258c4e043e7"
+        },
+        {
+          "name": "InfinityCLAdapter",
+          "artifactName": "PancakeInfinityAdapter",
+          "currentAddress": "0xf3C86a2c19dECA4Fa4FAF11Ccfd5395EF234e539",
+          "address": "0xe774Db85795B3C906EF0b56d96B884B1B602267a",
+          "nonce": 96,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b",
+            "0xd9c500dff816a1da21a48a732d3498bf09dc9aeb",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3",
+            "0x238a358808379702088667322f80ac48bad5e6c4",
+            false
+          ],
+          "gas": "3502916",
+          "gasLimit": "4203500",
+          "extraFeeWei": "0",
+          "estimatedWei": "175145800000000",
+          "maximumWei": "420350000000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x3327a4290e6863e6c29dcb7188f427d9b54ea98cfdcc044dc11a6209abc15b94",
+          "runtimeHash": "0x343d9b1694e7e8081086de4c6dc866228f29df97c7074c8fff961055fcdaddf8",
+          "currentRuntimeHash": "0xe769fb2f1100078dd0ad56644b40725a4c2fb2512f1ec99684e8a11ebe37932b"
+        },
+        {
+          "name": "InfinityBinAdapter",
+          "artifactName": "PancakeInfinityAdapter",
+          "currentAddress": "0xAd95B1317FC5abD091422B12c205c81e80869870",
+          "address": "0xe14dC22536Bf95d90A3BaFc3137aae002a24Ec88",
+          "nonce": 97,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xc697d2898e0d09264376196696c51d7abbbaa4a9",
+            "0xd9c500dff816a1da21a48a732d3498bf09dc9aeb",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3",
+            "0x238a358808379702088667322f80ac48bad5e6c4",
+            true
+          ],
+          "gas": "3502928",
+          "gasLimit": "4203514",
+          "extraFeeWei": "0",
+          "estimatedWei": "175146400000000",
+          "maximumWei": "420351400000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x95e01be5dcc75f448068f01ea833ad2068d7d39e0e87f219612a0798c7e9dae7",
+          "runtimeHash": "0xf61ee59538d443a62fbc3d759e5c3a82f57c8d63f9bdef03eb8c5d11d03361a0",
+          "currentRuntimeHash": "0x591a48e20871693f2a2d880f77f6b5acf6cd372fea01c67c6c12a8a1849d2507"
+        },
+        {
+          "name": "FourMemeCurveAdapter",
+          "artifactName": "FourMemeCurveAdapter",
+          "currentAddress": "0xe06bD9E9748C08465d424971e62ca0CD3d373D5E",
+          "address": "0xdf690269f6f5eC002bF53875e9D7Ed978cd862E1",
+          "nonce": 98,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xf251f83e40a78868fcfa3fa4599dad6494e46034",
+            "0xec4549cadce5da21df6e6422d448034b5233bfbc",
+            "0x5c952063c7fc8610ffdb798152d69f0b9550762b",
+            "0x1c5c254efd04c51357f59667532e307bad9bd823"
+          ],
+          "gas": "3650872",
+          "gasLimit": "4381047",
+          "extraFeeWei": "0",
+          "estimatedWei": "182543600000000",
+          "maximumWei": "438104700000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xa138d3371fad67c756fdf1e257e749dfd1d352cca102701a49163e44f7a02345",
+          "runtimeHash": "0x85ff65ddd15d801fdabab50e2ff6cbfc152ee959e042f5d424a6ff1f6f4be05f",
+          "currentRuntimeHash": "0xde601ca89159785b6afe9f71a529c90c3626bb16762ab7605a607e2da88c7cad"
+        },
+        {
+          "name": "OpenFourCurveAdapter",
+          "artifactName": "OpenFourCurveAdapter",
+          "currentAddress": "0x378391523193127802735763d7Af5e9e758Df28f",
+          "address": "0x82cB3059cDa3C91516AA905e09038a826E8E2D40",
+          "nonce": 99,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3",
+            "0x97da82f56fef1a0b974587a48135fa9da2a4e905"
+          ],
+          "gas": "3103662",
+          "gasLimit": "3724395",
+          "extraFeeWei": "0",
+          "estimatedWei": "155183100000000",
+          "maximumWei": "372439500000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x345b7f26412c2490ac0d06b44a41d7c47e5b2098e387a14f14932cbb485d7162",
+          "runtimeHash": "0x68824a52299964d8d57ad0a8a3d4a0ce1d9ff547a40a7ac109966df00620ea50",
+          "currentRuntimeHash": "0x4effa11b02eb4799d92f138fd6bf9c26ba6e1548b615c25ebca4b9ccf8c01a3e"
+        },
+        {
+          "name": "CheeseCurveAdapter",
+          "artifactName": "CheeseCurveAdapter",
+          "currentAddress": "0x065FF009D0D7787aA8d3bdA2Facd6A4c53bDF022",
+          "address": "0x0E0e5C83A1859Ad975c3fb9e3077D8FA22B23E1A",
+          "nonce": 100,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xd9cce715619fa9082d21375b6b37a3a0d99138f4"
+          ],
+          "gas": "2926317",
+          "gasLimit": "3511581",
+          "extraFeeWei": "0",
+          "estimatedWei": "146315850000000",
+          "maximumWei": "351158100000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x9f6223f2d47b878563c37f9a4cb4eff371ad727f439a5cd0f88bab9584e2f72f",
+          "runtimeHash": "0xaad393a9201c214ee8fcb1e7b419c2a54cb6247695134174b07eed305a47b998",
+          "currentRuntimeHash": "0x3e2244c2cc68db8150f0df294488a8adcc303bbdf6faa45190200b7432082285"
+        },
+        {
+          "name": "FlapCurveAdapter",
+          "artifactName": "FlapCurveAdapter",
+          "currentAddress": "0xD62f398Be85e78c346EaF4e47A4976CaE90e4225",
+          "address": "0x97943e85b32Ccf57845Ddf4a35654E6F39275674",
+          "nonce": 101,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0",
+            8
+          ],
+          "gas": "3391649",
+          "gasLimit": "4069979",
+          "extraFeeWei": "0",
+          "estimatedWei": "169582450000000",
+          "maximumWei": "406997900000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xd54a318d3ea21791168e29db866ff4d6789a4781c63ad299a67b3cdd4ae95037",
+          "runtimeHash": "0x07724e5aae4922545a6b11e18f3985d4a69956839fff41f89082defb7bec7f0b",
+          "currentRuntimeHash": "0x57bade7a77ce7ef3ca857ec82c7f43047b4a036654e8f2402fc29f0e9b0f6dd8"
+        },
+        {
+          "name": "GeniusCurveAdapter",
+          "artifactName": "GeniusCurveAdapter",
+          "currentAddress": "0x631C2c6928a7815A23f38644461c058E84436E4b",
+          "address": "0x277d51335424A20dcb131093cd24B4fd79424187",
+          "nonce": 102,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x37ee8aee29c5efd3c1a7eda6df3f510779928a37",
+            "0x78eae9537c0ef90dfe9b7ae964682fe8138afe31"
+          ],
+          "gas": "3275844",
+          "gasLimit": "3931013",
+          "extraFeeWei": "0",
+          "estimatedWei": "163792200000000",
+          "maximumWei": "393101300000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x41e89de2c68afcb83072f411c999c72221d82d61dff6b6cede042e84e2a5b331",
+          "runtimeHash": "0x84034e13bf2b3cdc7e207a852ef93e539a60116fb159d473e38ce1dd671f4995",
+          "currentRuntimeHash": "0x3a3ef459d493775a719be2372db519fa329d84684d2122a1b7e7b1c04cc4cf5c"
+        },
+        {
+          "name": "MetricAdapter",
+          "artifactName": "MetricAdapter",
+          "currentAddress": "0x4Be709EBe00aBbb08Aab423D6F7d1e20668C6F0b",
+          "address": "0x002898d1E79DA3f1e7c58C3AE2a93508f5B81747",
+          "nonce": 103,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x2a53833cc95548cf52c7b159110e22d3a9018f32"
+          ],
+          "gas": "2403521",
+          "gasLimit": "2884226",
+          "extraFeeWei": "0",
+          "estimatedWei": "120176050000000",
+          "maximumWei": "288422600000000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x74aafda407dbaa19de4223a53629f3674e1c03e0d2e2309aabab3f1243f46634",
+          "runtimeHash": "0x2bf5a677f5fcee84f1245017208b9e51ac931a84ddd153bd982e4f32964072a4",
+          "currentRuntimeHash": "0xc8dff3b52c631222045a57510aa274d63db0c5cdef05b6e6df763223039798e9"
+        }
+      ],
+      "unchanged": [
+        {
+          "name": "PancakeV2Adapter",
+          "address": "0x72d5FB6A47F31Cf8d08ea46Ffb263314DDB14A2d"
+        }
+      ],
+      "estimatedWei": "1929531700000000",
+      "maximumWei": "4630876800000000",
+      "funded": true
+    },
+    {
+      "chainId": 1,
+      "slug": "ethereum",
+      "nonce": 27,
+      "balanceWei": "2356797229092939",
+      "gasPriceWei": "46499345",
+      "routerRuntimeHash": "0xfa124b8652fe5bae55ac2e78da7b3125851d17dbac3036593ceb2eeb365b6fba",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0x0Ec88866b53e04d61f196b6127bc566e234133F2",
+          "address": "0xeef9631C154f3225FfD27403BB549fCFDA494d81",
+          "nonce": 27,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x5c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "85854112140095",
+          "maximumWei": "206049943535180",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x2165b18f868d5cd3bed67f71b4253e915ce0a7cdf72afd46d27c16338111ddc9",
+          "runtimeHash": "0x33076e3553f081183793dc37ea706ff9ffbf05187d3b9938ee844cdd31110a5a",
+          "currentRuntimeHash": "0xd1beea06bc8220684fd9ff64d176b8ddc4f21996543256f2597b39de22692f94"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0x8b81F288E65c62A6dBdf980bd2771425ef288d6C",
+          "address": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+          "nonce": 28,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+            "0x61ffe014ba17989e743c5f6cb21bf9697530b21e"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "0",
+          "estimatedWei": "131123316968120",
+          "maximumWei": "314696035122440",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x7782261a692b1d538f34ddcfc51188ac8ad2e71369ba15c0e5d9999dfc388621",
+          "runtimeHash": "0x8aac059da262cf1b7bf3ce176bcc3febe5ff3bf1f8d424ac1b7eaf5ec2fc0fcb",
+          "currentRuntimeHash": "0xbca21ab94160ad21df9d365cfd3ba6e5def287b995cf2a5ac7752845e1f59d4a"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+          "address": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+          "nonce": 29,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x000000000004444c5dc75cb358380d2e3de08a90",
+            "0x23617e59a5925b2a4bf75d73ff6711cd0b29de85",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491447",
+          "gasLimit": "4189737",
+          "extraFeeWei": "0",
+          "estimatedWei": "162349998602215",
+          "maximumWei": "389640052444530",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x8df2c9a80d7293c74b47e16fe7b639ff3a12d904b5462c984ed3ce886b33e60d",
+          "runtimeHash": "0x335cfc4fdaf915da0504fd448d81ac801033b0393476be68af4671a4521f9771",
+          "currentRuntimeHash": "0x133400a7f34dbc8c7c649e0ebef01d8fe2aaa31c07dccc54756f2fcad588c1e8"
+        },
+        {
+          "name": "MetricAdapter",
+          "artifactName": "MetricAdapter",
+          "currentAddress": "0x394CD0f51F9E4351bADE4fF023E003F930195938",
+          "address": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+          "nonce": 30,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x2a53833cc95548cf52c7b159110e22d3a9018f32"
+          ],
+          "gas": "2403521",
+          "gasLimit": "2884226",
+          "extraFeeWei": "0",
+          "estimatedWei": "111762152193745",
+          "maximumWei": "268229239663940",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x74aafda407dbaa19de4223a53629f3674e1c03e0d2e2309aabab3f1243f46634",
+          "runtimeHash": "0x2980a9b36cf80b204bcf359a0f8923ce49b422db622a4368b5c6f5446ce6f0c1",
+          "currentRuntimeHash": "0x5477fcd76c4d9a5bdf368627363c50d5559e2df523c00de35bbecdb2e85fb390"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "491089579904175",
+      "maximumWei": "1178615270766090",
+      "funded": true
+    },
+    {
+      "chainId": 8453,
+      "slug": "base",
+      "nonce": 21,
+      "balanceWei": "3608529265187828",
+      "gasPriceWei": "6000000",
+      "routerRuntimeHash": "0x2276e7f1e6bcb1998cad0f8018bd66e8b60c68822d6902fcf17508f713ed3a44",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xF00de63a01121BBCD7f13327DA8E48d99e2Df595",
+          "address": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+          "nonce": 21,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x8909dc15e40173ff4699343b6eb8132c65e18ec6"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "34082835497",
+          "estimatedWei": "11112188835497",
+          "maximumWei": "26655629670994",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xb7a164cbc204babdc717c7ff7b0864bbf0b04a54a1dd55650b50502e6580f47e",
+          "runtimeHash": "0xe345939059fa60456a5ac0e38ffcb17b018efa8da9752886f4662e15ae9473b4",
+          "currentRuntimeHash": "0x5fa4621b7df1aff49b1dc38d02979da8c6fee14e7e62b6c728bc2b9770117d78"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0x3Fe31E0Ce487fE9186cc0419f41b920a988Aeb0B",
+          "address": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+          "nonce": 22,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x33128a8fc17869897dce68ed026d694621f6fdfd",
+            "0x3d4e44eb1374240ce5f1b871ab261cd16335b76a"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "52216511990",
+          "estimatedWei": "16971592511990",
+          "maximumWei": "40710945023980",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x0b1a4e895ed1ca9bdc84cd5995105a7237236f22a4ed19880fd1f17cde985925",
+          "runtimeHash": "0x51c7b172f608b855250430407beb088573a4489a47da25f7e9737e6fb54215f5",
+          "currentRuntimeHash": "0x8f97c88ed950d729bfffd9f420156f19e238cc5eb57d0a39f32f1c902f5d5149"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0xd8E86f547dfD20328536F80db59aAE73D800037E",
+          "address": "0x81fe675356604698d9E87EAd504C722f0Aab65f2",
+          "nonce": 23,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x498581ff718922c3f8e6a244956af099b2652b2b",
+            "0xd6145b2d3f379919e8cdeda7b97e37c4b2ca9c40",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491507",
+          "gasLimit": "4189809",
+          "extraFeeWei": "65274494345",
+          "estimatedWei": "21014316494345",
+          "maximumWei": "50408256988690",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x3adc7ca498b56cffcd9593b314c07e59d69fd63022256244c7cff360d83356bd",
+          "runtimeHash": "0x17e572d2031a98f573ce9d4385ba48b4cd7614bb571d0f12230f614201c8dec5",
+          "currentRuntimeHash": "0xc583f200f10100d407e00197924162d573115d06c69a3a30f127c32f261528c4"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "49098097841832",
+      "maximumWei": "117774831683664",
+      "funded": true
+    },
+    {
+      "chainId": 42161,
+      "slug": "arbitrum",
+      "nonce": 28,
+      "balanceWei": "2215606462245560",
+      "gasPriceWei": "20036000",
+      "routerRuntimeHash": "0x7f66b5c98b30babff1507965feab758a8102660ce21d8d99de299111675f8f8c",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xd1bB73552f1b005eA0dE502e20144079D5194D06",
+          "address": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+          "nonce": 28,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "36993488636000",
+          "maximumWei": "88784404784000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xeefccb0c36218c57ea7c5764bab6764fdc7888666e1dad9d58395c40f6566cf9",
+          "runtimeHash": "0x82b57aa0340f1949473d8d357152115417cec08f3f52e3fa944fa655d179a6be",
+          "currentRuntimeHash": "0x08d7000778b5a51bf321645fcff3bd868c5d125e8a9db0eae243c12e77db5a99"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0xa270A777C2E834719b3311f929eDA4160F4AA7F8",
+          "address": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+          "nonce": 29,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+            "0x61ffe014ba17989e743c5f6cb21bf9697530b21e"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "0",
+          "estimatedWei": "56499436256000",
+          "maximumWei": "135598679072000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x7782261a692b1d538f34ddcfc51188ac8ad2e71369ba15c0e5d9999dfc388621",
+          "runtimeHash": "0x584aadb80ebc7d7660bb237005d24a79a49e12cbdebebca113eaec973b2efab9",
+          "currentRuntimeHash": "0x3a0a3b2c0994e165c8e7ba2c5e412c7c074b80beb6062e6e9f715fc724a5d0ef"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0xfEf3B9ACA586b783E0E0aD547f52d0a4D7071739",
+          "address": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+          "nonce": 30,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+            "0x2d01411773c8c24805306e89a41f7855c3c4fe65",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491507",
+          "gasLimit": "4189809",
+          "extraFeeWei": "0",
+          "estimatedWei": "69955834252000",
+          "maximumWei": "167894026248000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x1de496e01b1692b0b7ce368129403b3a4ea08f13d272f86ccb66ca532ca5442f",
+          "runtimeHash": "0x8bf311ce051987c1e890eea79df5a679a4b7401c39ba901c11748c4f9cd3cda9",
+          "currentRuntimeHash": "0x356030adf73456e92dcf955c26f06f59c543ad4fd04c075f13a03e1eb9bf9df9"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "163448759144000",
+      "maximumWei": "392277110104000",
+      "funded": true
+    },
+    {
+      "chainId": 196,
+      "slug": "xlayer",
+      "nonce": 32,
+      "balanceWei": "108437479919597668",
+      "gasPriceWei": "20000001",
+      "routerRuntimeHash": "0xf7e80b570c2c6b3893a7d1961e724f9e819fe5a78dc93780a242cf71a3b30c00",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xfEf3B9ACA586b783E0E0aD547f52d0a4D7071739",
+          "address": "0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309",
+          "nonce": 32,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xdf38f24fe153761634be942f9d859f3dba857e95"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "36927021846351",
+          "maximumWei": "88624884431244",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x1ac91905995245f6605d3c8ad2499b2102e4b58675e343de9166c8fb9e74c6d9",
+          "runtimeHash": "0xddd96e0e276574f4bb56a483465a69f3c753dbfe05e84798004418d34a601a57",
+          "currentRuntimeHash": "0x48d0d5df5a9e46864ce97b8f93bffa3c9a7b8aa8eb7074f96038dbfafa14fd25"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0x87Da8764C9F12bEEd8600F14CF4Cd0620E09Da33",
+          "address": "0xc2366a13CD696E2FA9a71E7E5891f5746e31E4f7",
+          "nonce": 33,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x4b2ab38dbf28d31d467aa8993f6c2585981d6804",
+            "0xd1b797d92d87b688193a2b976efc8d577d204343"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "0",
+          "estimatedWei": "56397922819896",
+          "maximumWei": "135355046767752",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x9f608154a867e402bf93bc3ee183a0685805557d971f414f478a75982e9233bd",
+          "runtimeHash": "0xe2c8cb1fcb1391d994285d6996166894052ec4b5cca6401c5934e8aa2b934653",
+          "currentRuntimeHash": "0xab96de6d548dd9b901621eb7a141f534b2ba5d67cd5612d4d548e7aac21b7305"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+          "address": "0x55B192B001B052d9Cff5Dba5B1011485A5F66066",
+          "nonce": 34,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+            "0x1cd182c94fcf42277b80dbb9060f88024809e61e",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491507",
+          "gasLimit": "4189809",
+          "extraFeeWei": "0",
+          "estimatedWei": "69830143491507",
+          "maximumWei": "167592368379618",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xc51bcf053a52089fae8ffff3db7b1c6e67fb1f24cc6726a5d82ac825ff54f29d",
+          "runtimeHash": "0xf7d14d6c625e672ac46df8cf0ac1d55577e2775d9a8b44065d8c46aee603a0ae",
+          "currentRuntimeHash": "0xab313e02e29154d79e11593535cd4f15b0fa434adc444d7692a66d5992990e81"
+        },
+        {
+          "name": "PotatoV2Adapter",
+          "artifactName": "PotatoV2Adapter",
+          "currentAddress": "0xeef9631C154f3225FfD27403BB549fCFDA494d81",
+          "address": "0x1Ff0Fb4EA4e03be48b29de62E7EA20c254608B0c",
+          "nonce": 35,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x630db8e822805c82ca40a54dae02dd5ac31f7fcf"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "36927021846351",
+          "maximumWei": "88624884431244",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x468ecd1fab6f53f0b263f45ef71995410d947fd3ae177322352c7963e90d9cd2",
+          "runtimeHash": "0xfdc88e73664d88aa0fa869fb3131e7f4de69c64bd11b6d917479fe296d0faa01",
+          "currentRuntimeHash": "0x5fd1a860841ee1c6dc747ab540c752a8905bc1d60a38b9c3a93224d382c84c1b"
+        },
+        {
+          "name": "DyorV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+          "address": "0x7884240E56173A4f4e7F37f89B1fc696CB94aC1d",
+          "nonce": 36,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x2ccadb1e437aa9cdc741574bda154686b1f04c09"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "36927021846351",
+          "maximumWei": "88624884431244",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x9deec5a3e389439e052570d4fd627c8ee3378c479628c92d5acf8d188d3471cf",
+          "runtimeHash": "0x5334cf279b5655c29dd929b3dd7407332e191ed2ca13b8d9fa4e67d8546cb556",
+          "currentRuntimeHash": "0x5ed5109d7bbe6cf1adffeb4577712ca9387f590412509266f1633d7bc5dbd4b0"
+        },
+        {
+          "name": "AlgebraV1Adapter",
+          "artifactName": "AlgebraV1Adapter",
+          "currentAddress": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+          "address": "0x4e426e3306881A34617e31EB4F231E43b061D0E5",
+          "nonce": 37,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0xd2480162aa7f02ead7bf4c127465446150d58452",
+            "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270"
+          ],
+          "gas": "2706293",
+          "gasLimit": "3247552",
+          "extraFeeWei": "0",
+          "estimatedWei": "54125862706293",
+          "maximumWei": "129902086495104",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xc888e111cf9f8e4e7ebc1332f43b8cfe764fb289e1942283a67ccbb1af539c75",
+          "runtimeHash": "0x90565b7c860bd23436d183ef6c4732994387efe75e98a25b36de0d37fbf8be07",
+          "currentRuntimeHash": "0xba6ee20e62217ad9a0462d1eb217b1181b4588ea18ebc4b0399436b270e2b7d6"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "291134994556749",
+      "maximumWei": "698724154936206",
+      "funded": true
+    },
+    {
+      "chainId": 4663,
+      "slug": "robinhood",
+      "nonce": 67,
+      "balanceWei": "3617483694973807",
+      "gasPriceWei": "20818000",
+      "routerRuntimeHash": "0x0c8a3e31900fd6792056d1a78b60649bbe2148e89cf96c02df0b5448dfabce40",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0xc0c15cE34332d81Ef8290b977E601C1123885595",
+          "address": "0xf3C86a2c19dECA4Fa4FAF11Ccfd5395EF234e539",
+          "nonce": 67,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x8bceaa40b9acdfaedf85adf4ff01f5ad6517937f"
+          ],
+          "gas": "1846351",
+          "gasLimit": "2215622",
+          "extraFeeWei": "0",
+          "estimatedWei": "38437335118000",
+          "maximumWei": "92249637592000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xc7de8e839d09ed661a4f163a5380819e0ed8bc2519e0985dea8fee17264546f5",
+          "runtimeHash": "0xe6ab0d835c465251cab4f14ea7c600aa7ac34a2153ce749e2d3088f2ffcb5a90",
+          "currentRuntimeHash": "0xcd616195486906b4029b1e18a98504d105d9d8e4fadfd8e4f934b5fefb0a9f05"
+        },
+        {
+          "name": "UniswapV3Adapter",
+          "artifactName": "UniswapV3Adapter",
+          "currentAddress": "0xe89bf15C9341f4c9d1C24bAf710724a9Bf9647B0",
+          "address": "0xAd95B1317FC5abD091422B12c205c81e80869870",
+          "nonce": 68,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x1f7d7550b1b028f7571e69a784071f0205fd2efa",
+            "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7"
+          ],
+          "gas": "2819896",
+          "gasLimit": "3383876",
+          "extraFeeWei": "0",
+          "estimatedWei": "58704594928000",
+          "maximumWei": "140891061136000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xc03f79073886a847e89b9e0ec8cda72201dbeca93740f4ca9976e79746f465e9",
+          "runtimeHash": "0x66e3441112dbebbd5857a5e0e6be034dea3eebd4e57f7d0a13130ec5b2d391a8",
+          "currentRuntimeHash": "0xa7c7baab8c88d664950bc07426090db56913b4fe61cfb2944a893eb4f2f81755"
+        },
+        {
+          "name": "UniswapV4Adapter",
+          "artifactName": "UniswapV4Adapter",
+          "currentAddress": "0xEf43102047988180f59bB8F4F4541E2D71E66274",
+          "address": "0xe06bD9E9748C08465d424971e62ca0CD3d373D5E",
+          "nonce": 69,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+            "0x8876789976decbfcbbbe364623c63652db8c0904",
+            "0x000000000022d473030f116ddee9f6b43ac78ba3"
+          ],
+          "gas": "3491495",
+          "gasLimit": "4189794",
+          "extraFeeWei": "0",
+          "estimatedWei": "72685942910000",
+          "maximumWei": "174446262984000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0xab394e52132ed80a58688e86257f938f19e7ada7fe3f065b822647690244368d",
+          "runtimeHash": "0x692af04cc8eb5b1aa98fc93cf67af028ec954344d57c1f88f711703919225bc9",
+          "currentRuntimeHash": "0x27fe30453dea8b1d52d9aa5eee5f22bc9785e61f04cbc8d04d340a1ab51023c5"
+        },
+        {
+          "name": "PonsV2CurveAdapter",
+          "artifactName": "PonsV2CurveAdapter",
+          "currentAddress": "0x434eF27d3fCF23bE349A08B0573a8ef3C2c76FA6",
+          "address": "0x378391523193127802735763d7Af5e9e758Df28f",
+          "nonce": 70,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e"
+          ],
+          "gas": "3110198",
+          "gasLimit": "3732238",
+          "extraFeeWei": "0",
+          "estimatedWei": "64748101964000",
+          "maximumWei": "155395461368000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x70bd5309af0051b17110cbf5dd434a2b8d41a8ae5845304b486f53f74420c44f",
+          "runtimeHash": "0x8ad116a90e4355e104b6101b99c8ee88548b8e1b57c202a753fdb0beeb12dd65",
+          "currentRuntimeHash": "0xbde08fef84af14be39f6929a3656972743a7ab02216b9ae9bc30bdd7472bd916"
+        },
+        {
+          "name": "FlapCurveAdapter",
+          "artifactName": "FlapCurveAdapter",
+          "currentAddress": "0xABd473Ea501eFA1B6A9Da4fA0A5e66F856d5B098",
+          "address": "0x065FF009D0D7787aA8d3bdA2Facd6A4c53bDF022",
+          "nonce": 71,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x26605f322f7ff986f381bb9a6e3f5dab0beaeb09",
+            8
+          ],
+          "gas": "3391649",
+          "gasLimit": "4069979",
+          "extraFeeWei": "0",
+          "estimatedWei": "70607348882000",
+          "maximumWei": "169457645644000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x212b907a806899c2650d6a3cac2108809ba2895f2e0d5b43853f004fec612e41",
+          "runtimeHash": "0xbbc7edb9c3ea3f7fd8d01340d99b5c3e5d08b9d6b7a1f61cddd30842dfcd68de",
+          "currentRuntimeHash": "0xd5bf16f8d44e23648d9888721c1bc812ada97cb12fd4f1265f5fa08151b847f8"
+        },
+        {
+          "name": "MetricAdapter",
+          "artifactName": "MetricAdapter",
+          "currentAddress": "0x2363f842B7274e8261eaCCB8470C2bAB3dbc88ad",
+          "address": "0xD62f398Be85e78c346EaF4e47A4976CaE90e4225",
+          "nonce": 72,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x2a53833cc95548cf52c7b159110e22d3a9018f32"
+          ],
+          "gas": "2403521",
+          "gasLimit": "2884226",
+          "extraFeeWei": "0",
+          "estimatedWei": "50036500178000",
+          "maximumWei": "120087633736000",
+          "valueWei": "0",
+          "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+          "creationHash": "0x74aafda407dbaa19de4223a53629f3674e1c03e0d2e2309aabab3f1243f46634",
+          "runtimeHash": "0x09cd147b6a42d854784288c0351d5f583120b853a73e80c6d94f5802911cebdb",
+          "currentRuntimeHash": "0x8f2985820c42d6cfacdab36614091260b3a960da1258fb6e0bc43f1294f552cf"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "355219823980000",
+      "maximumWei": "852527702460000",
+      "funded": true
+    },
+    {
+      "chainId": 860621,
+      "slug": "pgp",
+      "nonce": 22,
+      "balanceWei": "19029695039985815062",
+      "gasPriceWei": "25000000000",
+      "routerRuntimeHash": "0xf769424607f1baec13d1fbeeea711ff07538a40470499d2916cc6b92f36a33a4",
+      "rows": [
+        {
+          "name": "UniswapV2Adapter",
+          "artifactName": "UniswapV2Adapter",
+          "currentAddress": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+          "address": "0xa071BD78Af46729bc4ec789839E42974e506a1d1",
+          "nonce": 22,
+          "constructorArgs": [
+            "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+            "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681"
+          ],
+          "gas": "1835519",
+          "gasLimit": "2202623",
+          "extraFeeWei": "0",
+          "estimatedWei": "45887975000000000",
+          "maximumWei": "110131150000000000",
+          "valueWei": "0",
+          "sourceHash": "964e0c719a33bf1e657462176f59e78f0730c0d7fa38f1572e5df27e0a2b7e2c",
+          "creationHash": "0x5f3cbde4436902395872f03eeefb315b5198badf079597e598117a4d9e498e2b",
+          "runtimeHash": "0x689b86e312f5698f52afc9475ea6660542041fe22e05edeb226acc28d36e1892",
+          "currentRuntimeHash": "0xb905e0b0109047a3b7b889a8c7ce7ef6663f752547ccff3966fce5454a8bb1be"
+        }
+      ],
+      "unchanged": [],
+      "estimatedWei": "45887975000000000",
+      "maximumWei": "110131150000000000",
+      "funded": true
+    }
+  ]
+}

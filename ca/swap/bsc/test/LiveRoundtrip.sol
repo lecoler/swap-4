@@ -17,6 +17,15 @@ contract LiveRoundtrip {
     function fundedFees(address executor,address quoter,T.QuoteLeg[] memory path,uint256 input,bool eo,uint256 buyFee,uint256 sellFee)
         external returns(T.SwapResult memory buy,T.SwapResult memory sell)
     { return _funded(executor,quoter,path,input,eo,buyFee,sellFee); }
+    function prepared(address executor,address quoter,T.QuoteLeg[] memory funding,T.QuoteLeg[] memory path,uint256 input,bool eo,uint256 buyFee,uint256 sellFee)
+        external returns(T.SwapResult memory buy,T.SwapResult memory sell)
+    {
+        if(funding.length!=0){
+            T.RouteQuote memory q=IQuoterProbe(quoter).quotePath(funding,type(uint256).max,true,input,T.QuoteContext(address(this),0,0,0));
+            IRouterProbe(executor).swapExactOutput{value:q.amountIn}(T.SwapRequest(address(0),path[0].tokenIn,address(this),input,q.amountIn,q.plan));
+        }
+        return _funded(executor,quoter,path,input,eo,buyFee,sellFee);
+    }
     function _funded(address executor,address quoter,T.QuoteLeg[] memory path,uint256 input,bool eo,uint256 buyFee,uint256 sellFee)
         private returns(T.SwapResult memory buy,T.SwapResult memory sell)
     {
@@ -25,9 +34,9 @@ contract LiveRoundtrip {
         T.RouteQuote memory q=IQuoterProbe(quoter).quotePath(path,buyFee,false,input,context);
         uint256 target=q.amountOut/2;
         if(eo) q=IQuoterProbe(quoter).quotePath(path,buyFee,true,target,context);
-        SwapAssets.approve(quote,executor,input);
+        if(quote!=address(0))SwapAssets.approve(quote,executor,input);
         T.SwapRequest memory request=T.SwapRequest(quote,token,address(this),eo?target:input,eo?input:q.amountOut,q.plan);
-        buy=eo?IRouterProbe(executor).swapExactOutput(request):IRouterProbe(executor).swapExactInput(request);
+        buy=eo?IRouterProbe(executor).swapExactOutput{value:quote==address(0)?input:0}(request):IRouterProbe(executor).swapExactInput{value:quote==address(0)?input:0}(request);
         uint256 balance=SwapAssets.balance(token,address(this));
         SwapAssets.approve(token,executor,balance);
         T.QuoteLeg[] memory reverse=new T.QuoteLeg[](path.length);

@@ -111,7 +111,13 @@ contract UniswapV4Adapter is AdapterBase {
             params[i+3] = abi.encode(s.tokens[i],executor,uint256(0));
         }
         bytes[] memory inputs = new bytes[](1); inputs[0] = abi.encode(actions,params);
-        IV4UniversalSwap(router).execute{value:msg.value}(hex"10",inputs,block.timestamp);
+        try IV4UniversalSwap(router).execute{value:msg.value}(hex"10",inputs,block.timestamp) {}
+        catch(bytes memory reason){
+            // A Router's aggregate revert cannot identify a hop in a multi-pool segment.
+            // The backend probes single hops, preserving the official Router identity.
+            if(s.hopData.length==1)_failLeg(s,0,reason);
+            SwapAssets.bubble(reason);
+        }
         uint256 received = _increase(s.tokens[n-1],s.recipient,beforeOut);
         if (received < target) revert InsufficientOutput(received,target);
         (T.AssetAmount[] memory refunds,uint256 inputRefund) = _recover(s,routerBefore,executorBefore);

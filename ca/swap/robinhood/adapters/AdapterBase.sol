@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-import {SwapTypes as T, ISwapAdapter} from "../SwapTypes.sol";
+import {SwapTypes as T, ISwapAdapter, ISwapFunding} from "../SwapTypes.sol";
 import {SwapAssets} from "../SwapAssets.sol";
 import {SwapMath} from "../SwapMath.sol";
 import "../SwapErrors.sol";
@@ -62,5 +62,18 @@ abstract contract AdapterBase is ISwapAdapter {
     }
     function _result(uint256 spent, uint256 received) internal pure returns (T.SegmentAmounts memory) {
         return T.SegmentAmounts(spent, received, new T.AssetAmount[](0));
+    }
+    function _failLeg(T.SegmentParams memory s, uint256 hop, bytes memory reason) internal view {
+        revert SwapLegFailed(address(this),keccak256(s.hopData[hop]),s.tokens[hop],s.tokens[hop+1],reason);
+    }
+    function _payCallback(uint256 amount) internal returns (T.FundingReceipt memory receipt) {
+        try ISwapFunding(executor).payActiveSegment(amount) returns (T.FundingReceipt memory paid) { return paid; }
+        catch(bytes memory reason) { revert CallbackPaymentFailed(reason); }
+    }
+    function _unwrapPayment(bytes memory reason) internal pure {
+        // This envelope is constructed by _payCallback, not decoded as a pool identity.
+        bytes memory body = new bytes(reason.length-4);
+        for(uint256 i;i<body.length;++i)body[i]=reason[i+4];
+        SwapAssets.bubble(abi.decode(body,(bytes)));
     }
 }

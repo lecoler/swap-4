@@ -73,17 +73,24 @@ contract FourMemeCurveAdapter is MonotonicCurveAdapter {
         if(amount==0 || amount>maximum) revert InputLimitExceeded(amount,maximum);
         uint256 beforeInput=SwapAssets.balance(m.token,payer);
         uint256 beforeOutput=SwapAssets.balance(m.quoteToken,s.recipient);
-        if(abi.decode(m.extension,(uint256))==1) IHelper(helper).sellForEth(0,m.token,payer,s.recipient,amount,0);
+        if(abi.decode(m.extension,(uint256))==1) {
+            try IHelper(helper).sellForEth(0,m.token,payer,s.recipient,amount,0) {}
+            catch(bytes memory reason){_failLeg(s,0,reason);}
+        }
         else if(m.quoteToken==address(0)) {
             // The official V2 seller pays wrapped native even though Helper's
             // quote currency is address(0). Convert only this execution's receipt.
             uint256 wrappedBefore=SwapAssets.balance(wrappedNative,address(this));
             uint256 nativeBefore=address(this).balance;
-            ISeller(seller).sellBase(address(this),m.token,abi.encode(amount));
+            try ISeller(seller).sellBase(address(this),m.token,abi.encode(amount)) {}
+            catch(bytes memory reason){_failLeg(s,0,reason);}
             uint256 wrappedReceived=_increase(wrappedNative,address(this),wrappedBefore);
             if(wrappedReceived!=0)IFourWrapped(wrappedNative).withdraw(wrappedReceived);
             SwapAssets.send(address(0),s.recipient,_increase(address(0),address(this),nativeBefore));
-        } else ISeller(seller).sellBase(s.recipient,m.token,abi.encode(amount));
+        } else {
+            try ISeller(seller).sellBase(s.recipient,m.token,abi.encode(amount)) {}
+            catch(bytes memory reason){_failLeg(s,0,reason);}
+        }
         uint256 afterInput=SwapAssets.balance(m.token,payer);
         if(afterInput>beforeInput) revert InvalidBalanceDelta(m.token,beforeInput,afterInput);
         uint256 spent=beforeInput-afterInput;uint256 got=_increase(m.quoteToken,s.recipient,beforeOutput);

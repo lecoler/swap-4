@@ -4,7 +4,12 @@ import { decodeErrorResult } from 'viem';
 import { compileBsc } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, MAX } from '../../robinhood/test/vm.mjs';
 
-const build = compileBsc({ tests: true });
+const build = compileBsc({ tests: true, transformInput(input) {
+  delete input.sources['shared/test/FastPathMocks.sol'];
+  input.settings.outputSelection={'*':Object.fromEntries(['MockWrapped','MockToken','OfficialDebitMock','DirectDebitAdapterMock',
+    'SwapExecutorBsc','CurveInverseHarness'].map(name=>[name,['abi','evm.bytecode.object','evm.deployedBytecode.object']]))};
+  return input;
+} });
 test('curve EO brackets zero-output units, denomination differences and capacity-reverting probes', async () => {
   const { artifacts } = await build, e = await localVM(artifacts, { chainId: 56 }), curve = await e.deploy('CurveInverseHarness');
   for (const [n, d, cap, target] of [[1n, 2n, 2000n, 999n], [1n, 1000000n, 10n ** 20n, 1n], [10n ** 18n, 1n, 10n ** 20n, 10n ** 30n]]) {

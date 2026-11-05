@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-import {SwapTypes as T, ISwapFunding} from "../../robinhood/SwapTypes.sol";
+import {SwapTypes as T} from "../../robinhood/SwapTypes.sol";
 import {SwapMath} from "../../robinhood/SwapMath.sol";
 import {SwapAssets} from "../../robinhood/SwapAssets.sol";
 import {AdapterBase} from "../../robinhood/adapters/AdapterBase.sol";
@@ -102,8 +102,13 @@ contract MetricAdapter is AdapterBase {
         uint256 specified=eo?SwapMath.gross(amount,l.outputBps[0]):SwapMath.net(amount,l.paymentBps[0]); _amount(specified);
         uint256 beforeOut=SwapAssets.balance(s.tokens[1],s.recipient);
         bytes memory payload=abi.encode(s,eo,specified,eo?limit:amount,zero); _arm(h.pool,payload);
-        (int128 d0,int128 d1)=IMetricPool(h.pool).swap(s.recipient,zero,eo?-int128(int256(specified)):int128(int256(specified)),
-            zero?0:type(uint128).max,payload,h.extensionData);
+        int128 d0;int128 d1;
+        try IMetricPool(h.pool).swap(s.recipient,zero,eo?-int128(int256(specified)):int128(int256(specified)),
+            zero?0:type(uint128).max,payload,h.extensionData) returns(int128 a,int128 b){d0=a;d1=b;}
+        catch(bytes memory reason){
+            if(reason.length>=4&&bytes4(reason)==CallbackPaymentFailed.selector)_unwrapPayment(reason);
+            _failLeg(s,0,reason);
+        }
         if (!callbackUsed) revert InvalidCallback(h.pool);
         (uint256 paid,uint256 sent)=_deltas(zero,d0,d1); _filled(paid,sent,specified,eo);
         uint256 got=_increase(s.tokens[1],s.recipient,beforeOut);
@@ -123,7 +128,7 @@ contract MetricAdapter is AdapterBase {
         uint16 tax=s.context.length==0?0:l.paymentBps[0];
         if (eo) gross=SwapMath.gross(paid,tax);
         if (gross>maximum) revert InputLimitExceeded(gross,maximum);
-        T.FundingReceipt memory receipt=ISwapFunding(executor).payActiveSegment(gross);
+        T.FundingReceipt memory receipt=_payCallback(gross);
         _checkReceived(s,2,0,s.tokens[0],receipt.sourceDebit,receipt.received,tax);
         if (receipt.received<paid) revert InsufficientOutput(receipt.received,paid);
         if (receipt.sourceDebit>maximum) revert InputLimitExceeded(receipt.sourceDebit,maximum);

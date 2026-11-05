@@ -65,7 +65,10 @@ abstract contract CurveAdapterBase is AdapterBase {
         if (s.tokens[0] != address(0)) SwapAssets.approve(s.tokens[0], m.protocol, amount);
         uint256 expected = _input(m, SwapMath.net(amount, loss.paymentBps[0]));
         // Protocol minima remain gross. Absolute/net protection is checked independently below.
-        uint256 reported = _swap(m, amount, eo ? SwapMath.gross(minimum, loss.outputBps[0]) : 1, m.forward ? address(this) : s.recipient);
+        uint256 reported;
+        try this.executeCurveSwap(m, amount, eo ? SwapMath.gross(minimum, loss.outputBps[0]) : 1, m.forward ? address(this) : s.recipient)
+            returns(uint256 output) { reported=output; }
+        catch(bytes memory reason){ _failLeg(s,0,reason); }
         if (s.tokens[0] != address(0)) SwapAssets.approve(s.tokens[0], m.protocol, 0);
         if (m.forward) {
             uint256 received = _increase(s.tokens[1], address(this), outputBaseline);
@@ -94,5 +97,10 @@ abstract contract CurveAdapterBase is AdapterBase {
     }
     function _curveShape(T.SegmentParams calldata s) internal view {
         _shape(s); if (s.tokens.length != 2 || s.hopData.length != 1) revert InvalidAdapterData();
+    }
+    // Isolate the protocol invocation from funding, approval, refunds and user delivery.
+    function executeCurveSwap(Market calldata m,uint256 amount,uint256 minimum,address recipient) external returns(uint256){
+        if(msg.sender!=address(this))revert UnauthorizedCaller(msg.sender);
+        return _swap(m,amount,minimum,recipient);
     }
 }

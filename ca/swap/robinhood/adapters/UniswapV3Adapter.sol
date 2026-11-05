@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-import {SwapTypes as T, ISwapFunding} from "../SwapTypes.sol";
+import {SwapTypes as T} from "../SwapTypes.sol";
 import {SwapMath} from "../SwapMath.sol";
 import {SwapAssets} from "../SwapAssets.sol";
 import {AdapterBase} from "./AdapterBase.sol";
@@ -119,7 +119,18 @@ contract UniswapV3Adapter is AdapterBase {
         bytes memory payload = abi.encode(i,session); callbackDataHash = keccak256(payload);
         callbackPool = session.pools[i]; callbackIndex = i; callbackUsed = false;
         bool zeroForOne = session.executing.tokens[i] < session.executing.tokens[i+1];
-        (int256 d0,int256 d1) = IV3PoolSwap(session.pools[i]).swap(to,zeroForOne,amount,zeroForOne ? MIN_SQRT : MAX_SQRT,payload);
+        int256 d0; int256 d1;
+        try IV3PoolSwap(session.pools[i]).swap(to,zeroForOne,amount,zeroForOne ? MIN_SQRT : MAX_SQRT,payload)
+            returns(int256 a,int256 b) { d0=a;d1=b; }
+        catch(bytes memory reason) {
+            if(reason.length>=4&&bytes4(reason)==CallbackPaymentFailed.selector){
+                if(!session.exactOutput||i+1==session.pools.length)_unwrapPayment(reason);
+                SwapAssets.bubble(reason);
+            }
+            // EO recurses into an earlier pool from the callback. Keep that pool's identity.
+            if(reason.length>=4&&bytes4(reason)==SwapLegFailed.selector)SwapAssets.bubble(reason);
+            _failLeg(session.executing,i,reason);
+        }
         if (!callbackUsed) revert InvalidCallback(session.pools[i]);
         int256 paid = zeroForOne ? d0 : d1;
         int256 output = zeroForOne ? d1 : d0;
@@ -146,7 +157,7 @@ contract UniswapV3Adapter is AdapterBase {
         if (!session.exactOutput && debt != netSpecified) revert InvalidAdapterData();
         if (i == 0) {
             if (gross > session.inputMaximum-inputSpent) revert InputLimitExceeded(inputSpent+gross,session.inputMaximum);
-            T.FundingReceipt memory receipt = ISwapFunding(executor).payActiveSegment(gross);
+            T.FundingReceipt memory receipt = _payCallback(gross);
             if (session.exactOutput) _checkReceived(session.executing,2,i,session.executing.tokens[i],receipt.sourceDebit,receipt.received,session.losses.paymentBps[i]);
             if (receipt.received < debt) revert InsufficientOutput(receipt.received,debt);
             inputSpent += receipt.sourceDebit;

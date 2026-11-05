@@ -4,7 +4,7 @@ pragma solidity 0.8.34;
 import {SwapTypes as T, ISwapAdapter} from "./SwapTypes.sol";
 import {SwapAssets, IWrappedSwap, IERC20Swap} from "./SwapAssets.sol";
 import {LayeredPathQuoter} from "./LayeredPathQuoter.sol";
-import {LegExecutionFailed} from "./SwapErrors.sol";
+import {LegFailure} from "./LegFailure.sol";
 
 /// @notice Read-only executor overlay for eth_call, NOT an execution entry point.
 /// @dev Installed at the existing Executor address only through stateOverride.
@@ -35,6 +35,10 @@ contract LegProbeQuoter {
         return config;
     }
     function wrappedNative() external view returns(address) { return wrapped; }
+    function activePayer() external view returns(address){
+        if(msg.sender!=activeAdapter||activeSource!=payer)revert Unauthorized();
+        return payer;
+    }
     receive() external payable {}
 
     function quote(LayeredPathQuoter.Request calldata r,address fixedQuoter,address layeredQuoter,address wrapped_,
@@ -71,11 +75,18 @@ contract LegProbeQuoter {
         if(msg.sender!=address(this))revert Unauthorized();
         if(leg.adapter==address(0)||amount==0||quoted==0)revert Unknown();
         uint256 input=eo?quoted:amount;
+        T.SegmentParams memory params=_params(leg,recipient);
+        T.FundingPlan memory fp=ISwapAdapter(leg.adapter).getFundingPlan(params,input);
         bool fromPayer=leg.tokenIn==initialToken&&leg.tokenIn!=address(0);
         if(fromPayer){
             // Preserve the real first-leg payment role. Do not replace an
             // unfunded/unapproved wallet with synthetic token storage.
-            if(SwapAssets.balance(leg.tokenIn,payer)<input||IERC20Swap(leg.tokenIn).allowance(payer,address(this))<input)revert Unknown();
+            if(SwapAssets.balance(leg.tokenIn,payer)<input)revert Unknown();
+            bool approved=IERC20Swap(leg.tokenIn).allowance(payer,address(this))>=input;
+            // Official direct debit can use the bound manager allowance. A normal
+            // callback still pulls via Executor and cannot spend that allowance.
+            if(!approved&&!(leg.protocol==T.Protocol.Internal&&fp.mode==T.FundingMode.Callback
+                &&IERC20Swap(leg.tokenIn).allowance(payer,fp.target)>=input))revert Unknown();
         }
         Funding[] memory funding=abi.decode(encoded,(Funding[]));
         bool funded=fromPayer||leg.tokenIn==address(0)&&address(this).balance>=input;
@@ -90,8 +101,6 @@ contract LegProbeQuoter {
         }
         if(!funded||!fromPayer&&SwapAssets.balance(leg.tokenIn,address(this))<input)revert Unknown();
         // Input preparation/transfer/approval failure is not evidence against a pool.
-        T.SegmentParams memory params=_params(leg,recipient);
-        T.FundingPlan memory fp=ISwapAdapter(leg.adapter).getFundingPlan(params,input);
         T.FundingReceipt memory receipt=_prepare(leg.adapter,leg.tokenIn,fp,input,fromPayer);
         uint256 beforeOut=SwapAssets.balance(leg.tokenOut,recipient);
         uint256 value=fp.mode==T.FundingMode.Native?input:0;
@@ -101,17 +110,7 @@ contract LegProbeQuoter {
         if(!ok){
             // Only the adapter's localized, matching swap failure excludes a leg.
             // Empty reverts, allowance/balance errors and unknown protocol errors do not.
-            if(data.length>=196&&bytes4(data)==LegExecutionFailed.selector){
-                address adapter;address pool;address tokenIn;address tokenOut;
-                uint256 offset;uint256 length;
-                assembly ("memory-safe") {
-                    adapter:=mload(add(data,36)) pool:=mload(add(data,68))
-                    tokenIn:=mload(add(data,100)) tokenOut:=mload(add(data,132))
-                    offset:=mload(add(data,164)) length:=mload(add(data,196))
-                }
-                if(offset==160&&length>0&&length<=data.length-196&&leg.protocol==T.Protocol.V2&&adapter==leg.adapter&&tokenIn==leg.tokenIn&&tokenOut==leg.tokenOut
-                    &&pool==abi.decode(leg.data,(T.V2Hop)).pair)revert Outcome(2);
-            }
+            if(LegFailure.matches(data,leg))revert Outcome(2);
             revert Unknown();
         }
         uint256 afterOut=SwapAssets.balance(leg.tokenOut,recipient);

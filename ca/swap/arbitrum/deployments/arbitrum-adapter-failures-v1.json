@@ -1,0 +1,132 @@
+{
+  "chainId": 42161,
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "previewHash": "0x4697f84972efb9c3ca188a1813445c5fe267a8227dbcb5ad77f91f1234ec4687",
+  "revision": "arbitrum-adapter-failures-4697f84972ef",
+  "status": "complete",
+  "feeConfigHash": "0x997c4b3b78349312896eec6955ea758f9b45ca6942c1d9f8edd9b43d5c1052ab",
+  "routerRuntimeHash": "0x7f66b5c98b30babff1507965feab758a8102660ce21d8d99de299111675f8f8c",
+  "contracts": {
+    "UniswapV2Adapter": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+    "UniswapV3Adapter": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+    "UniswapV4Adapter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b"
+  },
+  "deployments": {
+    "UniswapV2Adapter": {
+      "name": "UniswapV2Adapter",
+      "artifactName": "UniswapV2Adapter",
+      "currentAddress": "0xd1bB73552f1b005eA0dE502e20144079D5194D06",
+      "address": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+      "nonce": 28,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9"
+      ],
+      "gas": "1846351",
+      "gasLimit": "2215622",
+      "extraFeeWei": "0",
+      "estimatedWei": "36993488636000",
+      "maximumWei": "88784404784000",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0xeefccb0c36218c57ea7c5764bab6764fdc7888666e1dad9d58395c40f6566cf9",
+      "runtimeHash": "0x82b57aa0340f1949473d8d357152115417cec08f3f52e3fa944fa655d179a6be",
+      "currentRuntimeHash": "0x08d7000778b5a51bf321645fcff3bd868c5d125e8a9db0eae243c12e77db5a99",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "1846351",
+      "extraFeeCapWei": "0",
+      "status": "confirmed",
+      "transactionHash": "0xc5b3dc263349f9a551c5bbc6e1583683e7f79f20ebecb094147e61b5cd906f1c",
+      "gasPriceWei": "24000000",
+      "blockNumber": "521390310",
+      "gasUsed": "1830655",
+      "effectiveGasPrice": "24000000"
+    },
+    "UniswapV3Adapter": {
+      "name": "UniswapV3Adapter",
+      "artifactName": "UniswapV3Adapter",
+      "currentAddress": "0xa270A777C2E834719b3311f929eDA4160F4AA7F8",
+      "address": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
+      "nonce": 29,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+        "0x61ffe014ba17989e743c5f6cb21bf9697530b21e"
+      ],
+      "gas": "2819896",
+      "gasLimit": "3383876",
+      "extraFeeWei": "0",
+      "estimatedWei": "56499436256000",
+      "maximumWei": "135598679072000",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0x7782261a692b1d538f34ddcfc51188ac8ad2e71369ba15c0e5d9999dfc388621",
+      "runtimeHash": "0x584aadb80ebc7d7660bb237005d24a79a49e12cbdebebca113eaec973b2efab9",
+      "currentRuntimeHash": "0x3a0a3b2c0994e165c8e7ba2c5e412c7c074b80beb6062e6e9f715fc724a5d0ef",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "2819896",
+      "extraFeeCapWei": "0",
+      "status": "confirmed",
+      "transactionHash": "0xa84210a1feac6977cf8e193fc49353bd0d7f7f7a2794d331c04969faf47948b2",
+      "gasPriceWei": "24000000",
+      "blockNumber": "521390334",
+      "gasUsed": "2796534",
+      "effectiveGasPrice": "24000000"
+    },
+    "UniswapV4Adapter": {
+      "name": "UniswapV4Adapter",
+      "artifactName": "UniswapV4Adapter",
+      "currentAddress": "0xfEf3B9ACA586b783E0E0aD547f52d0a4D7071739",
+      "address": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+      "nonce": 30,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+        "0x2d01411773c8c24805306e89a41f7855c3c4fe65",
+        "0x000000000022d473030f116ddee9f6b43ac78ba3"
+      ],
+      "gas": "3491507",
+      "gasLimit": "4189809",
+      "extraFeeWei": "0",
+      "estimatedWei": "69955834252000",
+      "maximumWei": "167894026248000",
+      "valueWei": "0",
+      "sourceHash": "adaa13cf753752da17176c1bda15c47ab35eb953b7104f9f9a7eb56130aadecc",
+      "creationHash": "0x1de496e01b1692b0b7ce368129403b3a4ea08f13d272f86ccb66ca532ca5442f",
+      "runtimeHash": "0x8bf311ce051987c1e890eea79df5a679a4b7401c39ba901c11748c4f9cd3cda9",
+      "currentRuntimeHash": "0x356030adf73456e92dcf955c26f06f59c543ad4fd04c075f13a03e1eb9bf9df9",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "estimatedGas": "3491507",
+      "extraFeeCapWei": "0",
+      "status": "confirmed",
+      "transactionHash": "0x437e7035b24f925bd8fc9ed288e7cf6cfc10da5143b71cecbc87f38251781298",
+      "gasPriceWei": "24019200",
+      "blockNumber": "521390363",
+      "gasUsed": "3462857",
+      "effectiveGasPrice": "24019200"
+    }
+  },
+  "bindings": {
+    "UniswapV2Adapter": {
+      "chainId": "42161",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "factory": "0xf1D7CC64Fb4452F05c498126312eBE29f30Fbcf9"
+    },
+    "UniswapV3Adapter": {
+      "chainId": "42161",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "factory": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+      "quoter": "0x61fFE014bA17989E743c5F6cB21bF9697530B21e"
+    },
+    "UniswapV4Adapter": {
+      "chainId": "42161",
+      "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "poolManager": "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32",
+      "router": "0x2d01411773c8C24805306E89A41F7855C3c4Fe65"
+    }
+  },
+  "verifiedAt": "2026-11-05T05:47:01.805Z",
+  "gasCostWei": "194227590854400"
+}
