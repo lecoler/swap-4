@@ -17,9 +17,9 @@ import json,subprocess,datetime,collections,gzip,base64
 since=${JSON.stringify(since)}
 now=datetime.datetime.now(datetime.timezone.utc)
 local_since=datetime.datetime.fromisoformat(since.replace('Z','+00:00')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
-raw=subprocess.check_output(['journalctl','-u','muskswap-candidate','--since',local_since,'--no-pager','-o','json','--output-fields=MESSAGE,__REALTIME_TIMESTAMP'],text=True)
+raw=subprocess.check_output(['journalctl','-u','muskswap-candidate','--since',local_since,'--no-pager','--all','-o','json','--output-fields=MESSAGE,__REALTIME_TIMESTAMP'],text=True)
 samples=[];errors=collections.Counter();quotes=collections.Counter();first=[];pending={};overlaps=0
-top='pid rssBytes heapUsedBytes heapTotalBytes heapLimitBytes externalBytes arrayBufferBytes activeQuotes computeWorkers computeRunning computeQueued computeOldestMs majorGcCount majorGcDurationMs lastMajorGcSampleAt lastMajorGcHeapUsedBytes'.split()
+top='pid rssBytes heapUsedBytes heapTotalBytes heapLimitBytes externalBytes arrayBufferBytes activeQuotes computeWorkers computeRunning computeQueued computeOldestMs majorGcCount majorGcDurationMs lastMajorGcSampleAt lastMajorGcHeapUsedBytes eventLoopDelayP95Ms eventLoopDelayMaxMs eventLoopUtilization'.split()
 heap='at heapUsedBytes heapTotalBytes heapLimitBytes externalBytes arrayBufferBytes majorGcCount majorGcDurationMs lastMajorGcSampleAt lastMajorGcHeapUsedBytes'.split()
 def numbers(v,keys):return {k:v[k] for k in keys if k in v and (v[k] is None or isinstance(v[k],(int,float)))}
 resource_keys={
@@ -42,7 +42,14 @@ for line in raw.splitlines():
   row={'at':datetime.datetime.fromtimestamp(at,datetime.timezone.utc).isoformat(),**numbers(e,top)}
   row['workerMemory']=[{'threadId':w.get('threadId'),**numbers(w.get('sample',{}),heap)} for w in e.get('workerMemory',[])]
   r=e.get('resources',{});row['resources']={k:numbers(r.get(k,{}),keys.split()) for k,keys in resource_keys.items()}
-  row['resources']['services']=[{**numbers(v,'poolRows candidateEntries historyEntries scopes persisted pendingWrites inFlightWrites writing historyWrites'.split()),'depth':numbers(v.get('depth',{}),'records identities negatives pending oldestMs'.split())} for v in r.get('services',[])]
+  row['resources']['services']=[{**numbers(v,'poolRows candidateEntries historyEntries scopes persisted pendingWrites inFlightWrites writing historyWrites'.split()),'depth':numbers(v.get('depth',{}),'records identities negatives pending oldestMs'.split()),
+   'cpuStages':{k:numbers(v.get('cpuStages',{}).get(k,{}),'calls totalMs maxMs'.split()) for k in ['scope-key','candidate-key','state-keys']}} for v in r.get('services',[])]
+  storage=r.get('storage',{})
+  stages=['adjacency','state','state-fill','index-fill','index-invalidate','candidates','candidates-write','history','history-write','rpc-health','rpc-health-write']
+  row['resources']['storage']['redisChannels']={lane:{**numbers(storage.get('redisChannels',{}).get(lane,{}),'pending reconnecting ready'.split()),
+   'operations':{stage:numbers(storage.get('redisChannels',{}).get(lane,{}).get('operations',{}).get(stage,{}),'calls failures maxMs dispatchWaitMaxMs maxKeys'.split()) for stage in stages}} for lane in ['bulk','history']}
+  row['resources']['storage']['sharedReads']={k:numbers(storage.get('sharedReads',{}).get(k,{}),'pending joined'.split()) for k in ['adjacency','state','sqlState','history','candidates']}
+  row['resources']['storage']['processing']={k:numbers(storage.get('processing',{}).get(k,{}),'calls items cpuMs maxSliceMs yields'.split()) for k in ['adjacency-decode','adjacency-merge','state-decode','state-encode','index-encode','candidates-encode']}
   samples.append(row)
  if code=='QUOTE_STREAM_FINISHED':
   quotes['finished']+=1;quotes['hasQuote' if e.get('hasQuote') else 'noQuote']+=1

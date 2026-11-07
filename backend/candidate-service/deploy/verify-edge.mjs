@@ -118,6 +118,7 @@ try{
   });
   await check('生产及本地开发来源、预检与拒绝边界',async()=>{
     const origins=['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
+      'https://muskx.club','https://muskswap.org',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
       for(const route of ['/v3/quote','/quote/config']){
@@ -136,6 +137,19 @@ try{
     assert.equal((await request({headers:{referer:'https://evil.invalid/'}})).status,403);
     assert.equal((await request({headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,200);
     assert.equal((await request({headers:{origin:'',referer:'https://www.muskswap.ai/swap'}})).status,200);
+    for(const [i,origin] of ['https://muskx.club','https://muskswap.org'].entries()){
+      for(const route of ['/v3/quote','/quote/config']){
+        const method=route==='/quote/config'?'GET':'POST',ip=`127.0.7.${i+1}`;
+        const r=await request({ip,route,method,headers:{origin}});
+        assert.equal(r.status,200);assert.equal(r.headers['access-control-allow-origin'],origin);
+        assert.equal((await request({ip,route,method,headers:{origin:'',referer:`${origin}/swap`}})).status,200);
+        for(const source of [`${origin}.evil.invalid`,origin.replace('https://','https://www.'),origin.replace('https://','http://'),`${origin}:8443`]){
+          assert.equal((await request({ip,route,method,headers:{origin:source,referer:`${origin}/swap`}})).status,403);
+          assert.equal((await request({ip,route,method:'OPTIONS',headers:{origin:source}})).status,403);
+          assert.equal((await request({ip,route,method,headers:{origin,referer:`${source}/swap`}})).status,403);
+        }
+      }
+    }
     for(const source of ['https://www.muskswap.ai.evil.invalid','https://fafafa.muskswap.ai','http://www.muskswap.ai','https://www.muskswap.ai:8443']){
       assert.equal((await request({headers:{origin:source,referer:'https://www.muskswap.ai/swap'}})).status,403);
       assert.equal((await request({method:'OPTIONS',headers:{origin:source}})).status,403);
@@ -285,11 +299,13 @@ async function verifyDeployedEdge(local){
     await check('生产域名、本地开发、Referer 和来源拒绝',async()=>{
       for(const route of ['/v3/quote']) {
       for(const origin of ['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
+        'https://muskx.club','https://muskswap.org',
         'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000']){
         const r=await request({route,headers:{origin,referer:`${origin}/swap`}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
         assert.equal(JSON.parse(r.body).error,'INVALID_REQUEST_OR_CHAIN');
         const preflight=await request({route,method:'OPTIONS',headers:{origin}});
         assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
+        await pause(120);
       }
       for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
         assert.equal((await request({route,headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
@@ -300,6 +316,27 @@ async function verifyDeployedEdge(local){
       assert.equal((await request({route,headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
       await pause(1200);
       }
+    });
+    await check('新增域名精确匹配、配置读取及 Referer 回退',async()=>{
+      const origins=['https://muskx.club','https://muskswap.org'];
+      for(const origin of origins){
+        for(const route of ['/v3/quote','/quote/config']){
+          const method=route==='/quote/config'?'GET':'POST',status=route==='/quote/config'?200:400;
+          const r=await request({route,method,headers:{origin}});
+          assert.equal(r.status,status);assert.equal(r.headers['access-control-allow-origin'],origin);
+          if(route==='/quote/config')assert.ok(JSON.parse(r.body).chains['56']);
+          const preflight=await request({route,method:'OPTIONS',headers:{origin}});
+          assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
+          assert.equal((await request({route,method,headers:{origin:'',referer:`${origin}/swap`}})).status,status);
+          for(const source of [`${origin}.evil.invalid`,origin.replace('https://','https://www.'),origin.replace('https://','http://'),`${origin}:8443`]){
+            assert.equal((await request({route,method,headers:{origin:source,referer:`${origin}/swap`}})).status,403);
+            assert.equal((await request({route,method:'OPTIONS',headers:{origin:source}})).status,403);
+            assert.equal((await request({route,method,headers:{origin,referer:`${source}/swap`}})).status,403);
+          }
+          await pause(250);
+        }
+      }
+      return {origins,quoteStatus:400,configStatus:200,preflightStatus:204,refererFallback:true,rejectedVariantsPerOrigin:4};
     });
     await check('www 来源精确匹配及 Referer 回退',async()=>{
       const origin='https://www.muskswap.ai';

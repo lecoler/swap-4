@@ -2,6 +2,8 @@
 // with Node --experimental-vm-modules. Only the requested bundle is evaluated;
 // the application bootstrap is excluded. No SQL writes, no service restart.
 // --bundle-dir=/absolute/dist --output=/tmp/result.json [--tokens=0x...,0x...]
+// --request-file=/path/request.json preserves fixed markets/context; --repeats=1
+// --quote-server also runs the production quote/probe pipeline in isolation.
 
 import vm from 'node:vm';
 import {ServerResponse} from 'node:http';
@@ -57,7 +59,7 @@ async function main(){
  const source=await readFile(file,'utf8'),stop=source.lastIndexOf('var mysql = process.env.CANDIDATE_MYSQL_URL;');
  if(stop<0)throw Error('BUNDLE_BOOTSTRAP_NOT_FOUND');
  const addition=
- '\nexport {CandidateService,PoolState,candidateRpc,candidateChain,MysqlRedisPoolStore,MemoryPoolStore,SharedWork,ComputePool,candidateSources,candidateTiming,recordId,parseCandidates,stringifyCandidates,candidateApp,CandidateStream,configuredSubgraphs};'+
+ '\nexport {CandidateService,PoolState,candidateRpc,candidateChain,MysqlRedisPoolStore,MemoryPoolStore,SharedWork,ComputePool,candidateSources,candidateTiming,recordId,parseCandidates,stringifyCandidates,candidateApp,CandidateStream,configuredSubgraphs,QuoteService,AggregatorClient,quoteDeployment};'+
  '\nexport function instrument(hook,capture){const oldScope=connectionScope;connectionScope=(...a)=>{capture(a);return hook("cpu.connectionScope",{hints:a[1].length,known:a[2].length},()=>oldScope(...a),r=>({selected:r.known.length}));};const oldUp=upstreamGroups;upstreamGroups=(...a)=>hook("cpu.upstreamGroups",{routes:a[1].length},()=>oldUp(...a),r=>({groups:r.groups.length}));}';
  const mod=new vm.SourceTextModule(source.slice(0,stop)+addition,{identifier:file,initializeImportMeta(meta){meta.url=pathToFileURL(file).href;}});
  const modules=new Map();
@@ -130,10 +132,14 @@ async function main(){
  const service=new api.CandidateService(chain,state,store,work,sources,report,input=>background.trigger(input,chain,state,rows=>service.learnIdentities(rows)),computer);
 
  const responseTrace=new WeakMap();let currentTrace;
- const app=api.candidateApp(()=>service,undefined,true);
+ const quoteServer=process.argv.includes('--quote-server');
+ const quotes=quoteServer?new api.QuoteService(service,new api.AggregatorClient(api.quoteDeployment(56),rpc),
+   JSON.parse(await readFile(release+'/quote-probe.json','utf8')),undefined,report):undefined;
+ const app=api.candidateApp(()=>service,quotes?()=>quotes:undefined,true,report);
  app.addHook('onRequest',async(req,reply)=>{responseTrace.set(reply.raw,currentTrace);responseTrace.set(reply.raw.socket,currentTrace);currentTrace.receivedMs=ms(performance.now()-currentTrace.start);});
  const originalStream=service.stream.bind(service);
  service.stream=(input,send,signal)=>ctx.run({trace:currentTrace,id:0},()=>originalStream(input,send,signal));
+ if(quotes){const original=quotes.stream.bind(quotes);quotes.stream=(input,send,signal)=>ctx.run({trace:currentTrace,id:0},()=>original(input,send,signal));}
  const send=api.CandidateStream.prototype.send;
  api.CandidateStream.prototype.send=function(event){
   const t=ctx.getStore()?.trace;
@@ -161,20 +167,24 @@ async function main(){
  const address=await app.listen({host:'127.0.0.1',port:0});
  const zero='0x0000000000000000000000000000000000000000';
  const boundary={enabled:false,internalMarket:false,tokenIn:zero,tokenOut:zero,adapter:zero,data:'0x',pool:{protocol:0,source:zero,reader:zero,sourceIndex:0n,pool:zero,key:{currency0:zero,currency1:zero,hooks:zero,fee:0,tickSpacing:0}}};
- const tokens=option('tokens','0x46f2564e0fa8248d15125e7e54173cfbdef91be7,0xd89b7dd376e671c124352267516bef1c2cc231a3,0xaa242a47f4cc074e59cbc7d65309b1f21202aaa3,0xc12efb9e4a1a753e7f6523482c569793c2271dbb,0x904567252d8f48555b7447c67dca23f0372e16be').split(',');
+ const requestFile=option('request-file'),prepared=requestFile?api.parseCandidates(await readFile(requestFile,'utf8')):undefined;
+ if(prepared&&prepared.chainId!==56)throw Error('BENCHMARK_CHAIN_UNSUPPORTED');
+ const repeats=Number(option('repeats','2'));
+ if(!Number.isInteger(repeats)||repeats<1||repeats>3)throw Error('INVALID_REPEATS');
+ const tokens=prepared?[prepared.tokenOut]:option('tokens','0x46f2564e0fa8248d15125e7e54173cfbdef91be7,0xd89b7dd376e671c124352267516bef1c2cc231a3,0xaa242a47f4cc074e59cbc7d65309b1f21202aaa3,0xc12efb9e4a1a753e7f6523482c569793c2271dbb,0x904567252d8f48555b7447c67dca23f0372e16be').split(',');
  const decimals={};for(const token of tokens){try{decimals[token]=Number(BigInt((await rpc.call({to:token,data:'0x313ce567',batch:false})).data));}catch{throw Error('TOKEN_DECIMALS_FAILED');}}
  console.log(JSON.stringify({setup:true,release,timing,decimals}));
  try{
- for(const token of tokens)for(const repeat of [0,1]){
+ for(const token of tokens)for(let repeat=0;repeat<repeats;repeat++){
   const trace={token,repeat,start:performance.now(),serial:0,spans:[],events:[],reports:[]};traces.push(trace);
   const lag=monitorEventLoopDelay({resolution:10});lag.enable();const cpu=process.cpuUsage();
-  const input={version:1,requestId:'phase-audit-'+Date.now(),chainId:56,tokenIn:'0x55d398326f99059ff775485246999027b3197955',tokenOut:token,amount:'10000000000000000000',exactOutput:false,maxHops:4,first:boundary,last:boundary,knownPools:[],children:[],tokenDecimals:{'0x55d398326f99059ff775485246999027b3197955':18,[token]:decimals[token]},context:{recipient:zero,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
+  const input=prepared?{...prepared,requestId:'phase-audit-'+Date.now()}:{version:1,requestId:'phase-audit-'+Date.now(),chainId:56,tokenIn:'0x55d398326f99059ff775485246999027b3197955',tokenOut:token,amount:'10000000000000000000',exactOutput:false,maxHops:4,first:boundary,last:boundary,knownPools:[],children:[],tokenDecimals:{'0x55d398326f99059ff775485246999027b3197955':18,[token]:decimals[token]},context:{recipient:zero,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
 
   currentTrace=trace;
   
 
-  const client=spawn(process.execPath,['--input-type=module','-e',"\nconst input=JSON.parse(await new Promise(resolve=>{let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>resolve(s));}));\nconst start=performance.now(),ms=n=>Math.round(n*10)/10,result={events:[]};\nconst response=await fetch(input.url,{method:'POST',headers:{'content-type':'application/json',accept:'application/vnd.muskswap.candidates.v2+ndjson'},body:input.body,signal:AbortSignal.timeout(40000)});\nresult.headersMs=ms(performance.now()-start);result.status=response.status;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';\nfor(;;){const{value,done}=await reader.read();if(done)break;if(result.firstByteMs===undefined)result.firstByteMs=ms(performance.now()-start);buffer+=decoder.decode(value,{stream:true});let i;while((i=buffer.indexOf('\\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);if(!line)continue;const e=JSON.parse(line),at=ms(performance.now()-start);result.events.push({t:at,type:e.type,groups:e.groups?.length,pools:e.pools?.length,states:e.states?.length,complete:e.complete});if(e.type==='candidates'&&e.groups.length&&result.firstCandidateMs===undefined)result.firstCandidateMs=at;}}\nresult.clientTotalMs=ms(performance.now()-start);console.log(JSON.stringify(result));"],{env:{},stdio:['pipe','pipe','pipe']});
-  client.stdin.end(JSON.stringify({url:address+'/internal/benchmark/candidates',body:api.stringifyCandidates(input)}));
+  const client=spawn(process.execPath,['--input-type=module','-e',"\nconst input=JSON.parse(await new Promise(resolve=>{let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>resolve(s));}));\nconst start=performance.now(),ms=n=>Math.round(n*10)/10,result={events:[]};\nconst response=await fetch(input.url,{method:'POST',headers:{'content-type':'application/json',accept:'application/vnd.muskswap.candidates.v2+ndjson'},body:input.body,signal:AbortSignal.timeout(40000)});\nresult.headersMs=ms(performance.now()-start);result.status=response.status;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';\nfor(;;){const{value,done}=await reader.read();if(done)break;if(result.firstByteMs===undefined)result.firstByteMs=ms(performance.now()-start);buffer+=decoder.decode(value,{stream:true});let i;while((i=buffer.indexOf('\\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);if(!line)continue;const e=JSON.parse(line),at=ms(performance.now()-start);result.events.push({t:at,type:e.type,groups:e.groups?.length,pools:e.pools?.length,states:e.states?.length,complete:e.complete});if(e.type==='candidates'&&e.groups.length&&result.firstCandidateMs===undefined)result.firstCandidateMs=at;if(e.type==='quote'){result.firstQuoteMs??=at;result.quote=e.quote;result.routeId=e.routeId;}if(e.type==='end')result.end=e;}}\nresult.clientTotalMs=ms(performance.now()-start);console.log(JSON.stringify(result));"],{env:{},stdio:['pipe','pipe','pipe']});
+  client.stdin.end(JSON.stringify({url:address+(quoteServer?'/v3/quote':'/internal/benchmark/candidates'),body:api.stringifyCandidates(input)}));
   let output='';client.stdout.on('data',c=>output+=c);
   await new Promise((resolve,reject)=>{client.on('error',()=>reject(Error('CLIENT_FAILED')));client.on('close',code=>code?reject(Error('CLIENT_FAILED')):resolve());});
   Object.assign(trace,JSON.parse(output));
