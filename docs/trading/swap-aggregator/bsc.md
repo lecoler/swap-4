@@ -58,16 +58,17 @@
 
 ### Genius.fun 扩展
 
-`GeniusCurveAdapter`、`GeniusReader` 已部署并核验运行时代码和绑定，通过独立 `deployments/bsc-genius.ts` 合并到 BSC 市场配置。复用现有主入口、市场辅助及 Infinity CL 适配器，不改变其他链或公共 UI；前端静态发布后生效。
+当前后端已启用兼容 4.1/4.2/5.2 的新版 `GeniusCurveAdapter` 与 `GeniusReader`，通过 `/quote/config` 下发地址和新版能力；启用前已确认兼容前端发布。地址、回执及费用见[新版扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v2.json)。真实部署代码已通过新旧版本买卖 EI/EO、识别及市价的只读模拟，毕业池继续使用 Infinity CL。复用现有主入口和市场辅助，不改变其他链、公共 UI、授权地址或收费规则。
 
-- 按[官方合约清单](https://genius.fun/contracts/manifest.json)接入 4.2 Factory `0x37ee8aee29c5efd3c1a7eda6df3f510779928a37` 与 4.1 Factory `0x78eae9537c0ef90dfe9b7ae964682fe8138afe31`。通过注册记录、代币与曲线互相核验身份，不按地址后缀识别。
+- 4.2 Factory 为 `0x37ee8aee29c5efd3c1a7eda6df3f510779928a37`，4.1 为 `0x78eae9537c0ef90dfe9b7ae964682fe8138afe31`。[官方合约清单](https://genius.fun/contracts/manifest.json)的 `prod-configurable-5.2.0-20261105` 新增 Factory `0x52609d5dc0f34b4d077dc6f568b17beb0878ab67`、Hook `0x2c908012aba847735b6f43654265b02e3d37d74a`。通过注册记录、代币与曲线互相核验身份，不按地址后缀识别；新适配器同时允许这三套官方 Factory。
 - 每个代币独立曲线，可使用原生币或 ERC20 募集。内盘走固定首末腿，其余币种通过普通池兑换募集币。`buy/sell` 支持指定收款人，输出由官方曲线直接发送；输入按现有主入口预算提供，授权用后清零，毕业截断产生的余款退给付款人。
-- 按[官方整数公式](https://genius.fun/docs/integrate)实现 EI/EO，分别读取协议费、创作者费和收款人相关的买入 snipe tax，不把税率写死。EO 包含费用反算、最大输入和真实收款检查；EO/退款边界使用独立公式及链上模拟核验。
+- EI/EO 读取实际协议费、创作者费和收款人相关的买入 snipe tax。4.x 使用 `creatorTaxBps()` 并逐项取整；5.2 使用 `creatorRate(bool)` 区分买卖和到期状态，平台费、创作者费与 snipe 合并后取整，EO 也按该整数规则反算。该差异已通过官方曲线只读调用确认，不能只把新 Factory 地址加入旧公式。5.2 上限读取 `maxTotalBps()`；EO 继续检查最大输入和真实收款。
 - `phase=0` 且未 ready/毕业为内盘；`phase=1/3` 为过渡状态；`phase=2` 使用 Factory 返回的完整 Infinity CL PoolKey，核验 manager、hook、币对与 PoolId。不再依赖第三方重新发现毕业池。
-- Reader 提供募集数量/目标、剩余可售代币、进度、买卖费率以及原始储备市价。毕业后不显示募集卡片，Hook 费仅关联对应池；市价换美元仍复用已有募集币到锚定币路径。
+- Reader 提供募集数量/目标、剩余可售代币、进度、买卖费率以及原始储备市价。5.2 来源 config 为 `(manager,hook,uint8(5))`，4.x 保持 `(manager,hook)`；对外共享 MarketLens ABI 不变。毕业后读取旧 Hook 的 `launches` 或新 Hook 的 `registrations`，验证币对、processor 和 PoolKey；`expiresAt=0` 表示永久有效，到期仅停止创作者费，平台费保留。买卖费独立映射，非对称费不伪造单一 creatorFee。毕业后不显示募集卡片，Hook 费仅关联对应池；市价换美元仍复用已有募集币到锚定币路径。
 - 模式提供 `Genius.fun` 品牌及 `/assets/pools/geniusfun.webp`，公共 UI 沿用现有详情、税率与路径接口。
-- 工具：`node --test ca/swap/bsc/test/genius.test.mjs`；`node ca/swap/bsc/scripts/validate-genius.mjs --deployed` 使用真实部署代码对六个样本做只读买卖 EI/EO 和市价验证，省略 `--deployed` 才覆盖两个扩展的本地产物。前端链测试设置 `BSC_TEST_GENIUS=1`、`--mode deployed` 并选择 `Genius selection` 用例，核验识别、品牌、详情及 BNB 募集币桥接；资金仅由 `eth_call` 模拟。
-- 增量部署：编译后运行 `node --env-file=ca/.env ca/swap/bsc/scripts/preview-genius.mjs`；确认预览后运行 `deploy-genius.mjs --execute --preview-hash <hash>`，可用 `--verify` 回读。仅使用 `PRIVATE_KEY`，无需改主入口或使用 `CA_PRIVATE_KEY`；状态与回执写入 `deployments/bsc-genius-v1.json`。
+- 工具：`node --test ca/swap/bsc/test/genius.test.mjs`；编译当前 BSC 测试产物后，`node ca/swap/bsc/scripts/validate-genius.mjs --samples <JSON地址列表> --report <报告路径>` 在 `eth_call` 中替换两个扩展，验证官方曲线买卖 EI/EO、识别及市价，主入口和官方合约保持原代码。`--amount` 为最小单位金额，`--launch-window` 仅模拟新曲线发射后第 5 秒的时间，用于开盘费取整验证，不代表该历史区块的实际储备。`--deployed --deployment ca/swap/bsc/deployments/bsc-genius-v2.json` 核验并使用新版真实部署代码；省略 `--deployment` 时使用最初 v1 扩展作旧版本对照。浏览器回归为 `e2e/quote-config.spec.ts`、`e2e/bsc-internal-markets.spec.ts`。
+- 实盘状态验证边界：卖出需要足够的实际募集储备，不能仅凭虚拟储备判定可卖；5.2 代币还有持仓资格和检查点记账，直接覆盖余额会制造无效状态。执行模拟应使用真实持仓，或先真实调用曲线买入、再在同次 `eth_call` 内卖出；只读模拟不广播交易。
+- 分阶段启用：新前端支持 `/quote/config` 的可选 `chains[56].genius={generation:5,reader}`；字段缺省时仍只启用旧 Factory/Reader。部署预览由 `preview-genius.mjs` 生成，部署清单为 `deployments/bsc-genius-v2.json`，保留旧清单。默认部署/`--verify` 不改前端静态配置或后端启用配置；用户确认前端已发布后，执行 `deploy-genius.mjs --verify --sync-config` 才把新适配器和 Reader 写入后端 `adapter-addresses.json`，随后发布后端。部署仅使用 `PRIVATE_KEY`；市场缓存修订包含 Reader 与适配器地址。
 
 ### Flap 毕业池识别
 
