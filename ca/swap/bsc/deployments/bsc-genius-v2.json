@@ -1,0 +1,100 @@
+{
+  "chainId": 56,
+  "status": "complete",
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "revision": "bsc-genius-567077554243",
+  "preview": {
+    "chainId": 56,
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "executorRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "sourceHash": "567077554243433f1c60cf14e1f7091ad051d0d88eaf00f868e912ff33cb7185",
+    "measuredAt": "2026-11-07T12:58:55.186Z",
+    "gasPriceWei": "50000000",
+    "gasPriceCapWei": "100000000",
+    "rows": [
+      {
+        "name": "GeniusCurveAdapter",
+        "address": "0xcAbA4507Dc287e843F1787a51453afb918acE93C",
+        "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "nonce": 104,
+        "constructorArgs": [
+          "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+          "0x37ee8aee29c5efd3c1a7eda6df3f510779928a37",
+          "0x78eae9537c0ef90dfe9b7ae964682fe8138afe31",
+          "0x52609d5dc0f34b4d077dc6f568b17beb0878ab67"
+        ],
+        "creationHash": "0x1d60a3c44124da0e81347dff4c7760ee6893ea98aad6e73fde26047317bcd73b",
+        "runtimeHash": "0x1a4421aebd2e9a709546099c86cfcf8ee1ca47f1003485c80cd9786ffe50f601",
+        "valueWei": "0",
+        "estimatedGas": "3384672",
+        "gasLimit": "4061607"
+      },
+      {
+        "name": "GeniusReader",
+        "address": "0x4788D245c9564d7a0b2Be3Fae2F362A3869008A1",
+        "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "nonce": 105,
+        "constructorArgs": [],
+        "creationHash": "0x6c98780c04519347d4270f424e13a1ac283fdca0c89735c9367dcc687c141295",
+        "runtimeHash": "0x980c10b617d24acaf790eb4a18a99129c38c024acda0a87767f48f3216dc65d7",
+        "valueWei": "0",
+        "estimatedGas": "1813113",
+        "gasLimit": "2175736"
+      }
+    ],
+    "estimatedWei": "259889250000000",
+    "maximumWei": "623734300000000",
+    "balanceWei": "9603675737117075",
+    "status": "ready-for-review",
+    "previewHash": "0x73d7b3cf5e02220033f27606141cae60cca29bd39188819b0254133747f94076"
+  },
+  "contracts": {
+    "GeniusCurveAdapter": "0xcAbA4507Dc287e843F1787a51453afb918acE93C",
+    "GeniusReader": "0x4788D245c9564d7a0b2Be3Fae2F362A3869008A1"
+  },
+  "deployments": {
+    "GeniusCurveAdapter": {
+      "name": "GeniusCurveAdapter",
+      "address": "0xcAbA4507Dc287e843F1787a51453afb918acE93C",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 104,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x37ee8aee29c5efd3c1a7eda6df3f510779928a37",
+        "0x78eae9537c0ef90dfe9b7ae964682fe8138afe31",
+        "0x52609d5dc0f34b4d077dc6f568b17beb0878ab67"
+      ],
+      "creationHash": "0x1d60a3c44124da0e81347dff4c7760ee6893ea98aad6e73fde26047317bcd73b",
+      "runtimeHash": "0x1a4421aebd2e9a709546099c86cfcf8ee1ca47f1003485c80cd9786ffe50f601",
+      "valueWei": "0",
+      "estimatedGas": "3384672",
+      "gasLimit": "4061607",
+      "status": "confirmed",
+      "transactionHash": "0x5253e849a050c96f66a3682c1a2526be7a5a0c4d5f888b334ea9069d789a3fdb",
+      "gasPriceWei": "60000000",
+      "blockNumber": "132204798",
+      "gasUsed": "3356863",
+      "effectiveGasPrice": "60000000"
+    },
+    "GeniusReader": {
+      "name": "GeniusReader",
+      "address": "0x4788D245c9564d7a0b2Be3Fae2F362A3869008A1",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 105,
+      "constructorArgs": [],
+      "creationHash": "0x6c98780c04519347d4270f424e13a1ac283fdca0c89735c9367dcc687c141295",
+      "runtimeHash": "0x980c10b617d24acaf790eb4a18a99129c38c024acda0a87767f48f3216dc65d7",
+      "valueWei": "0",
+      "estimatedGas": "1813113",
+      "gasLimit": "2175736",
+      "status": "confirmed",
+      "transactionHash": "0xbb2e96a7cbf99fccf721ff07447a213987a292418a96ff31a112ae6e03664f2d",
+      "gasPriceWei": "60000000",
+      "blockNumber": "132204803",
+      "gasUsed": "1797678",
+      "effectiveGasPrice": "60000000"
+    }
+  },
+  "verifiedAt": "2026-11-07T13:04:15.142Z"
+}

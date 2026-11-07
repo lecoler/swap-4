@@ -6,8 +6,8 @@ import { geniusFixture, GENIUS } from './genius.mjs';
 import { deploymentAccount } from '../../shared/production-router.mjs';
 import { executeRow, verifyRecord } from '../../shared/deploy.mjs';
 import { json } from '../../robinhood/scripts/validate-chain.mjs';
-const file=new URL('../deployments/bsc-genius-v1.json',import.meta.url);
-const saved=JSON.parse(await fs.readFile('.tmp/genius/deployment-preview.json','utf8'));
+const file=new URL('../deployments/bsc-genius-v2.json',import.meta.url);
+const saved=JSON.parse(await fs.readFile('.tmp/genius/deployment-preview-v2.json','utf8'));
 const {previewHash,...payload}=saved;
 assert.equal(keccak256(toHex(json(payload))),previewHash);assert.equal(saved.status,'ready-for-review');assert.equal(saved.chainId,56);
 const execute=process.argv.includes('--execute'),verify=process.argv.includes('--verify');assert(execute!==verify,'Choose --execute or --verify');
@@ -34,10 +34,17 @@ for(const row of saved.rows) {
       data:fixture.rows.find(r=>r.name===row.name).data,gasPriceCap:BigInt(saved.gasPriceCapWei),persist,chainId:56});
   }
 }
-for(const [functionName,expected] of Object.entries({executor:saved.executor,factory:GENIUS.factory,legacyFactory:GENIUS.legacyFactory,chainId:'56'})){
+for(const [functionName,expected] of Object.entries({executor:saved.executor,factory:GENIUS.factory,legacyFactory:GENIUS.legacyFactory,configurableFactory:GENIUS.configurableFactory,chainId:'56'})){
   const actual=await client.readContract({...fixture.contracts.GeniusCurveAdapter,functionName});assert.equal(String(actual).toLowerCase(),expected.toLowerCase());
 }
 manifest.status='complete';manifest.verifiedAt=new Date().toISOString();await fs.writeFile(file,json(manifest));
-const output=`// Generated from verified ca/swap/bsc/deployments/bsc-genius-v1.json.\nimport type { MarketDeployment } from '../market-types';\ntype GeniusDeployment = Pick<MarketDeployment, 'executor' | 'revision'> & { contracts: Required<Pick<MarketDeployment['contracts'], 'GeniusReader' | 'GeniusCurveAdapter'>> };\nexport const BSC_GENIUS_DEPLOYMENT: GeniusDeployment | undefined = ${JSON.stringify({executor:manifest.executor,revision:manifest.revision,contracts:manifest.contracts},null,2)};\n`;
-await fs.writeFile(new URL('../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc-genius.ts',import.meta.url),output);
-console.log(json({status:manifest.status,contracts:manifest.contracts,revision:manifest.revision}));
+// Deploy/verify alone never activates the new protocol. Publish the compatible frontend first.
+if(process.argv.includes('--sync-config')) {
+  const configFile=new URL('../../../../backend/candidate-service/adapter-addresses.json',import.meta.url);
+  const config=JSON.parse(await fs.readFile(configFile,'utf8'));
+  assert.equal(config.chains[56].executor.toLowerCase(),manifest.executor.toLowerCase());
+  config.chains[56].adapters.GeniusCurveAdapter=manifest.contracts.GeniusCurveAdapter;
+  config.chains[56].genius={generation:5,reader:manifest.contracts.GeniusReader};
+  await fs.writeFile(configFile,JSON.stringify(config,null,2)+'\n');
+}
+console.log(json({status:manifest.status,contracts:manifest.contracts,revision:manifest.revision,configSynced:process.argv.includes('--sync-config')}));

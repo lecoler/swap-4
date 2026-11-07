@@ -26,4 +26,4 @@ report.estimatedWei=report.rows.reduce((s,r)=>s+BigInt(r.estimatedGas)*price,0n)
 report.maximumWei=report.rows.reduce((s,r)=>s+BigInt(r.gasLimit)*price*2n,0n).toString();
 report.balanceWei=balance.toString();report.status=balance>=BigInt(report.maximumWei)?'ready-for-review':'needs-funding';
 report.previewHash=keccak256(toHex(json(report)));
-await fs.mkdir('.tmp/genius',{recursive:true});await fs.writeFile('.tmp/genius/deployment-preview.json',json(report));console.log(json(report));
+await fs.mkdir('.tmp/genius',{recursive:true});await fs.writeFile('.tmp/genius/deployment-preview-v2.json',json(report));console.log(json(report));

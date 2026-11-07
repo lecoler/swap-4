@@ -25,8 +25,12 @@
         "OpenFourCurveAdapter": "0x82cB3059cDa3C91516AA905e09038a826E8E2D40",
         "CheeseCurveAdapter": "0x0E0e5C83A1859Ad975c3fb9e3077D8FA22B23E1A",
         "FlapCurveAdapter": "0x97943e85b32Ccf57845Ddf4a35654E6F39275674",
-        "GeniusCurveAdapter": "0x277d51335424A20dcb131093cd24B4fd79424187",
+        "GeniusCurveAdapter": "0xcAbA4507Dc287e843F1787a51453afb918acE93C",
         "MetricAdapter": "0x002898d1E79DA3f1e7c58C3AE2a93508f5B81747"
+      },
+      "genius": {
+        "generation": 5,
+        "reader": "0x4788D245c9564d7a0b2Be3Fae2F362A3869008A1"
       }
     },
     "196": {
