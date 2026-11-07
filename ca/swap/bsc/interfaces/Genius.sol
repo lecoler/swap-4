@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-/// Official ABI 4.2.0; the launch record is also shared by the 4.1 stack.
+/// The official launch record and PoolKey ABI are shared by the 4.1, 4.2 and 5.2 stacks.
 interface IGeniusFactory {
     struct Launch {
         address token; address curve; address deployer; address creatorFeeRecipient; address pairToken;

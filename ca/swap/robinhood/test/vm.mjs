@@ -13,9 +13,9 @@ export async function localVM(artifacts, { sender = USER, nonce = 0n, chainId = 
   const vm = await createVM({ common });
   for (const address of [USER, OTHER]) await vm.stateManager.putAccount(createAddressFromString(address), createAccount({ balance: 10n ** 30n }));
   await vm.stateManager.putAccount(createAddressFromString(sender), createAccount({ balance: 10n ** 30n, nonce }));
-  async function raw({ from = sender, to, data = '0x', value = 0n, gasLimit = 50_000_000n }) {
+  async function raw({ from = sender, to, data = '0x', value = 0n, gasLimit = 50_000_000n, block }) {
     const result = await vm.evm.runCall({ caller: createAddressFromString(from),
-      ...(to ? { to: createAddressFromString(to) } : {}), data: hexToBytes(data), value, gasLimit });
+      ...(to ? { to: createAddressFromString(to) } : {}), data: hexToBytes(data), value, gasLimit, ...(block ? { block } : {}) });
     if (result.execResult.exceptionError) {
       const error = Error(`EVM ${result.execResult.exceptionError.error}: ${bytesToHex(result.execResult.returnValue)}`);
       error.data = bytesToHex(result.execResult.returnValue); throw error;

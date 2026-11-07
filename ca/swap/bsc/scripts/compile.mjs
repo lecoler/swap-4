@@ -3,7 +3,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile, compilerInput, compilerInputHash } from '../../robinhood/scripts/compile.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const optionsFor = (options) => ({ ...options, root: path.resolve(ROOT, '..'), directories: ['robinhood', 'shared', 'bsc'].map((d) => path.resolve(ROOT, '..', d)) });
+const optionsFor = (options) => ({ ...options, root: path.resolve(ROOT, '..'), directories: ['robinhood', 'shared', 'bsc'].map((d) => path.resolve(ROOT, '..', d)),
+  transformInput(input) {
+    input.settings.remappings = ['SwapTypes.sol=robinhood/SwapTypes.sol'];
+    return options.transformInput ? options.transformInput(input) : input;
+  } });
 export function compileBsc(options = {}) {
   return compile(optionsFor(options));
 }

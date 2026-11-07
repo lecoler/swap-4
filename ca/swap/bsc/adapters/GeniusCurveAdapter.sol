@@ -11,16 +11,18 @@ import "../../robinhood/SwapErrors.sol";
 contract GeniusCurveAdapter is CurveAdapterBase {
     address public immutable factory;
     address public immutable legacyFactory;
+    address public immutable configurableFactory;
     struct Hop { uint8 version; address factory; address curve; address token; address quoteToken; }
-    struct State { uint256 quote; uint256 tokens; uint256 real; uint256 sellable; uint256 fee; uint256 creator; uint256 snipe; }
-    constructor(address e,address current,address legacy) CurveAdapterBase(e) {
+    struct State { uint256 quote; uint256 tokens; uint256 real; uint256 sellable; uint256 fee; uint256 creator; uint256 snipe; bool combinedFees; }
+    constructor(address e,address current,address legacy,address configurable) CurveAdapterBase(e) {
         if(current.code.length==0) revert InvalidContract(current);
         if(legacy.code.length==0) revert InvalidContract(legacy);
-        factory=current; legacyFactory=legacy;
+        if(configurable.code.length==0) revert InvalidContract(configurable);
+        factory=current; legacyFactory=legacy; configurableFactory=configurable;
     }
     function _market(T.SegmentParams calldata s) internal view override returns(Market memory m) {
         _curveShape(s); Hop memory h=abi.decode(s.hopData[0],(Hop));
-        if(h.version!=1 || (h.factory!=factory && h.factory!=legacyFactory) || h.token==address(0)) revert InvalidAdapterData();
+        if(h.version!=1 || (h.factory!=factory && h.factory!=legacyFactory && h.factory!=configurableFactory) || h.token==address(0)) revert InvalidAdapterData();
         G.Launch memory l=G(h.factory).getLaunchedToken(h.token);
         if(!l.exists || l.token!=h.token || l.curve!=h.curve || l.pairToken!=h.quoteToken || l.phase!=0
             || R.addressOf(h.token,"launchFactory()")!=h.factory || R.addressOf(h.token,"curve()")!=h.curve
@@ -28,27 +30,34 @@ contract GeniusCurveAdapter is CurveAdapterBase {
             || R.addressOf(h.curve,"pairToken()")!=h.quoteToken) revert InvalidAdapterData();
         bool sell=s.tokens[0]==h.token;
         if(s.tokens[sell?1:0]!=h.quoteToken || s.tokens[sell?0:1]!=h.token) revert InvalidAdapterData();
-        return Market(h.curve,h.token,h.quoteToken,sell,false,abi.encode(s.recipient));
+        return Market(h.curve,h.token,h.quoteToken,sell,false,abi.encode(s.recipient,h.factory==configurableFactory));
     }
     function _state(Market memory m) private view returns(State memory st) {
         if(R.number(m.protocol,"graduated()")!=0 || R.number(m.protocol,"readyToGraduate()")!=0)
             revert QuoteUnavailable(m.sell?m.token:m.quoteToken,m.sell?m.quoteToken:m.token,0);
         bytes memory r=R.read(m.protocol,abi.encodeWithSignature("getReserves()"),64);
         st.quote=R.word(r,0); st.tokens=R.word(r,1); st.real=R.number(m.protocol,"realQuoteReserve()");
-        st.sellable=R.number(m.protocol,"sellableTokens()"); st.fee=R.number(m.protocol,"feeBps()"); st.creator=R.number(m.protocol,"creatorTaxBps()");
-        if(st.quote==0 || st.tokens==0 || st.sellable>st.tokens || st.fee+st.creator>9900) revert InvalidAdapterData();
+        (address recipient,bool configurable)=abi.decode(m.extension,(address,bool));
+        st.combinedFees=configurable;
+        st.sellable=R.number(m.protocol,"sellableTokens()"); st.fee=R.number(m.protocol,"feeBps()");
+        st.creator=configurable?R.word(R.read(m.protocol,abi.encodeWithSignature("creatorRate(bool)",!m.sell),32),0):R.number(m.protocol,"creatorTaxBps()");
+        uint256 ceiling=configurable?R.number(m.protocol,"maxTotalBps()"):9900;
+        if(st.quote==0 || st.tokens==0 || st.sellable>st.tokens || ceiling>9900 || st.fee+st.creator>ceiling) revert InvalidAdapterData();
         if(!m.sell) {
-            st.snipe=R.word(R.read(m.protocol,abi.encodeWithSignature("currentSnipeTaxBps(address)",abi.decode(m.extension,(address))),32),0);
-            uint256 cap=9900-st.fee-st.creator;
+            st.snipe=R.word(R.read(m.protocol,abi.encodeWithSignature("currentSnipeTaxBps(address)",recipient),32),0);
+            uint256 cap=ceiling-st.fee-st.creator;
             if(st.snipe>cap) st.snipe=cap;
         }
     }
     function _net(uint256 a,State memory s) private pure returns(uint256) {
+        // Official 5.2 rounds the total fee once; 4.x rounds each component separately.
+        if(s.combinedFees)return a-SwapMath.portion(a,s.fee+s.creator+s.snipe);
         return a-SwapMath.portion(a,s.fee)-SwapMath.portion(a,s.creator)-SwapMath.portion(a,s.snipe);
     }
     function _gross(uint256 target,State memory s) private pure returns(uint256) {
         if(target==0)return 0;
         uint256 d=10000-s.fee-s.creator-s.snipe;
+        if(s.combinedFees)return (target-1)*10000/d+1;
         uint256 high=(target*10000+d-1)/d;
         uint256 low=target>3?(target-3)*10000/d:0;
         // Separate fee floors can make net input non-monotonic by one unit.
