@@ -56,14 +56,14 @@ describe('market lifecycle and uniform helper ABI', () => {
     expect(marketDiscoveryTokens([c])).toEqual([quoteToken.toLowerCase()]);
     expect(mapMarketDetails([info(c)], [{ chainId: 56, address: token, decimals: 18, symbol: 'F' }], 'f', new Map()).details).toEqual([]);
   });
-  it('enables both Genius factories only with a complete deployment and encodes fixed curve boundaries', () => {
+  it.each([false, true])('encodes legacy and optional configurable Genius boundaries without changing their ABI (v5=%s)', (v5) => {
     const bsc:MarketDeployment = { ...deployment, chainId: 56, contracts: { ...deployment.contracts,
       FourMemeReader: a(60), OpenFourReader: a(61), CheeseReader: a(62), GeniusReader: a(63), GeniusCurveAdapter: a(64) } };
-    const cfg = createBscMarketConfig(bsc);
-    expect(cfg.sources).toHaveLength(6);
-    expect(cfg.sources.slice(-2).map((s) => s.registry)).toEqual(['0x37ee8aee29c5efd3c1a7eda6df3f510779928a37', '0x78eae9537c0ef90dfe9b7ae964682fe8138afe31']);
+    const cfg = createBscMarketConfig(bsc, v5);
+    expect(cfg.sources).toHaveLength(v5 ? 7 : 6);
+    expect(cfg.sources.slice(4, 6).map((s) => s.registry)).toEqual(['0x37ee8aee29c5efd3c1a7eda6df3f510779928a37', '0x78eae9537c0ef90dfe9b7ae964682fe8138afe31']);
     expect(createBscMarketConfig({ ...bsc, contracts: { ...bsc.contracts, GeniusCurveAdapter: undefined } }).sources).toHaveLength(4);
-    for (const source of cfg.sources.slice(-2)) {
+    for (const source of cfg.sources.slice(4)) {
       const c = { ...curve(), platformId: keccak256(toHex('genius-fun')), supportsRecipient: true,
         marketRef: { ...curve().marketRef, chainId: 56n, source, market: a(70) } };
       const buy = marketBoundary(c, false, bsc)!, sell = marketBoundary(c, true, bsc)!;
@@ -83,9 +83,9 @@ describe('market lifecycle and uniform helper ABI', () => {
     expect(p).toMatchObject({ protocol: 4, source: a(60), infinityKey: { poolManager: a(60), parameters: c.pool.parameters } });
     expect(marketBoundary(c, false, deployment)).toBeUndefined();
     expect(marketDiscoveryTokens([c])).toEqual([c.quoteToken]);
-    const snapshot = mapMarketDetails([{ ...info(c), buyTaxBps: 200n, sellTaxBps: 200n }], [{ chainId: 56, address: c.token, decimals: 18, symbol: 'G' }], 'g', new Map());
+    const snapshot = mapMarketDetails([{ ...info(c), buyTaxBps: 200n, sellTaxBps: 900n }], [{ chainId: 56, address: c.token, decimals: 18, symbol: 'G' }], 'g', new Map());
     expect(snapshot.details).toEqual([]);
-    expect(snapshot.taxPolicy!.tokens[c.token]).toMatchObject({ routeScope: `${a(60)}:${managerPoolId(p)}`, buyExactOutBasisBps: 196, buyTaxBps: 200 });
+    expect(snapshot.taxPolicy!.tokens[c.token]).toMatchObject({ routeScope: `${a(60)}:${managerPoolId(p)}`, buyExactOutBasisBps: 196, buyTaxBps: 200, sellTaxBps: 900, sellExactOutBasisBps: 825 });
     expect(getPoolAsset('Genius.fun（PancakeSwap Infinity CL）')?.src).toBe('/assets/pools/geniusfun.webp');
   });
   it.each(['valid', 'failed', 'malformed', 'other-token', 'other-pool'] as const)('reads pool-scoped graduated fees in the same details RPC: %s', async (outcome) => {

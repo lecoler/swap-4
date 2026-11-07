@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { decodeFunctionData, zeroAddress as native } from 'viem';
 import { EXECUTOR_ABI } from '../src/ecosystems/evm/domains/swap-aggregator/abi/SwapExecutor';
-import { mockAggregator, BSC_DEPLOYMENT, type MockMarket } from './mocks/aggregator';
+import { mockAggregator, BSC_DEPLOYMENT, quoteConfigFixture } from './mocks/aggregator';
+import { createBscMarketConfig } from '../src/ecosystems/evm/domains/swap-aggregator/config/bsc-markets';
+import { BSC_MARKET_DEPLOYMENT } from '../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
 import { connectMockWallet, getMockWalletTransactions, installMockWallet } from './mocks/wallet';
@@ -24,7 +26,7 @@ const adapters = {
   fourmeme: BSC_DEPLOYMENT.contracts.FourMemeCurveAdapter!, openfour: BSC_DEPLOYMENT.contracts.OpenFourCurveAdapter!,
   flap: BSC_DEPLOYMENT.contracts.FlapCurveAdapter!, cheese: BSC_DEPLOYMENT.contracts.CheeseCurveAdapter!,
 };
-for (const brand of Object.keys(adapters) as MockMarket['brand'][]) for (const sell of [false, true]) {
+for (const brand of Object.keys(adapters) as (keyof typeof adapters)[]) for (const sell of [false, true]) {
   test(`${brand} ${sell ? 'sell' : 'buy'}: v3 fixed leg, shared details and current executor`, async ({ page }) => {
     const requests: CandidateStreamRequest[] = [];
     await installMockWallet(page, { mockRpc: false });
@@ -62,6 +64,36 @@ for (const brand of Object.keys(adapters) as MockMarket['brand'][]) for (const s
     expect(segments[sell ? 0 : segments.length - 1].segment.adapter.toLowerCase()).toBe(adapters[brand].toLowerCase());
   });
 }
+
+for (const sell of [false, true]) test(`Genius configurable activation supplies fixed leg, details and EI/EO (sell: ${sell})`, async ({ page }) => {
+  const reader = '0x3333333333333333333333333333333333333377', adapter = '0x4444444444444444444444444444444444444488';
+  const base = BSC_MARKET_DEPLOYMENT!;
+  const config = createBscMarketConfig({ ...base, contracts: { ...base.contracts, GeniusReader: reader, GeniusCurveAdapter: adapter } }, true);
+  const source = config.sources[config.sources.length - 1], requests: CandidateStreamRequest[] = [];
+  let configs = 0;
+  await installMockWallet(page, { mockRpc: false });
+  await mockAggregator(page, { market: { brand: 'genius-fun', token, source, buyTaxBps: 150n, sellTaxBps: 950n },
+    expectedAllowanceSpender: BSC_DEPLOYMENT.contracts.SwapExecutor, onQuoteRequest: r => requests.push(r) });
+  await page.route('**/quote/config', route => {
+    configs++;const response = quoteConfigFixture();response.chains[56].genius = { generation: 5, reader };
+    response.chains[56].adapters.GeniusCurveAdapter = adapter;
+    return route.fulfill({ json: response });
+  });
+  await preset(page, 'genius', sell);
+  await page.getByLabel('支付').fill(sell ? '1' : '0.001');
+  await expect(page.getByLabel('接收')).not.toHaveValue('');
+  await expect(page.locator('.quote-details')).toContainText('50%');
+  const input = sell ? '1000000000000000000' : '1000000000000000';
+  await expect.poll(() => requests.some(r => r.amount === input && !r.exactOutput)).toBe(true);
+  const ei = requests.find(r => r.amount === input && !r.exactOutput)!;
+  expect(ei[sell ? 'first' : 'last']).toMatchObject({ enabled: true, internalMarket: true, adapter });
+  await page.getByLabel('接收').fill(sell ? '0.000001' : '10');
+  await expect.poll(() => requests.some(r => r.exactOutput)).toBe(true);
+  const eo = requests.find(r => r.exactOutput)!;
+  expect(eo[sell ? 'first' : 'last'].adapter.toLowerCase()).toBe(adapter);
+  expect(eo[sell ? 'first' : 'last'].data).toBe(ei[sell ? 'first' : 'last'].data);
+  expect(configs).toBe(1);
+});
 
 for (const sell of [false, true]) test(`Cheese common input/output remains selectable (sell: ${sell})`, async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });

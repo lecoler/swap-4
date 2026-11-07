@@ -4,7 +4,7 @@ import type { MarketConfig, MarketDeployment, MarketSource } from '../market-typ
 
 const USDT = '0x55d398326f99059ff775485246999027b3197955';
 
-export function createBscMarketConfig(deployment: MarketDeployment): MarketConfig {
+export function createBscMarketConfig(deployment: MarketDeployment, configurableGenius = false): MarketConfig {
   const c = deployment.contracts;
   if (!c.FourMemeReader || !c.OpenFourReader || !c.FlapReader || !c.CheeseReader) throw new Error('MARKET_READERS_REQUIRED');
   const sources: MarketSource[] = [
@@ -21,6 +21,10 @@ export function createBscMarketConfig(deployment: MarketDeployment): MarketConfi
     ['0x78eae9537c0ef90dfe9b7ae964682fe8138afe31', '0xff17f41c5efd6cce944af0912f300097d62df5c9'],
   ].map(([registry, hook]) => ({ reader: c.GeniusReader!, version: 1, registry: registry as `0x${string}`,
     config: encodeAbiParameters(parseAbiParameters('address,address'), ['0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b', hook as `0x${string}`]) })));
+  if (configurableGenius && c.GeniusReader && c.GeniusCurveAdapter) sources.push({ reader: c.GeniusReader, version: 1,
+    registry: '0x52609d5dc0f34b4d077dc6f568b17beb0878ab67',
+    config: encodeAbiParameters(parseAbiParameters('address,address,uint8'),
+      ['0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b', '0x2c908012aba847735b6f43654265b02e3d37d74a', 5]) });
   return { deployment, sources, priceBases: [BSC_WBNB_ADDRESS, USDT], priceSources: { markets: sources, wrappedNative: BSC_WBNB_ADDRESS, nativeDecimals: 18,
     // Chainlink BNB Chain USDT/USD proxy; official heartbeat is 900 seconds.
     // Keep a bounded staleness window, and do not assume a stablecoin is exactly $1.

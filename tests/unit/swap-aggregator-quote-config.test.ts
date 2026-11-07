@@ -53,3 +53,31 @@ it('a mismatch blocks only the affected chain with the requested refresh message
   await expect(waitForQuoteConfig(56)).rejects.toThrow('QUOTE_ADAPTER_CONFIG_CHANGED');
   await expect(waitForQuoteConfig(1)).resolves.toBeUndefined();
 });
+
+it('a frontend-first Genius release leaves old backend behavior unchanged and activates only from the page config', () => {
+  const old = pinnedQuoteConfig();installQuoteConfig(validateQuoteConfig(old, pinnedQuoteConfig()));
+  const before = getMarketConfig(56)!;
+  expect(before.sources).toHaveLength(6);
+  const next = structuredClone(old), reader = '0x3333333333333333333333333333333333333333';
+  next.chains[56].genius = { generation: 5, reader };
+  next.chains[56].adapters.GeniusCurveAdapter = '0x4444444444444444444444444444444444444444';
+  installQuoteConfig(validateQuoteConfig(next, pinnedQuoteConfig()));
+  const after = getMarketConfig(56)!;
+  expect(after.sources).toHaveLength(7);
+  expect(after.sources.slice(-3).every((s) => s.reader === reader)).toBe(true);
+  expect(after.sources[after.sources.length - 1].registry).toBe('0x52609d5dc0f34b4d077dc6f568b17beb0878ab67');
+  expect(after.deployment.contracts.GeniusCurveAdapter).toBe(next.chains[56].adapters.GeniusCurveAdapter);
+  expect(after.deployment.executor).toBe(before.deployment.executor);
+  expect(after.deployment.contracts.TokenPriceLens).toBe(before.deployment.contracts.TokenPriceLens);
+  expect(after.deployment.revision).not.toBe(before.deployment.revision);
+  installQuoteConfig(validateQuoteConfig(old, pinnedQuoteConfig()));
+  expect(getMarketConfig(56)!.sources).toEqual(before.sources);
+});
+
+it('rejects invalid Genius activation without broadening chain or helper configuration', () => {
+  for (const [chain, genius] of [[1, { generation: 5, reader: '0x3333333333333333333333333333333333333333' }],
+    [56, { generation: 6, reader: '0x3333333333333333333333333333333333333333' }], [56, { generation: 5, reader: `0x${'0'.repeat(40)}` }]]) {
+    const config = pinnedQuoteConfig();(config.chains[chain as number] as any).genius = genius;
+    expect(() => validateQuoteConfig(config, pinnedQuoteConfig())).toThrow('QUOTE_CONFIG_INVALID');
+  }
+});

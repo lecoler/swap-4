@@ -19,7 +19,8 @@ export function projectReaderFees(info: MarketInfo): MarketInfo {
   const c = info.classification;
   if (c.platformId !== keccak256(toHex('genius-fun')) || c.executionProtocol !== 5 || c.launchStage !== 3
     || !hasMarketField(c, MarketField.buyTax | MarketField.sellTax) || !(c.pool as PricePool).parameters) return info;
-  return { ...info, feeScope: marketFeeScope(c), feeExactOutBasisBps: Number(info.buyTaxBps * 10000n / (10000n + info.buyTaxBps)) };
+  return { ...info, feeScope: marketFeeScope(c), feeExactOutBasisBps: Number(info.buyTaxBps * 10000n / (10000n + info.buyTaxBps)),
+    feeSellExactOutBasisBps: Number(info.sellTaxBps * 10000n / (10000n + info.sellTaxBps)) };
 }
 
 /** Supplement the deployed Reader with the registered pool's fee terms.

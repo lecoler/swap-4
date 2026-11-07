@@ -6,7 +6,7 @@ import type { TOKEN_PRICE_LENS_ABI } from './abi/TokenPriceLens';
 export type Classification = ContractFunctionReturnType<typeof POOL_CLASSIFIER_ABI, 'view', 'classifyTokens'>[number];
 export type MarketInfo = ContractFunctionReturnType<typeof MARKET_LENS_ABI, 'view', 'refreshMarkets'>[number] & {
   /** Off-chain projection of pool-scoped official fees; not part of the Lens ABI. */
-  feeScope?: string; feeExactOutBasisBps?: number;
+  feeScope?: string; feeExactOutBasisBps?: number; feeSellExactOutBasisBps?: number;
 };
 export type MarketSource = ContractFunctionArgs<typeof POOL_CLASSIFIER_ABI, 'view', 'classifyTokens'>[1][number];
 export type PricePool = Classification['pool'] & { parameters?: Hex };

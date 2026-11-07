@@ -2,10 +2,13 @@ import { keccak256, toHex, type Address } from 'viem';
 import type { AggregatorDeployment } from './types';
 import type { MarketConfig } from './market-types';
 import { QuoteInvalidatedError } from '../quotes/quote-invalidated-error';
+import { createBscMarketConfig } from './config/bsc-markets';
 
 export interface AdapterConfig {
   executor: Address;
   adapters: Record<string, Address>;
+  /** Optional staged Genius 5.2 activation; registries, hooks and ABI stay local. */
+  genius?: { generation: 5; reader: Address };
 }
 export interface QuoteConfig { version: 1; chains: Record<number, AdapterConfig> }
 export const ADAPTER_CONFIG_CHANGED = 'QUOTE_ADAPTER_CONFIG_CHANGED';
@@ -17,7 +20,7 @@ const blocked = new Set<number>();
 let ready: Promise<void> | undefined;
 let readiness: 'pending' | 'ready' | 'failed' | undefined;
 
-/** Addresses only: protocol encodings, spenders and helper contracts remain pinned. */
+/** Addresses only: protocol encodings and spenders remain pinned. */
 export function adapterRoles(deployment: AggregatorDeployment): Record<string, Address> {
   return Object.fromEntries([
     ...Object.entries(deployment.contracts).filter(([name, value]) => name.endsWith('Adapter') && value),
@@ -43,7 +46,11 @@ export function validateQuoteConfig(value: unknown, pinned: QuoteConfig): QuoteC
       if (aliases.has(old) && aliases.get(old) !== next) throw new QuoteConfigError('QUOTE_CONFIG_INVALID');
       aliases.set(old, next);adapters[role] = next;
     }
-    chains[Number(chain)] = { executor: expected.executor, adapters };
+    const genius = entry.genius;
+    if (genius !== undefined && (Number(chain) !== 56 || !genius || genius.generation !== 5
+      || typeof genius.reader !== 'string' || !/^0x[\da-f]{40}$/i.test(genius.reader) || /^0x0{40}$/i.test(genius.reader))) throw new QuoteConfigError('QUOTE_CONFIG_INVALID');
+    chains[Number(chain)] = { executor: expected.executor, adapters,
+      ...(genius ? { genius: { generation: 5, reader: genius.reader.toLowerCase() as Address } } : {}) };
   }
   return { version: 1, chains };
 }
@@ -86,9 +93,11 @@ export function applyAdapterConfig(base: AggregatorDeployment): AggregatorDeploy
 }
 export function applyMarketAdapterConfig(config: MarketConfig): MarketConfig {
   const entry = configured?.chains[config.deployment.chainId];if (!entry) return config;
-  if (Object.entries(config.deployment.contracts).every(([role, address]) => !entry.adapters[role] || entry.adapters[role].toLowerCase() === address?.toLowerCase())) return config;
-  return { ...config, deployment: { ...config.deployment, revision: `${config.deployment.revision}:${revision(entry.adapters)}`,
-    contracts: Object.fromEntries(Object.entries(config.deployment.contracts).map(([role, address]) => [role, entry.adapters[role] ?? address])) as MarketConfig['deployment']['contracts'] } };
+  if (!entry.genius && Object.entries(config.deployment.contracts).every(([role, address]) => !entry.adapters[role] || entry.adapters[role].toLowerCase() === address?.toLowerCase())) return config;
+  const deployment = { ...config.deployment, revision: `${config.deployment.revision}:${revision(entry.adapters)}${entry.genius ? `:genius5:${entry.genius.reader}` : ''}`,
+    contracts: Object.fromEntries(Object.entries(config.deployment.contracts).map(([role, address]) => [role, entry.adapters[role] ?? address])) as MarketConfig['deployment']['contracts'] };
+  if (entry.genius) return createBscMarketConfig({ ...deployment, contracts: { ...deployment.contracts, GeniusReader: entry.genius.reader } }, true);
+  return { ...config, deployment };
 }
 
 export function resetQuoteConfigForTests() { configured = undefined;blocked.clear();ready = undefined;readiness = undefined; }

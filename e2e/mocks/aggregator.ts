@@ -18,13 +18,15 @@ import { encodeQuote } from '../../src/ecosystems/evm/domains/swap-aggregator/qu
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { RouteQuote, ExecutionPlan } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { QuoteConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/adapter-config';
+import type { MarketSource } from '../../src/ecosystems/evm/domains/swap-aggregator/market-types';
 
 export const quoteConfigFixture = (): QuoteConfig => JSON.parse(readFileSync(new URL('../../backend/candidate-service/adapter-addresses.json', import.meta.url), 'utf8'));
 
 export { deployment as BSC_DEPLOYMENT };
 const uint256 = (value: bigint): Hex => `0x${value.toString(16).padStart(64, '0')}`;
 export interface MockMarket {
-  brand: 'fourmeme' | 'openfour' | 'flap' | 'cheese'; token: Address; quoteToken?: Address;
+  brand: 'fourmeme' | 'openfour' | 'flap' | 'cheese' | 'genius-fun'; token: Address; quoteToken?: Address;
+  source?: MarketSource;
   buyTaxBps?: bigint; sellTaxBps?: bigint; canBuy?: boolean; canSell?: boolean;
 }
 interface RpcRequest { id?: number | string; method: string; params?: unknown[] }
@@ -54,8 +56,8 @@ export async function mockAggregator(page: Page, options: MockOptions = {}) {
   const classification = (token: Address) => {
     const c = ordinaryClassification(token);
     if (!market || !isInternal(token)) return { ...c, pool: { ...c.pool, parameters: ZERO_PARAMETERS } };
-    const sourceIndex = { fourmeme: 0, openfour: 1, flap: 2, cheese: 3 }[market.brand];
-    const source = createBscMarketConfig(markets).sources[sourceIndex];
+    const sourceIndex = { fourmeme: 0, openfour: 1, flap: 2, cheese: 3, 'genius-fun': 4 }[market.brand];
+    const source = market.source ?? createBscMarketConfig(markets).sources[sourceIndex];
     return { ...c, readStatus: 1, validFields: 1023n, platformId: keccak256(toHex(market.brand)),
       launchStage: 1, executionProtocol: 4, quoteToken: market.quoteToken ?? ZERO,
       canBuy: market.canBuy ?? true, canSell: market.canSell ?? true, supportsRecipient: market.brand !== 'flap',
@@ -121,7 +123,8 @@ export async function mockAggregator(page: Page, options: MockOptions = {}) {
     }
     if (same(to, markets.contracts.PoolClassifier)) {
       const abi = marketAbi(POOL_CLASSIFIER_ABI, true), d = decodeFunctionData({ abi, data });
-      const [requests] = d.args as [{ token: Address }[]];
+      const [requests, sources] = d.args as [{ token: Address }[], MarketSource[]];
+      if (market?.source && !sources.some(s => same(s.registry, market.source!.registry) && same(s.reader, market.source!.reader))) throw Error('Missing configured market source');
       return encodeFunctionResult({ abi, functionName: d.functionName, result: requests.map(r => classification(r.token)) });
     }
     if (same(to, markets.contracts.MarketLens)) {
