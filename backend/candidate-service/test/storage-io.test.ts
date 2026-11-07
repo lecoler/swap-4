@@ -5,7 +5,8 @@ import {StorageOperations} from '../storage-io';
 import {createServer,type Socket} from 'node:net';
 import {once} from 'node:events';
 import {createClient} from 'redis';
-import {MysqlRedisPoolStore} from '../storage';
+import {RedisChannel,StorageProcessing} from '../redis-io';
+import {failureDetails} from '../diagnostics';
 const tick=()=>new Promise<void>(r=>setImmediate(r));
 
 test('SQL deadline destroys the socket and releases operation tracking, never committing a late transaction',async()=>{
@@ -29,8 +30,8 @@ test('a timed-out acquisition releases a late connection without sending SQL; no
   assert.equal(rollback,1);assert.equal(commit,0);assert.equal(released,2);
 });
 
-test('silent Redis replies are terminated together and a single reconnection serves subsequent reads',async()=>{
-  let blocked=true,connections=0,reads=0;const sockets=new Set<Socket>(),reports:string[]=[];
+test('a bulk Redis timeout only flushes that connection; history completes and bulk reconnects without replay',async()=>{
+  let blocked=true,connections=0,reads=0,historySocket:Socket|undefined;const sockets=new Set<Socket>(),reports:{code:string;details?:any}[]=[];
   const server=createServer(socket=>{
     connections++;sockets.add(socket);socket.on('close',()=>sockets.delete(socket));
     let buffered=Buffer.alloc(0);
@@ -47,6 +48,7 @@ test('silent Redis replies are terminated together and a single reconnection ser
         }
         buffered=buffered.subarray(offset);
         if(parts[0]==='GET'){reads++;if(!blocked)socket.write('$-1\r\n');}
+        else if(parts[0]==='MGET')historySocket=socket;
         else socket.write('+OK\r\n');
         if(!buffered.length)return;
       }
@@ -56,16 +58,41 @@ test('silent Redis replies are terminated together and a single reconnection ser
   const address=server.address();assert.ok(address&&typeof address!=='string');
   const redis=createClient({RESP:2,socket:{host:'127.0.0.1',port:address.port,connectTimeout:200},disableOfflineQueue:true});
   redis.on('error',()=>{});await redis.connect();
-  const store=new (MysqlRedisPoolStore as any)({end:async()=>{}},redis,(code:string)=>reports.push(code)) as MysqlRedisPoolStore;
-  (store as any).operations=new StorageOperations(100);
+  const history=redis.duplicate();history.on('error',()=>{});await history.connect();
+  const report=(code:string,details?:any)=>reports.push({code,details});
+  const bulk=new RedisChannel('bulk',redis,new StorageOperations(100),report);
+  const light=new RedisChannel('history',history,new StorageOperations(1000),report);
   try{
-    const results=Promise.allSettled(Array.from({length:8},(_,i)=>store.candidates(String(i))));
+    const results=Promise.allSettled(Array.from({length:8},(_,i)=>bulk.run('candidates',1,()=>redis.get(String(i)))));
+    const historical=light.run('history',2,()=>history.mGet(['direct','derived']));
     for(let i=0;i<50&&reads<8;i++)await new Promise(r=>setTimeout(r,1));
     assert.equal(reads,8);blocked=false;
-    assert.ok((await results).every(r=>r.status==='rejected'));
-    for(let i=0;i<100&&(!redis.isReady||store.activity().redisReconnecting);i++)await new Promise(r=>setTimeout(r,5));
-    assert.equal(await store.candidates('recovered'),undefined);
-    assert.equal(connections,2);assert.equal(reports.filter(c=>c==='REDIS_OPERATION_TIMEOUT').length,1);
-    assert.equal(store.activity().redis,0);assert.equal(sockets.size,1);
-  }finally{await store.close();for(const socket of sockets)socket.destroy();await new Promise<void>(r=>server.close(()=>r()));}
+    const rejected=await results;assert.ok(rejected.every(r=>r.status==='rejected'));
+    assert.ok(rejected.some(r=>r.status==='rejected'&&failureDetails(r.reason).details.reason==='TIMEOUT'));
+    assert.ok(rejected.some(r=>r.status==='rejected'&&failureDetails(r.reason).details.reason==='REDIS_CONNECTION_RESET'));
+    assert.ok(historySocket);historySocket.write('*2\r\n$-1\r\n$-1\r\n');
+    assert.deepEqual(await historical,[null,null]);assert.equal(history.isReady,true);
+    for(let i=0;i<100&&(!redis.isReady||bulk.activity().reconnecting);i++)await new Promise(r=>setTimeout(r,5));
+    assert.equal(await bulk.run('candidates',1,()=>redis.get('recovered')),null);
+    assert.equal(connections,3);assert.equal(reads,9,'timed-out commands are never replayed');
+    assert.equal(reports.filter(c=>c.code==='REDIS_OPERATION_TIMEOUT').length,1);
+    assert.ok(reports.filter(c=>c.code==='REDIS_OPERATION_FAILED').every(c=>c.details.lane==='bulk'));
+    assert.equal(bulk.activity().pending,0);assert.equal(light.activity().pending,0);assert.equal(sockets.size,2);
+  }finally{bulk.close();light.close();for(const socket of sockets)socket.destroy();await new Promise<void>(r=>server.close(()=>r()));}
+});
+
+test('offline Redis calls fail without dispatch, and diagnostics never include keys or error text',async()=>{
+ const rows:unknown[]=[];let sent=0;
+ const client={isReady:false,isOpen:true} as any,channel=new RedisChannel('history',client,new StorageOperations(),(code,details)=>rows.push({code,details}));
+ await assert.rejects(channel.run('history',2,async()=>{sent++;throw Error('SECRET_URL');}),/REDIS_RECONNECTING/);
+ assert.equal(sent,0);assert.equal(channel.activity().pending,0);assert.doesNotMatch(JSON.stringify(rows),/SECRET_URL/);
+});
+
+test('large synchronous batches yield to I/O without dropping or reordering records',async()=>{
+ const cpu=new StorageProcessing(),input=Array.from({length:512},(_,i)=>i);let ioRan=false;
+ setImmediate(()=>{ioRan=true;});
+ const output=await cpu.map('state-decode',input,value=>{
+  const until=performance.now()+.05;while(performance.now()<until){}return value*2;
+ });
+ assert.equal(ioRan,true);assert.deepEqual(output,input.map(x=>x*2));assert.ok(cpu.activity()['state-decode'].yields>0);
 });

@@ -9,11 +9,13 @@ export interface FailureDetails {
   providerCode?: number; requestKey?: string; elapsedMs?: number; headersMs?: number; cooldownMs?: number; pools?:number; routes?:number;
   revertSelector?:string; revertReason?:string; streamId?:string; firstQuoteMs?:number|null;
   hasQuote?:boolean; sourcesComplete?:boolean; evaluationComplete?:boolean;
+  lane?:'bulk'|'history';keys?:number;pending?:number;dispatchWaitMs?:number;deadlineOverrunMs?:number;
 }
 export type Reporter = (code: string, details?: FailureDetails) => void;
 export function failureDetails(error: unknown) {
   let status:number|undefined,rpcCode:number|undefined,retryAfterMs:number|undefined,providerCode:number|undefined,sourceReason:string|undefined;
   let cancelled=false,timeout=false,gas=false,revert=false,data=false,network=false,limited=false,address=false,unavailable=false,encoding=false,incomplete=false;
+  let storageReason:string|undefined;
   let revertBytes:Hex|undefined;
   for(let e=error as Record<string,unknown>|undefined,i=0;e&&i<10;e=e.cause as typeof e,i++){
     const message=[e.shortMessage,e.details,e.message].filter(v=>typeof v==='string').map(v=>(v as string).slice(0,512)).join(' ');
@@ -29,6 +31,7 @@ export function failureDetails(error: unknown) {
       else if(Number.isFinite(date))retryAfterMs=Math.max(1000,date-Date.now());
     }
     cancelled ||= e.name==='AbortError'||/^(COMPUTE_CANCELLED|SOURCE_CANCELLED)$/.test(String(e.message));
+    if(typeof e.message==='string'&&['REDIS_CONNECTION_RESET','REDIS_RECONNECTING','REDIS_CLOSED'].includes(e.message))storageReason=e.message;
     timeout ||= e.name==='TimeoutError'||/timeout|timed out|DEADLINE_EXCEEDED/i.test(message);
     gas ||= /out of gas|gas required exceeds|gas limit exceeded/i.test(message);
     revert ||= e.code===3||/execution reverted/i.test(message);
@@ -45,7 +48,7 @@ export function failureDetails(error: unknown) {
   limited ||= status===429||sourceReason==='RATE_LIMITED';
   const reason=gas?'EVM_OUT_OF_GAS':incomplete?'QUOTE_BATCH_INCOMPLETE':revert?'EVM_REVERT':address?'INVALID_ADDRESS':encoding?'ABI_ENCODING_ERROR':
     limited?'RATE_LIMITED':timeout?'TIMEOUT':cancelled?'CANCELLED':unavailable?'RPC_NODES_UNAVAILABLE':
-    sourceReason??(status!==undefined?'HTTP_ERROR':network?'NETWORK_ERROR':'UNCLASSIFIED');
+    storageReason??sourceReason??(status!==undefined?'HTTP_ERROR':network?'NETWORK_ERROR':'UNCLASSIFIED');
   const details:FailureDetails={reason,...(reason==='EVM_REVERT'?revertDiagnostics(revertBytes):{}),
     ...(status===undefined?{}:{status}),...(rpcCode===undefined?{}:{rpcCode}),...(providerCode===undefined?{}:{providerCode})};
   return {details,cancelled:reason==='CANCELLED',timeout:reason==='TIMEOUT',split:gas||incomplete||revert&&!data,

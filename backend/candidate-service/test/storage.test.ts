@@ -20,9 +20,9 @@ test('memoized record identities preserve persisted keys and observe changed Poo
 test('known identities expose Redis state before an unrelated SQL miss completes',async()=>{
  const other:Pool={...pool,pool:a},ready:any[]=[];let release!:()=>void,queries=0;
  const gate=new Promise<void>(r=>release=r),cached=stringifyCandidates({observedAt:100,snapshot});
- const redis={mGet:async()=>[cached,null]};
+ const redis={isReady:true,mGet:async()=>[cached,null]};
  const db={getConnection:async()=>({execute:async()=>{queries++;await gate;return [[]];},release(){}})};
- const store=new (MysqlRedisPoolStore as any)(db,redis) as MysqlRedisPoolStore;
+ const store=new (MysqlRedisPoolStore as any)(db,redis,redis) as MysqlRedisPoolStore;
  const running=store.byIdentity(56,[pool,other],rows=>{ready.push(...rows);});
  await new Promise<void>(r=>setImmediate(r));
  assert.deepEqual(ready,[{pool,observedAt:100,snapshot}]);assert.equal(queries,1);
@@ -31,12 +31,12 @@ test('known identities expose Redis state before an unrelated SQL miss completes
 });
 test('cached adjacency does not wait for SQL on another token and never renews depth',async()=>{
  let release!:()=>void;const gate=new Promise<void>(r=>release=r),ready:any[]=[];
- const redis={mGet:async(keys:string[])=>keys.map(key=>
+ const redis={isReady:true,mGet:async(keys:string[])=>keys.map(key=>
    key===`${CANDIDATE_CACHE_REVISION}:adj:56:${a}`?stringifyCandidates([pool]):
      key.includes(':state:')?stringifyCandidates({snapshot,observedAt:123}):null),
    multi:()=>{const tx={eval(){return tx;},exec:async()=>[]};return tx;}};
  const db={getConnection:async()=>({execute:async()=>{await gate;return [[]];},release(){}})};
- const store=new (MysqlRedisPoolStore as any)(db,redis) as MysqlRedisPoolStore;
+ const store=new (MysqlRedisPoolStore as any)(db,redis,redis) as MysqlRedisPoolStore;
  const running=store.adjacent(56,[a,b],rows=>{ready.push(...rows);});
  await new Promise<void>(r=>setImmediate(r));assert.deepEqual(ready,[{pool,snapshot,observedAt:123}]);
  release();assert.deepEqual(await running,ready);
@@ -46,14 +46,79 @@ test('cached adjacency does not wait for SQL on another token and never renews d
  assert.equal((await memory.byIdentity(56,[pool]))[0].observedAt,123);
 });
 
+test('directory filtering reads only relevant states without truncating shared identity indices',async()=>{
+ const other:Pool={...pool,pool:a,key:{...pool.key,currency1:'0x0000000000000000000000000000000000000003'}};
+ for(const warm of [false,true]){
+  const indices=new Map<string,string>(),readStates:string[]=[];
+  const index=`${CANDIDATE_CACHE_REVISION}:adj:56:${a}`;
+  if(warm)indices.set(index,stringifyCandidates([pool,other]));
+  const redis={isReady:true,mGet:async(keys:string[])=>keys.map(key=>{
+    if(key.includes(':state:')){readStates.push(key);return stringifyCandidates({snapshot,observedAt:123});}
+    return indices.get(key)??null;
+   }),multi:()=>{
+    const tx={eval(_code:string,args:{keys:string[];arguments:string[]}){indices.set(args.keys[0],args.arguments[1]);return tx;},exec:async()=>[]};return tx;
+   }};
+  const db={getConnection:async()=>({execute:async()=>[[pool,other].map(p=>({body:stringifyCandidates(p)}))],release(){}})};
+  const store=new (MysqlRedisPoolStore as any)(db,redis,redis) as MysqlRedisPoolStore;
+  const ready:any[]=[];
+  assert.deepEqual(await store.adjacent(56,[a],rows=>{ready.push(...rows);},p=>p.pool===pool.pool),[{pool,snapshot,observedAt:123}]);
+  assert.deepEqual(ready,[{pool,snapshot,observedAt:123}]);assert.equal(readStates.length,1);
+  assert.ok(readStates[0].endsWith(recordId(pool)));
+  assert.equal(JSON.parse(indices.get(index)!).length,2);
+  assert.deepEqual((await store.adjacent(56,[a])).map(r=>r.pool),[pool,other]);
+ }
+});
+
 test('RPC isolation uses separate Redis keys, survives business TTL, deletes on recovery and rejects malformed state',async()=>{
  const rows=new Map<string,string>(),ttl:number[]=[];
- const redis={mGet:async(keys:string[])=>keys.map(k=>rows.get(k)??null),
+ const redis={isReady:true,mGet:async(keys:string[])=>keys.map(k=>rows.get(k)??null),
   set:async(k:string,v:string,o:{PX:number})=>{rows.set(k,v);ttl.push(o.PX);},del:async(k:string)=>rows.delete(k)};
- const store=new (MysqlRedisPoolStore as any)({},redis) as MysqlRedisPoolStore;
+ const store=new (MysqlRedisPoolStore as any)({},redis,redis) as MysqlRedisPoolStore;
  const key=rpcHealthKey(56,'https://rpc.test/secret'),value={version:1 as const,until:Date.now()+300000,failures:3,step:2,kind:'access' as const};
  await store.saveRpcHealth(key,value);assert.deepEqual(await store.loadRpcHealth([key]),[value]);
  assert.ok(ttl[0]>=7*86400000);assert.ok(key.startsWith('candidate:rpc-health:'));assert.doesNotMatch(key,/secret|rpc.test/);
  await store.saveRpcHealth(key,undefined);assert.deepEqual(await store.loadRpcHealth([key]),[undefined]);
  rows.set(key,JSON.stringify({...value,step:100}));await assert.rejects(store.loadRpcHealth([key]),/RECORD_INVALID/);
+});
+
+test('overlapping state reads share individual keys, keep every pool and discard settled entries',async()=>{
+ let release!:()=>void;const gate=new Promise<void>(r=>release=r),calls:string[][]=[];
+ const other:Pool={...pool,pool:a},third:Pool={...pool,pool:'0x0000000000000000000000000000000000000003'};
+ const redis={isReady:true,mGet:async(keys:string[])=>{calls.push(keys);await gate;return keys.map(()=>stringifyCandidates({snapshot,observedAt:123}));}};
+ const store=new (MysqlRedisPoolStore as any)({},redis,redis) as MysqlRedisPoolStore;
+ const x=store.byIdentity(56,[pool,other]),y=store.byIdentity(56,[other,third]);
+ await new Promise<void>(r=>setImmediate(r));
+ assert.equal(calls.flat().length,3);assert.equal(new Set(calls.flat()).size,3);
+ release();const [left,right]=await Promise.all([x,y]);
+ assert.deepEqual(left.map(r=>r.pool),[pool,other]);assert.deepEqual(right.map(r=>r.pool),[other,third]);
+ assert.ok([...left,...right].every(r=>r.observedAt===123&&r.snapshot?.reserve1===20n));
+ assert.equal(store.activity().sharedReads.state.pending,0);assert.equal(store.activity().sharedReads.state.joined,1);
+ await store.byIdentity(56,[other]);assert.equal(calls.flat().length,4,'in-flight sharing is not another TTL cache');
+});
+
+test('history uses its own connection, merges concurrent reads and recovers after a failed read',async()=>{
+ let calls=0,release!:()=>void;const gate=new Promise<void>(r=>release=r);
+ const route={observedAt:123,expiresAt:456,legs:[]};let fail=true;
+ const bulk={isReady:true,mGet:async()=>{throw Error('WRONG_CONNECTION');}};
+ const history={isReady:true,mGet:async()=>{calls++;await gate;if(fail)throw Error('TEMPORARY');return [JSON.stringify(route),null];}};
+ const store=new (MysqlRedisPoolStore as any)({},bulk,history) as MysqlRedisPoolStore;
+ const pending=Promise.allSettled(Array.from({length:20},()=>store.historical('pair')));
+ await new Promise<void>(r=>setImmediate(r));assert.equal(calls,1);release();
+ assert.ok((await pending).every(r=>r.status==='rejected'));assert.equal(store.activity().sharedReads.history.pending,0);
+ fail=false;assert.deepEqual(await store.historical('pair'),[route,undefined]);assert.equal(calls,2);
+ assert.equal(store.activity().sharedReads.history.pending,0);
+});
+
+test('SQL state misses share the same lookup and cache fill while callers retain their pool metadata',async()=>{
+ let release!:()=>void;const gate=new Promise<void>(r=>release=r);let queries=0,fills=0;
+ const redis={isReady:true,mGet:async(keys:string[])=>keys.map(()=>null),multi:()=>{
+  const values:string[]=[];const tx={eval(_code:string,args:{arguments:string[]}){values.push(args.arguments[1]);assert.equal(args.arguments[2],'5');return tx;},exec:async()=>{fills++;return values;}};return tx;
+ }};
+ const db={getConnection:async()=>({execute:async()=>{queries++;await gate;return [[{pool_id:recordId(pool),body:stringifyCandidates(snapshot),observed_at:123}]];},release(){}})};
+ const store=new (MysqlRedisPoolStore as any)(db,redis,redis) as MysqlRedisPoolStore;
+ const other={...pool,sourceIndex:99n};const a=store.byIdentity(56,[pool]),b=store.byIdentity(56,[other]);
+ await new Promise<void>(r=>setImmediate(r));assert.equal(queries,1);release();
+ const [left,right]=await Promise.all([a,b]);assert.equal(fills,1);
+ assert.deepEqual(left,[{pool,snapshot,observedAt:123}]);assert.deepEqual(right,[{pool:other,snapshot,observedAt:123}]);
+ assert.equal(store.activity().sharedReads.sqlState.pending,0);
 });

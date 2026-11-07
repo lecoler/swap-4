@@ -32,6 +32,9 @@ test('memory telemetry counts concurrent streams and releases them on completion
     assert.equal(monitor.snapshot().activeQuotes,0);ignored.req.destroy();
     const sample=monitor.snapshot();
     assert.ok(sample.heapLimitBytes>sample.heapUsedBytes);assert.ok(sample.rssBytes>0);
+    assert.ok(Number.isFinite(sample.eventLoopDelayP95Ms)&&sample.eventLoopDelayP95Ms>=0);
+    assert.ok(Number.isFinite(sample.eventLoopDelayMaxMs)&&sample.eventLoopDelayMaxMs>=0);
+    assert.ok(sample.eventLoopUtilization>=0&&sample.eventLoopUtilization<=1);
     assert.equal(sample.computeWorkers,2);assert.equal(sample.computeRunning,1);assert.equal(sample.computeQueued,3);
     assert.equal(JSON.stringify([...rows,sample]).includes('PRIVATE_MARKER'),false);
   }finally{

@@ -10,11 +10,15 @@ import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggre
 import type { HistoryRoute, HistoryWrite, HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 import { parseRpcHealth, type RpcHealthRecord, type RpcHealthStore } from './rpc-health';
 import { StorageOperations,MYSQL_STATEMENT_LIMIT } from './storage-io';
+import { RedisChannel,SharedReads,StorageProcessing,type RedisClient } from './redis-io';
+import type { Reporter } from './diagnostics';
 
 export interface PoolRecord { pool: Pool; observedAt: number; snapshot?: PoolSnapshot }
 export type ReadyRows=(rows:PoolRecord[])=>void|Promise<void>;
+export type PoolFilter=(pool:Pool)=>boolean;
+type StoredState=Pick<PoolRecord,'snapshot'|'observedAt'>;
 export interface PoolStore {
-  adjacent(chainId:number,tokens:readonly string[],onReady?:ReadyRows):Promise<PoolRecord[]>;
+  adjacent(chainId:number,tokens:readonly string[],onReady?:ReadyRows,filter?:PoolFilter):Promise<PoolRecord[]>;
   byIdentity(chainId:number,pools:readonly Pool[],onReady?:ReadyRows):Promise<PoolRecord[]>;
   put(chainId:number,rows:readonly PoolRecord[]):Promise<void>;
   candidates(key:string):Promise<CandidateGroup[]|undefined>;
@@ -49,9 +53,9 @@ export class MemoryPoolStore implements PoolStore, HistoryStore {
     for(const [key,entry] of this.history)if(entry.expiresAt<=now)this.history.delete(key);
   }
   activity(){return {poolRows:this.rows.size,candidateEntries:this.groups.size,historyEntries:this.history.size};}
-  async adjacent(chainId:number,tokens:readonly string[]) {
+  async adjacent(chainId:number,tokens:readonly string[],_onReady?:ReadyRows,filter?:PoolFilter) {
     const set=new Set(tokens.map(t=>t.toLowerCase()));
-    return [...this.rows].filter(([key,r])=>key.startsWith(`${chainId}:`)&&(set.has(r.pool.key.currency0.toLowerCase())||set.has(r.pool.key.currency1.toLowerCase()))).map(([,r])=>r);
+    return [...this.rows].filter(([key,r])=>key.startsWith(`${chainId}:`)&&(set.has(r.pool.key.currency0.toLowerCase())||set.has(r.pool.key.currency1.toLowerCase()))&&(!filter||filter(r.pool))).map(([,r])=>r);
   }
   async byIdentity(chainId:number,pools:readonly Pool[]) {
     return pools.map(p=>this.rows.get(`${chainId}:${recordId(p)}`)).filter((r):r is PoolRecord=>!!r);
@@ -81,31 +85,39 @@ export const FILL_HISTORY="local old=redis.call('GET',KEYS[1]); if old and cjson
 export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthStore {
   private writtenIdentities=new Map<string,string>();
   private operations=new StorageOperations();
-  private reconnecting?:Promise<void>;
-  private closed=false;
-  private constructor(private db:MysqlPool,private redis:ReturnType<typeof createClient>,private report:(code:string)=>void=()=>{}){}
-  activity(){return {...this.operations.activity(),writtenIdentities:this.writtenIdentities.size,redisReconnecting:Number(!!this.reconnecting)};}
-  private redisCall<T>(run:()=>Promise<T>){
-    return this.operations.run('redis',run,()=>{
-      if(this.closed||this.reconnecting)return;
-      // All commands share this connection. Flush them together, then reconnect
-      // once; never replay a timed-out write whose execution is uncertain.
-      this.report('REDIS_OPERATION_TIMEOUT');this.redis.destroy();
-      this.reconnecting=this.redis.connect().then(()=>{},()=>this.report('REDIS_RECONNECT_FAILED'))
-        .finally(()=>{this.reconnecting=undefined;});
-    });
+  private bulk:RedisChannel;
+  private history:RedisChannel;
+  private processing=new StorageProcessing();
+  private adjacencyReads=new SharedReads<{pools?:Pool[];generation:string}>();
+  private stateReads=new SharedReads<StoredState|undefined>();
+  private sqlStateReads=new SharedReads<StoredState|undefined>();
+  private historyReads=new SharedReads<(HistoryRoute|undefined)[]>();
+  private candidateReads=new SharedReads<CandidateGroup[]|undefined>();
+  private constructor(private db:MysqlPool,private redis:RedisClient,private historyRedis:RedisClient,report:Reporter=()=>{}){
+    this.bulk=new RedisChannel('bulk',redis,this.operations,report);
+    this.history=new RedisChannel('history',historyRedis,this.operations,report);
   }
-  static async connect(mysqlUrl:string,redisUrl:string,onError:(kind:string)=>void,caFile?:string) {
-    let db:MysqlPool|undefined,redis:ReturnType<typeof createClient>|undefined;
+  activity(){
+    const bulk=this.bulk.activity(),history=this.history.activity();
+    return {...this.operations.activity(),writtenIdentities:this.writtenIdentities.size,redisReconnecting:bulk.reconnecting+history.reconnecting,
+      redisChannels:{bulk,history},sharedReads:{adjacency:this.adjacencyReads.activity(),state:this.stateReads.activity(),sqlState:this.sqlStateReads.activity(),
+        history:this.historyReads.activity(),candidates:this.candidateReads.activity()},processing:this.processing.activity()};
+  }
+  static async connect(mysqlUrl:string,redisUrl:string,onError:Reporter,caFile?:string) {
+    let db:MysqlPool|undefined,redis:RedisClient|undefined,history:RedisClient|undefined;
     try{
       db=createPool({uri:mysqlUrl,connectionLimit:8,waitForConnections:true,queueLimit:128,connectTimeout:3000,maxPreparedStatements:MYSQL_STATEMENT_LIMIT,
         ...(caFile?{ssl:{ca:await readFile(caFile),rejectUnauthorized:true}}:{})});
       redis=createClient({url:redisUrl,socket:{connectTimeout:3000},disableOfflineQueue:true});
-      redis.on('error',()=>onError('REDIS_CONNECTION'));
-      await redis.connect();const store=new MysqlRedisPoolStore(db,redis,onError);
+      history=redis.duplicate();
+      redis.on('error',()=>onError('REDIS_CONNECTION',{reason:'NETWORK_ERROR',lane:'bulk'}));
+      history.on('error',()=>onError('REDIS_CONNECTION',{reason:'NETWORK_ERROR',lane:'history'}));
+      const connected=await Promise.allSettled([redis.connect(),history.connect()]);
+      if(connected.some(r=>r.status==='rejected'))throw Error('REDIS_CONNECT_FAILED');
+      const store=new MysqlRedisPoolStore(db,redis,history,onError);
       await store.operations.mysql(db,c=>c.execute('SELECT 1'));return store;
     }catch{
-      if(db)await Promise.allSettled([db.end()]);if(redis?.isOpen)redis.destroy();
+      if(db)await Promise.allSettled([db.end()]);if(redis?.isOpen)redis.destroy();if(history?.isOpen)history.destroy();
       throw Error('CANDIDATE_STORAGE_UNAVAILABLE');
     }
   }
@@ -114,12 +126,12 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthSt
   private async cacheStates(chainId:number,rows:readonly PoolRecord[]){
     if(!rows.length)return [];
     const tx=this.redis.multi();
-    for(const row of rows)tx.eval(FILL_STATE,{keys:[this.stateKey(chainId,row.pool)],
-      arguments:[String(row.observedAt),stringifyCandidates({snapshot:row.snapshot,observedAt:row.observedAt}),String(CACHE_SECONDS)]});
-    const values=await this.redisCall(()=>tx.exec());
-    return rows.map((row,i)=>({pool:row.pool,...parseCandidates(String(values[i])) as Pick<PoolRecord,'snapshot'|'observedAt'>}));
+    await this.processing.map('state-encode',rows,row=>tx.eval(FILL_STATE,{keys:[this.stateKey(chainId,row.pool)],
+      arguments:[String(row.observedAt),stringifyCandidates({snapshot:row.snapshot,observedAt:row.observedAt}),String(CACHE_SECONDS)]}));
+    const values=await this.bulk.run('state-fill',rows.length,()=>tx.exec());
+    return this.processing.map('state-decode',rows,(row,i)=>({pool:row.pool,...parseCandidates(String(values[i])) as StoredState}));
   }
-  async adjacent(chainId:number,tokens:readonly string[],onReady?:ReadyRows) {
+  async adjacent(chainId:number,tokens:readonly string[],onReady?:ReadyRows,filter?:PoolFilter) {
     const pools=new Map<string,Pool>(),rows=new Map<string,PoolRecord>();
     const consume=(found:PoolRecord[])=>{
       for(const row of found)rows.set(recordId(row.pool),mergeRecord(rows.get(recordId(row.pool)),row));
@@ -127,26 +139,31 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthSt
     };
     for(const group of chunks([...new Set(tokens.map(t=>t.toLowerCase()))])){
       const keys=group.map(t=>this.indexKey(chainId,t));
-      const cached=await this.redisCall(()=>this.redis.mGet(keys.flatMap(key=>[key,`${key}:generation`])));
-      const missing:{token:string;key:string;generation:string}[]=[];
-      group.forEach((token,i)=>{
-        const value=cached[2*i];
-        if(value)for(const pool of parseCandidates(value) as Pool[])pools.set(recordId(pool),pool);
-        else missing.push({token,key:keys[i],generation:cached[2*i+1]??'0'});
+      const cached=await this.adjacencyReads.read(keys,async fresh=>{
+        const values=await this.bulk.run('adjacency',fresh.length*2,()=>this.redis.mGet(fresh.flatMap(key=>[key,`${key}:generation`])));
+        return this.processing.map('adjacency-decode',fresh,(_,i)=>({pools:values[2*i]?parseCandidates(values[2*i]!) as Pool[]:undefined,generation:values[2*i+1]??'0'}));
       });
+      const missing:{token:string;key:string;generation:string}[]=[];
+      for(let i=0;i<group.length;i++){
+        const value=cached[i];
+        if(value.pools)await this.processing.map('adjacency-merge',value.pools,pool=>pools.set(recordId(pool),pool));
+        else missing.push({token:group[i],key:keys[i],generation:value.generation});
+      }
       // Cached adjacency and states are useful before a missing token's SQL
       // lookup completes. Both reads proceed independently.
-      const cachedStates=this.byIdentity(chainId,[...pools.values()],consume);
+      const cachedStates=this.byIdentity(chainId,[...pools.values()].filter(p=>!filter||filter(p)),consume);
       if(!missing.length){await cachedStates;continue;}
       await Promise.all([cachedStates,(async()=>{
       const tokens=missing.map(m=>m.token),params=placeholders(tokens.length);
       const [found]=await this.operations.mysql(this.db,c=>c.execute<RowDataPacket[]>(`SELECT body FROM candidate_pools WHERE chain_id=? AND token0 IN (${params})
         UNION SELECT body FROM candidate_pools WHERE chain_id=? AND token1 IN (${params})`,[chainId,...tokens,chainId,...tokens]));
-      const data=found.map(r=>parseCandidates(String(r.body)) as Pool),tx=this.redis.multi();
-      for(const p of data)pools.set(recordId(p),p);
-      for(const {token,key,generation} of missing)tx.eval(FILL_INDEX,{keys:[key,`${key}:generation`],arguments:[generation,
-        stringifyCandidates(data.filter(p=>p.key.currency0.toLowerCase()===token||p.key.currency1.toLowerCase()===token)),String(CACHE_SECONDS)]});
-      await Promise.all([this.redisCall(()=>tx.exec()),this.byIdentity(chainId,data,consume)]);
+      const data=await this.processing.map('adjacency-decode',found,r=>parseCandidates(String(r.body)) as Pool),tx=this.redis.multi();
+      await this.processing.map('adjacency-merge',data,p=>pools.set(recordId(p),p));
+      await this.processing.map('index-encode',missing,({token,key,generation})=>tx.eval(FILL_INDEX,{keys:[key,`${key}:generation`],arguments:[generation,
+        stringifyCandidates(data.filter(p=>p.key.currency0.toLowerCase()===token||p.key.currency1.toLowerCase()===token)),String(CACHE_SECONDS)]}));
+      // Keep the shared adjacency index complete; only this request's state
+      // lookup is scoped. Another pair must still see all stored identities.
+      await Promise.all([this.bulk.run('index-fill',missing.length*2,()=>tx.exec()),this.byIdentity(chainId,data.filter(p=>!filter||filter(p)),consume)]);
       })()]);
     }
     return [...rows.values()];
@@ -154,18 +171,26 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthSt
   async byIdentity(chainId:number,input:readonly Pool[],onReady?:ReadyRows) {
     const pools=new Map(input.map(p=>[recordId(p),p])),rows=new Map<string,PoolRecord>();
     for(const group of chunks([...pools.values()])){
-      const cached=await this.redisCall(()=>this.redis.mGet(group.map(p=>this.stateKey(chainId,p)))),missing:Pool[]=[];
+      const cached=await this.stateReads.read(group.map(p=>this.stateKey(chainId,p)),async keys=>{
+        const values=await this.bulk.run('state',keys.length,()=>this.redis.mGet(keys));
+        return this.processing.map('state-decode',values,value=>value?parseCandidates(value) as StoredState:undefined);
+      }),missing:Pool[]=[];
       const ready:PoolRecord[]=[];
       group.forEach((pool,i)=>{
         const value=cached[i];
-        if(value){const row={pool,...parseCandidates(value) as Pick<PoolRecord,'snapshot'|'observedAt'>};rows.set(recordId(pool),row);ready.push(row);}
+        if(value){const row={pool,...value};rows.set(recordId(pool),row);ready.push(row);}
         else {rows.set(recordId(pool),{pool,observedAt:0});missing.push(pool);}
       });
       if(ready.length)await onReady?.(ready);
       if(!missing.length)continue;
-      const [found]=await this.operations.mysql(this.db,c=>c.execute<RowDataPacket[]>(`SELECT pool_id,body,observed_at FROM candidate_pool_states WHERE chain_id=? AND pool_id IN (${placeholders(missing.length)})`,[chainId,...missing.map(recordId)]));
-      const states=found.map(r=>({pool:pools.get(String(r.pool_id))!,snapshot:parseCandidates(String(r.body)) as PoolSnapshot,observedAt:Number(r.observed_at)}));
-      const saved=await this.cacheStates(chainId,states);
+      const prefix=`${chainId}:`,values=await this.sqlStateReads.read(missing.map(p=>prefix+recordId(p)),async keys=>{
+        const ids=keys.map(k=>k.slice(prefix.length));
+        const [found]=await this.operations.mysql(this.db,c=>c.execute<RowDataPacket[]>(`SELECT pool_id,body,observed_at FROM candidate_pool_states WHERE chain_id=? AND pool_id IN (${placeholders(ids.length)})`,[chainId,...ids]));
+        const states=await this.processing.map('state-decode',found,r=>({pool:pools.get(String(r.pool_id))!,snapshot:parseCandidates(String(r.body)) as PoolSnapshot,observedAt:Number(r.observed_at)}));
+        const saved=new Map((await this.cacheStates(chainId,states)).map(r=>[recordId(r.pool),{snapshot:r.snapshot,observedAt:r.observedAt}]));
+        return ids.map(id=>saved.get(id));
+      });
+      const saved=missing.flatMap((pool,i)=>values[i]?[{pool,...values[i]!}]:[]);
       for(const row of saved)rows.set(recordId(row.pool),row);
       if(saved.length)await onReady?.(saved);
     }
@@ -193,7 +218,7 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthSt
         const keys=new Set(changed.flatMap(({pool:p})=>[this.indexKey(chainId,p.key.currency0),this.indexKey(chainId,p.key.currency1)])),tx=this.redis.multi();
         // Generation guards write ordering; it is not cached query data.
         for(const key of keys)tx.incr(`${key}:generation`).expire(`${key}:generation`,7200).del(key);
-        await this.redisCall(()=>tx.exec());
+        await this.bulk.run('index-invalidate',keys.size*2,()=>tx.exec());
       }
       await this.cacheStates(chainId,saved);
       // A failed Redis update leaves identities unacknowledged, so a later retry
@@ -202,23 +227,31 @@ export class MysqlRedisPoolStore implements PoolStore, HistoryStore, RpcHealthSt
       while(this.writtenIdentities.size>20000)this.writtenIdentities.delete(this.writtenIdentities.keys().next().value!);
     }
   }
-  async candidates(key:string){const data=await this.redisCall(()=>this.redis.get(`${CANDIDATE_CACHE_REVISION}:groups:${key}`));return data?parseCandidates(data) as CandidateGroup[]:undefined;}
-  async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){await this.redisCall(()=>this.redis.set(`${CANDIDATE_CACHE_REVISION}:groups:${key}`,stringifyCandidates(groups),{PX:Math.max(1,Math.floor(ttlMs))}));}
-  async historical(key:string){return (await this.redisCall(()=>this.redis.mGet([`${key}:direct`,`${key}:derived`]))).map(data=>data?JSON.parse(data) as HistoryRoute:undefined);}
+  async candidates(key:string){return (await this.candidateReads.read([key],async([fresh])=>{
+    const data=await this.bulk.run('candidates',1,()=>this.redis.get(`${CANDIDATE_CACHE_REVISION}:groups:${fresh}`));return [data?parseCandidates(data) as CandidateGroup[]:undefined];
+  }))[0];}
+  async saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number){
+    const expiresAt=Date.now()+ttlMs,[data]=await this.processing.map('candidates-encode',[groups],stringifyCandidates);
+    const remaining=expiresAt-Date.now();if(remaining<=0)return;
+    await this.bulk.run('candidates-write',1,()=>this.redis.set(`${CANDIDATE_CACHE_REVISION}:groups:${key}`,data,{PX:Math.floor(remaining)}));
+  }
+  async historical(key:string){return (await this.historyReads.read([key],async([fresh])=>[
+    (await this.history.run('history',2,()=>this.historyRedis.mGet([`${fresh}:direct`,`${fresh}:derived`]))).map(data=>data?JSON.parse(data) as HistoryRoute:undefined),
+  ]))[0];}
   async loadRpcHealth(keys:string[]){
     if(!keys.length)return [];
-    return (await this.redisCall(()=>this.redis.mGet(keys))).map(parseRpcHealth);
+    return (await this.bulk.run('rpc-health',keys.length,()=>this.redis.mGet(keys))).map(parseRpcHealth);
   }
   async saveRpcHealth(key:string,value:RpcHealthRecord|undefined){
     // Node health is operational state, not a pool/quote cache. Never store URLs.
-    if(!value){await this.redisCall(()=>this.redis.del(key));return;}
-    await this.redisCall(()=>this.redis.set(key,JSON.stringify(value),{PX:Math.max(7*86400000,value.until-Date.now()+86400000)}));
+    if(!value){await this.bulk.run('rpc-health-write',1,()=>this.redis.del(key));return;}
+    await this.bulk.run('rpc-health-write',1,()=>this.redis.set(key,JSON.stringify(value),{PX:Math.max(7*86400000,value.until-Date.now()+86400000)}));
   }
   async saveHistorical(rows:readonly HistoryWrite[]){
     const current=rows.filter(r=>r.route.expiresAt>Date.now());if(!current.length)return;
-    const tx=this.redis.multi();
+    const tx=this.historyRedis.multi();
     for(const {key,route} of current)tx.eval(FILL_HISTORY,{keys:[key],arguments:[String(route.observedAt),JSON.stringify(route),String(Math.max(1,route.expiresAt-Date.now()))]});
-    await this.redisCall(()=>tx.exec());
+    await this.history.run('history-write',current.length,()=>tx.exec());
   }
-  async close(){this.closed=true;this.redis.destroy();await this.db.end();}
+  async close(){this.bulk.close();this.history.close();await this.db.end();}
 }
