@@ -12,10 +12,11 @@ import { rpcSignal } from './rpc';
 import { contractFastQuote, type FastQuote } from './fast-quote';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { historyLegs, historyScope, historyPairKey, historyRouteId, historyWrites, validateHistoryRoute, type HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
-import { allowedSequence } from './routes';
+import { allowedSequence,fixedMarketsOnly } from './routes';
 import { candidateChain } from './chains';
 import { QuoteQueue, quoteCost } from './quote-queue';
 import { reportFailure, type Reporter } from './diagnostics';
+import { setImmediate as yieldToIO } from 'node:timers/promises';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
@@ -26,7 +27,8 @@ export class QuoteService {
     private fast:FastQuote|false=contractFastQuote,private report:Reporter=()=>{},private history?:HistoryStore) {}
   async stream(input: CandidateStreamRequest, send: (event: QuoteStreamEvent) => Promise<void>, signal: AbortSignal) {
     const client = this.createClient();
-    let sequence = 0, done = false, fastDone=!this.fast, sourcesComplete = false, evaluationComplete = true, sourceFailed = false;
+    const fastQuote=fixedMarketsOnly(input,getAggregatorProfile(input.chainId).wrappedNative)?false:this.fast;
+    let sequence = 0, done = false, fastDone=!fastQuote, sourcesComplete = false, evaluationComplete = true, sourceFailed = false;
     let wake: (() => void) | undefined, winner: RouteQuote | undefined, winnerAt = 0;
     const queue=new QuoteQueue(),pools = new Map<string, Pool>();
     const retryDeadline=Date.now()+candidateTiming(input.chainId).roundMs;
@@ -36,6 +38,13 @@ export class QuoteService {
     const current = () => !signal.aborted && !controller.signal.aborted;
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
+    let historyOpen=!!input.history&&!!this.history,historyReported=!historyOpen,quoteSent=false;
+    const historyStarted=performance.now();
+    const historyOutcome=(reason:string)=>{
+      if(historyReported)return;
+      historyReported=true;
+      this.report('HISTORY_READ',{chainId:input.chainId,requestId:input.requestId,reason,elapsedMs:Math.round(performance.now()-historyStarted)});
+    };
     const prepare = { context: input.context, account: input.account };
     const selection=(groups:CandidateQuoteGroup[]):LayeredCandidates=>({kind:'layered',tokenIn:input.tokenIn,tokenOut:input.tokenOut,
       wrappedNative:getAggregatorProfile(input.chainId).wrappedNative,maxHops:BigInt(input.maxHops),first:input.first,last:input.last,
@@ -63,16 +72,13 @@ export class QuoteService {
       await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'quote',
         routeId: stableHash(planStructure(quote.plan)), quote: encodeQuote(quote), quotedAt: at, expiresAt: at + 5000,
         ...(blockNumber===undefined?{}:{blockNumber:blockNumber.toString()}) });
+      quoteSent=true;historyOpen=false;historyOutcome('LIVE_QUOTE_FIRST');
     };
     const scope=this.history?historyScope(client.deployment):'';
-    // Redis is optional for this lane. It cannot hold up the two quote producers.
-    let historyTimer:ReturnType<typeof setTimeout>|undefined;
-    const historical=input.history&&this.history?Promise.race([
-      this.history.historical(historyPairKey(scope,input.tokenIn,input.tokenOut)),
-      new Promise<undefined>(resolve=>{historyTimer=setTimeout(()=>resolve(undefined),150);}),
-    ]).then(rows=>{
-      clearTimeout(historyTimer);
-      if(!rows||!current())return;
+    // Storage owns the read deadline. A late result remains useful until the
+    // first live quote or stream closure; it never holds up either producer.
+    if(input.history&&this.history)void this.history.historical(historyPairKey(scope,input.tokenIn,input.tokenOut)).then(rows=>{
+      if(!historyOpen||!current())return;
       for(const route of rows){
         if(!route)continue;
         try{
@@ -80,16 +86,32 @@ export class QuoteService {
           const chain=candidateChain(input.chainId);
           if(!allowedSequence([input.tokenIn,...route.legs.map(l=>l.tokenOut)],{...input,wrappedNative:chain.profile.wrappedNative,commonTokens:chain.source.common},true))continue;
         }catch{continue;} // A stale boundary/configuration is a history miss, not a quote failure.
-        const job=publishing.then(async()=>{if(current()&&!winner)await send({version:1,requestId:input.requestId,sequence:++sequence,
-          type:'history',routeId:historyRouteId(route.legs),route});});
+        const job=publishing.then(async()=>{
+          if(!current()||quoteSent)return;
+          await send({version:1,requestId:input.requestId,sequence:++sequence,
+            type:'history',routeId:historyRouteId(route.legs),route});
+          historyOutcome('DELIVERED');
+        });
         publishing=job.catch(()=>{});return job;
       }
-    }).catch(()=>{clearTimeout(historyTimer);if(current())this.report('HISTORY_READ_UNAVAILABLE');}):Promise.resolve();
+      historyOutcome(rows.some(Boolean)?'INVALID_ROUTE':'MISS');
+    },error=>{
+      if(!historyOpen||!current())return;
+      report('HISTORY_READ_UNAVAILABLE',error);historyOutcome('READ_FAILED');
+    }).catch(error=>{if(current())report('HISTORY_DELIVERY_FAILED',error);});
+    if(input.history&&this.history){
+      // The store dispatches Redis work in a microtask. Let it enqueue first,
+      // then give the socket an I/O turn before CPU-heavy candidate preparation.
+      await Promise.resolve();await yieldToIO();
+      if(!current()){
+        historyOpen=false;historyOutcome('CANCELLED');signal.removeEventListener('abort',cancel);return;
+      }
+    }
     const fastController=new AbortController(),fastSignal=AbortSignal.any([controller.signal,fastController.signal]);
     const fastBudget=setTimeout(()=>fastController.abort(),candidateTiming(input.chainId).roundMs);
     let stopFast:()=>void=()=>{};
     const expired=new Promise<undefined>(resolve=>{stopFast=()=>resolve(undefined);fastSignal.addEventListener('abort',stopFast,{once:true});});
-    const fast=this.fast?rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(true),()=>this.fast&&this.fast(input,this.client,fastSignal))):Promise.resolve(undefined);
+    const fast=fastQuote?rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(true),()=>fastQuote(input,this.client,fastSignal))):Promise.resolve(undefined);
     const discovered=Promise.race([Promise.resolve(fast),expired]).catch(error=>{
       if(current()&&!fastSignal.aborted)report('FAST_QUOTE_UNAVAILABLE',error);return undefined;
     });
@@ -163,8 +185,13 @@ export class QuoteService {
           wake=()=>{clearTimeout(timer);resolve();};if (!current()) notify();
         });
       }
-      await historical;
+      // Stop accepting new history, then drain only already queued writes.
+      // An unanswered Redis read cannot extend a finished/empty quote stream.
+      historyOpen=false;
+      if(!current())return;
+      await publishing;
       if (!current()) return;
+      historyOutcome(quoteSent?'LIVE_QUOTE_FIRST':'STREAM_FINISHED');
       const quoteFailed=queue.failed.size>0;evaluationComplete&&=!quoteFailed;
       if (sourceFailed || quoteFailed) await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'error',
         code: sourceFailed ? 'SOURCE_PREPARATION_FAILED' : 'QUOTE_FAILED' });
@@ -172,7 +199,8 @@ export class QuoteService {
       await send({ version: 1, requestId: input.requestId, sequence: ++sequence, type: 'end',
         complete: sourcesComplete && evaluationComplete, sourcesComplete, evaluationComplete, hasQuote: !!winner });
     } finally {
-      controller.abort();clearTimeout(fastBudget);clearTimeout(historyTimer);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
+      historyOpen=false;historyOutcome(signal.aborted?'CANCELLED':'STREAM_FINISHED');
+      controller.abort();clearTimeout(fastBudget);notify();signal.removeEventListener('abort', cancel);void reading;void fastWork;
       // Keep the successfully priced winner even if another source/branch fails,
       // or the user changes amount. This is a route hint, not a coverage verdict.
       // Save once per round; never await Redis on the response path.

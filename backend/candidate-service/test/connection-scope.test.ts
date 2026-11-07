@@ -4,7 +4,7 @@ import { decodeFunctionData,encodeFunctionResult,type Address } from 'viem';
 import { candidateChain } from '../chains';
 import { connectionScope } from '../connection-scope';
 import { PoolState } from '../pool-state';
-import { buildGroups } from '../routes';
+import { buildGroups,directoryPoolFilter } from '../routes';
 import { CandidateService } from '../service';
 import { MemoryPoolStore,recordId } from '../storage';
 import { SharedWork } from '../work';
@@ -30,6 +30,28 @@ function groups(r:CandidateStreamRequest,pools:Pool[]){
     depthStates:pools.map(()=>1),currencies:[],commonTokens:chain.source.common,hasRoute:true,discoveryComplete:true,liquidityFiltered:false,failures:[]};
   return buildGroups({candidates:c,bindings:bindCandidatePools(pools,chain.deployment,{context:r.context}),amount:BigInt(r.amount),largestPoolIds:[],depthFiltered:true,context:r.context},c,r,chain.profile.v2FeePips,1,100);
 }
+
+test('directory currency filtering preserves EI/EO routes across native, internal and ordinary boundaries',()=>{
+  const common=chain.source.common.filter(t=>![zero,u,w].includes(t.toLowerCase()))[0];
+  const tokens=[u,w,zero,common,a,b] as Address[];
+  const pools=tokens.flatMap((from,i)=>tokens.slice(i+1).flatMap(to=>[pool(from,to),pool(from,to,1)]));
+  const internal=(from:Address,to:Address):Boundary=>({...EMPTY_BOUNDARY,enabled:true,internalMarket:true,adapter:a,data:'0x1234',tokenIn:from,tokenOut:to});
+  const requests=[input(u,w),input(u,common),input(common,u),input(u,zero),
+    {...input(u,a),last:internal(zero,a)}, {...input(a,u),first:internal(a,zero)},
+    {...input(a,b),first:internal(a,u),last:internal(common,b)},
+    input(u,a), {...input(u,a),last:internal(b,a)},
+    {...input(u,a),last:fixed(pool(w,a),w,a)}];
+  for(const r of requests)for(const exactOutput of [false,true]){
+    const request={...r,exactOutput},filter=directoryPoolFilter(request,w,chain.source.common);
+    const selected=filter?pools.filter(filter):pools;
+    assert.deepEqual(groups(request,selected),groups(request,pools));
+    const before=connectionScope(request,[],pools,chain).known;
+    const after=connectionScope(request,[],selected,chain).known;
+    assert.deepEqual(after.map(recordId),before.map(recordId));
+  }
+  assert.ok(directoryPoolFilter(requests[4],w,chain.source.common));
+  for(const r of requests.slice(-3))assert.equal(directoryPoolFilter(r,w,chain.source.common),undefined);
+});
 
 test('pre-depth structural pruning preserves complete EI/EO groups for fixed identities and child constraints',()=>{
   const aw=pool(a,w),awOther=pool(a,w,1),wu=pool(w,u),wuOther=pool(w,u,1),au=pool(a,u),wb=pool(w,b),wbOther=pool(w,b,1);

@@ -9,6 +9,7 @@ import { candidateSources,type Source,type SourceResult } from './sources';
 import type { CandidateChain } from './chains';
 import { computeGroups,type CandidateComputer } from './compute';
 import { upstreamGroups } from './upstream-routes';
+import { fixedMarketsOnly,directoryPoolFilter } from './routes';
 import { connectionScope } from './connection-scope';
 import { type PoolStore,type PoolRecord,recordId,mergeRecord,MemoryPoolStore,CANDIDATE_CACHE_REVISION } from './storage';
 import { PoolState } from './pool-state';
@@ -33,12 +34,20 @@ export class CandidateService {
   private retryWriteAt=0;
   private writing?:Promise<void>;
   private scopes=new Map<string,{at:number;value:ScopeResult}>();
+  private cpuStages=new Map<string,{calls:number;totalMs:number;maxMs:number}>();
+  private measure<T>(stage:'scope-key'|'candidate-key'|'state-keys',run:()=>T):T{
+    const start=performance.now();
+    try{return run();}finally{
+      const elapsed=performance.now()-start,stats=this.cpuStages.get(stage)??{calls:0,totalMs:0,maxMs:0};
+      stats.calls++;stats.totalMs+=elapsed;stats.maxMs=Math.max(stats.maxMs,elapsed);this.cpuStages.set(stage,stats);
+    }
+  }
   prune(now=Date.now()){
     this.memory.prune(now);
     for(const [key,row] of this.scopes)if(now-row.at>=candidateTiming(this.chain.profile.chainId).cacheMs)this.scopes.delete(key);
   }
   activity(){return {...this.memory.activity(),scopes:this.scopes.size,persisted:this.persisted.size,
-    pendingWrites:this.pendingWrites.size,inFlightWrites:this.inFlightWrites.size,writing:Number(!!this.writing)};}
+    pendingWrites:this.pendingWrites.size,inFlightWrites:this.inFlightWrites.size,writing:Number(!!this.writing),cpuStages:Object.fromEntries(this.cpuStages)};}
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
     private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:Reporter=()=>{},
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=sourceDiscovery(work);}
@@ -47,7 +56,23 @@ export class CandidateService {
     await this.learnIdentities(this.state.identify(result.pools).map(pool=>({pool,observedAt:0})));
   };
   async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>){
+    if(signal.aborted)return;
+    if(fixedMarketsOnly(input,this.chain.profile.wrappedNative)){
+      // Fixed curves and optional native wrapping fully determine this graph.
+      // The normal quote/probe client still checks amounts and execution.
+      const at=Date.now(),c:Candidates={tokenIn:input.tokenIn,tokenOut:input.tokenOut,wrappedNative:this.chain.profile.wrappedNative,
+        maxHops:BigInt(input.maxHops),first:input.first,last:input.last,pools:[],currencies:[],commonTokens:this.chain.source.common,
+        depths:[],depthStates:[],liquidityFiltered:false,hasRoute:true,discoveryComplete:true,failures:[]};
+      const request={candidates:c,bindings:[],amount:BigInt(input.amount),largestPoolIds:[],depthFiltered:false,context:input.context};
+      const groups=computeGroups({input,request,candidates:c,v2Fees:this.chain.profile.v2FeePips,observedAt:at,
+        expiresAt:at+candidateTiming(input.chainId).depthMs,hookRules:this.chain.hookFormulaRules,allowZeroLiquidityFallback:false,retainAlternatives});
+      let sequence=0;
+      if(groups.length)await send({version:1,requestId:input.requestId,sequence:++sequence,type:'candidates',groups,pools:[]});
+      if(!signal.aborted)await send({version:1,requestId:input.requestId,sequence:++sequence,type:'end',complete:true});
+      return;
+    }
     this.background?.(input);
+    const directoryFilter=directoryPoolFilter(input,this.chain.profile.wrappedNative,this.chain.source.common);
     const timing=candidateTiming(input.chainId),deadline=Date.now()+timing.roundMs-timing.prepareReserveMs;
     let sequence=0,complete=true,hints:SourcePool[]=[],version=0,dirty=false,publishing:Promise<void>|undefined,ended=false,sending=Promise.resolve();
     let allowZeroLiquidityFallback=false;
@@ -87,7 +112,7 @@ export class CandidateService {
     };
     const rememberIdentities=(pools:Pool[])=>{
       let changed=false;
-      for(const pool of pools){const id=recordId(pool);if(!identities.has(id)){identities.set(id,pool);changed=true;}}
+      for(const pool of pools){if(directoryFilter&&!directoryFilter(pool))continue;const id=recordId(pool);if(!identities.has(id)){identities.set(id,pool);changed=true;}}
       return changed;
     };
     const requestScope=(urgent:boolean):Promise<void>=>{
@@ -101,8 +126,8 @@ export class CandidateService {
           scopeDirty=false;
           const urgent=scopeUrgent,cachedOnly=!rpcAllowed;scopeUrgent=false;
           const task:ScopeTask={input,hints,known:[...identities.values()].sort((a,b)=>recordId(a).localeCompare(recordId(b)))};
-          const key=computationKey([input.chainId,input.tokenIn,input.tokenOut,input.amount,input.exactOutput,input.maxHops,
-            input.first,input.last,input.context,input.children,task.hints,task.known]);
+          const key=this.measure('scope-key',()=>computationKey([input.chainId,input.tokenIn,input.tokenOut,input.amount,input.exactOutput,input.maxHops,
+            input.first,input.last,input.context,input.children,task.hints,task.known]));
           const saved=this.scopes.get(key);
           const scoped=saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
             this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain);
@@ -130,7 +155,7 @@ export class CandidateService {
       if(!live())return;
       // Shared storage can already contain Metric pools from newer clients.
       // An older client must not receive a route using an unknown adapter.
-      records=records.filter(r=>r.pool.protocol!==3||!!this.chain.deployment.metric);
+      records=records.filter(r=>(r.pool.protocol!==3||!!this.chain.deployment.metric)&&(!directoryFilter||directoryFilter(r.pool)));
       const upstream=upstreamGroups(input,result.routes,this.state);
       const routeUpdates=upstream.groups.filter(g=>sent.get(g.id)!==g.revision);
       if(routeUpdates.length){
@@ -170,7 +195,8 @@ export class CandidateService {
       const at=Math.min(Date.now(),...active.map(r=>r.observedAt));
       // Cache a filtered graph only for this exact amount, context, deployment and state.
       // Missing/expired ordinary state does not trigger a second lookup.
-      const ttl=at+timing.depthMs-Date.now(),key=stableHash([CANDIDATE_CACHE_REVISION,GROUP_FILTER_REVISION,allowZeroLiquidityFallback,retainAlternatives,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]);
+      // These are internal cache keys, not pool/route identities or contract hashes.
+      const ttl=at+timing.depthMs-Date.now(),key=this.measure('candidate-key',()=>computationKey([CANDIDATE_CACHE_REVISION,GROUP_FILTER_REVISION,allowZeroLiquidityFallback,retainAlternatives,input.chainId,c,input.amount,input.exactOutput,input.context,input.children,this.chain.deployment,this.chain.profile.v2FeePips,this.chain.hookFormulaRules]));
       let groups:CandidateGroup[]|undefined;
       if(ttl>0)groups=await this.memory.candidates(key);
       if(!groups){
@@ -189,7 +215,7 @@ export class CandidateService {
       if(!live()||Date.now()>=at+timing.depthMs||
         revision!==version&&active.some(r=>known.get(recordId(r.pool))!==r))return;
       const changed=groups.filter(g=>sent.get(g.id)!==g.revision);for(const g of changed)sent.set(g.id,g.revision);
-      const stateUpdates=active.map(r=>[recordId(r.pool),stableHash([r.observedAt,r.snapshot])] as const);
+      const stateUpdates=this.measure('state-keys',()=>active.map(r=>[recordId(r.pool),computationKey([r.observedAt,r.snapshot])] as const));
       const depthChanged=stateUpdates.some(([id,state])=>sentStates.get(id)!==state);
       if(changed.length||depthChanged&&delivered.size){
         for(const [id,state] of stateUpdates)sentStates.set(id,state);
@@ -226,12 +252,12 @@ export class CandidateService {
     const jobs:Promise<void>[]=[(async()=>{
       const tokens=[...endpoints,...this.chain.source.common];
       try{
-        const memory=await readStore(()=>this.memory.adjacent(input.chainId,tokens));
+        const memory=await readStore(()=>this.memory.adjacent(input.chainId,tokens,undefined,directoryFilter));
         const first=consume(memory,true);
-        const knownPools=this.state.identify([],input.knownPools);
+        const knownPools=this.state.identify([],input.knownPools).filter(p=>!directoryFilter||directoryFilter(p));
         await Promise.all([first,
           knownPools.length?readStore(()=>this.store.byIdentity(input.chainId,knownPools,consumeReady)).then(rows=>consume(rows)):Promise.resolve(),
-          readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady)).then(rows=>consume(rows))]);
+          readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady,directoryFilter)).then(rows=>consume(rows))]);
       }catch(error){problem('POOL_INTEGRATION_FAILED',error);}
     })()];
     // The fast producer belongs to this same round. Learn identities without

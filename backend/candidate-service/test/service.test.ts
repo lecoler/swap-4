@@ -31,6 +31,54 @@ const snapshot:PoolSnapshot={state:1,depth:1000000n,reserve0:1000000n,reserve1:1
 const identities=new PoolState(chain,{call:async()=>{throw Error('IDENTITY_MUST_NOT_READ_CHAIN');}} as never);
 const identify=identities.identify.bind(identities);
 
+test('fixed internal markets finish without directory, depth, source or subgraph work in EI and EO',async()=>{
+ const fixed=(tokenIn:Pool['pool'],tokenOut:Pool['pool'])=>({...EMPTY_BOUNDARY,enabled:true,internalMarket:true,
+   tokenIn,tokenOut,adapter:chain.deployment.contracts.GeniusCurveAdapter!,data:'0x01' as const});
+ const wrapped=chain.profile.wrappedNative,other='0x2222222222222222222222222222222222222222';
+ const variants=[
+  {tokenIn:inputToken,tokenOut:outputToken,first:EMPTY_BOUNDARY,last:fixed(inputToken,outputToken),tokens:[inputToken,outputToken]},
+  {tokenIn:outputToken,tokenOut:inputToken,first:fixed(outputToken,inputToken),last:EMPTY_BOUNDARY,tokens:[outputToken,inputToken]},
+  {tokenIn:wrapped,tokenOut:outputToken,first:EMPTY_BOUNDARY,last:fixed(zero,outputToken),tokens:[wrapped,zero,outputToken]},
+  {tokenIn:outputToken,tokenOut:wrapped,first:fixed(outputToken,zero),last:EMPTY_BOUNDARY,tokens:[outputToken,zero,wrapped]},
+  {tokenIn:outputToken,tokenOut:other,first:fixed(outputToken,inputToken),last:fixed(inputToken,other),tokens:[outputToken,inputToken,other]},
+ ] as const;
+ for(const exactOutput of [false,true])for(const variant of variants){
+  const calls={storage:0,depth:0,sources:0,background:0};
+  class Store extends MemoryPoolStore{
+   async adjacent(){calls.storage++;return [];}
+   async byIdentity(){calls.storage++;return [];}
+   async candidates(){calls.storage++;return undefined;}
+  }
+  const state={identify,seed(){},async read(){calls.depth++;return [];}} as unknown as PoolState;
+  const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>{calls.sources++;return [];},undefined,()=>{calls.background++;});
+  const events:CandidateStreamEvent[]=[],r={...request,...variant,exactOutput};
+  await service.stream(r,e=>{events.push(e);},new AbortController().signal,true,new Promise(()=>{}));
+  assert.deepEqual(calls,{storage:0,depth:0,sources:0,background:0});
+  const groups=events.flatMap(e=>e.type==='candidates'?e.groups:[]);
+  assert.equal(groups.length,1);assert.deepEqual(groups[0].group.currencies,variant.tokens);
+  assert.equal(groups[0].group.nodes.length,variant.tokens.length-1);
+  assert.deepEqual(events.at(-1),{version:1,requestId:r.requestId,sequence:2,type:'end',complete:true});
+  if(variant.first.enabled&&variant.last.enabled){
+   const limited:CandidateStreamEvent[]=[];
+   await service.stream({...r,maxHops:1},e=>{limited.push(e);},new AbortController().signal);
+   assert.equal(limited.length,1);assert.equal(limited[0].type,'end');
+  }
+ }
+});
+
+test('an internal market needing an ordinary bridge retains source and directory discovery',async()=>{
+ let storage=0,sources=0,background=0;
+ class Store extends MemoryPoolStore{async adjacent(){storage++;return [];}}
+ const state={identify,seed(){},async read(){return [];}} as unknown as PoolState;
+ const service=new CandidateService(chain,state,new Store(),new SharedWork(),()=>{sources++;return [];},undefined,()=>{background++;});
+ const r:CandidateStreamRequest={...request,last:{...EMPTY_BOUNDARY,enabled:true,internalMarket:true,tokenIn:zero,tokenOut:outputToken,
+   adapter:chain.deployment.contracts.GeniusCurveAdapter!,data:'0x01' as const}};
+ const events:CandidateStreamEvent[]=[];
+ await service.stream(r,e=>{events.push(e);},new AbortController().signal,true);
+ assert.equal(storage,1);assert.equal(sources,1);assert.equal(background,1);
+ assert.equal(events.flatMap(e=>e.type==='candidates'?e.groups:[]).length,0);
+});
+
 test('deferred Pancake pools survive an ended stream and the next EI/EO keeps the full candidate set',async()=>{
  for(const exactOutput of [false,true]){
   const factory=chain.profile.sources.v2Sources[1].factory;

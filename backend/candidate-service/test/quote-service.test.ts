@@ -43,7 +43,31 @@ const group=(id:number):CandidateQuoteGroup=>({id:String(id),revision:'1',
 const quote=(amount=200n):RouteQuote=>({amountIn:1000n,amountOut:amount,feeToken:a,feeAmount:0n,plan:{feeNode:(1n<<256n)-1n,
   segments:[{segment:{adapter:zero,params:{tokens:[a,b],hopData:['0x'],context:'0x',recipient:a}},fundingAmount:1000n,amountInMax:1000n,amountOut:amount}]}});
 function deferred(){let resolve!:()=>void;return {promise:new Promise<void>(r=>resolve=r),resolve:()=>resolve()};}
+const flushIO=()=>new Promise<void>(resolve=>setImmediate(resolve));
+function historicalQuote(){
+  const seed=quote();
+  seed.plan.segments[0].segment.adapter=chain.deployment.contracts.PancakeV2Adapter!;
+  seed.plan.segments[0].segment.params.hopData=[encodeAbiParameters(parseAbiParameters('address'),[a])];
+  return seed;
+}
 const found=(q=quote(),at=Date.now())=>({status:0,quote:q,quotedAt:at,evaluationComplete:true,prunedByK:false,liquidityFiltered:false,depthFiltered:true,failures:[]});
+test('fully fixed markets use one normal quote/probe search without a duplicate fast discovery',async()=>{
+ for(const exactOutput of [false,true]){
+  let fastCalls=0,searchCalls=0;
+  const client=new AggregatorClient(chain.deployment);
+  client.search=async()=>{searchCalls++;return found();};
+  class FixedQuoteService extends QuoteService{protected createClient(){return client;}}
+  const s=new FixedQuoteService({stream:async(_r,send)=>{
+   await send({version:1,requestId:'round',sequence:1,type:'candidates',groups:[group(1)],pools:[]});
+   await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+  }},client,undefined,async()=>{fastCalls++;return {pools:[],groups:[group(2)]};});
+  const out:QuoteStreamEvent[]=[];
+  await s.stream({...input,exactOutput,last:{...EMPTY_BOUNDARY,enabled:true,internalMarket:true,tokenIn:a,tokenOut:b,
+    adapter:chain.deployment.contracts.GeniusCurveAdapter!,data:'0x01'}},async e=>{out.push(e);},new AbortController().signal);
+  assert.equal(fastCalls,0);assert.equal(searchCalls,1);
+  assert.deepEqual(out.map(e=>e.type),['quote','end']);assert.equal((out.at(-1) as any).complete,true);
+ }
+});
 const event=(groups:CandidateQuoteGroup[]):CandidateStreamEvent=>({version:1,requestId:'round',sequence:1,type:'candidates',groups,pools:[]});
 function service(stream:CandidateService['stream'],search:AggregatorClient['search']){
   const client=new AggregatorClient(chain.deployment);client.search=search;
@@ -61,7 +85,8 @@ test('history is a zero-RPC event; live producers start in parallel and a comple
   const fast:FastQuote=async()=>{fastStarted=true;await release.promise;return {pools:[],groups:[group(1)],result:found(seed)};};
   const s=new QuoteService({stream:async(_r,send)=>{fullStarted=true;await release.promise;await send({version:1,requestId:'round',sequence:1,type:'end',complete:true});}},client,undefined,fast,undefined,store);
   const running=s.stream({...input,history:true},async e=>{out.push(e);if(e.type==='history')gotHistory.resolve();},new AbortController().signal);
-  await gotHistory.promise;assert.equal(rpc,0);assert.equal(fastStarted,true);assert.equal(fullStarted,true);
+  await gotHistory.promise;assert.equal(rpc,0);
+  await flushIO();assert.equal(fastStarted,true);assert.equal(fullStarted,true);
   assert.equal(out[0].type,'history');assert.ok(!JSON.stringify(out[0]).includes('amountOut'));
   release.resolve();await running;await s.flushHistory();
   assert.deepEqual(out.map(e=>e.type),['history','quote','end']);
@@ -82,6 +107,95 @@ test('slow or failed history cannot hold the first live quote or change quote co
   const started=Date.now(),running=s.stream({...input,history:true},async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
   await first.promise;assert.ok(Date.now()-started<100);tail.resolve();await running;
   assert.ok(out.at(-1)?.type==='end');assert.equal(out.some(e=>e.type==='history'),false);
+});
+
+for(const exactOutput of [false,true])test('history arriving after 150ms still precedes the first live quote: '+(exactOutput?'EO':'EI'),async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const seed=historicalQuote(),store=new MemoryPoolStore(),scope=historyScope(chain.deployment);
+  await store.saveHistorical(historyWrites(scope,historyLegs(seed.plan,chain.deployment),Date.now()));
+  const read=deferred(),producers=deferred(),started=deferred(),out:QuoteStreamEvent[]=[];
+  const client=new AggregatorClient(chain.deployment);
+  const s=new QuoteService({stream:async()=>{started.resolve();await producers.promise;}},client,undefined,
+    async()=>{await producers.promise;return {pools:[],groups:[group(1)],result:found(seed)};},undefined,
+    {historical:async key=>{await read.promise;return store.historical(key);},saveHistorical:async()=>{}});
+  const running=s.stream({...input,history:true,exactOutput},async e=>{out.push(e);},new AbortController().signal);
+  try{
+    await started.promise;t.mock.timers.tick(250);await flushIO();
+    assert.equal(out.length,0);read.resolve();await flushIO();
+    assert.equal(out[0]?.type,'history');
+    producers.resolve();await running;
+    assert.deepEqual(out.map(e=>e.type),['history','quote','end']);
+    assert.deepEqual(out.map(e=>e.sequence),[1,2,3]);
+  }finally{read.resolve();producers.resolve();t.mock.timers.tick(150);await running;}
+});
+
+for(const mode of ['live-quote','empty','cancel'] as const)test('pending history does not hold stream completion and cannot publish afterwards: '+mode,async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const read=deferred(),tail=deferred(),started=deferred(),controller=new AbortController(),out:QuoteStreamEvent[]=[];
+  const seed=historicalQuote(),route=historyWrites('scope',historyLegs(seed.plan,chain.deployment),Date.now())[0].route;
+  const s=new QuoteService({stream:async()=>{started.resolve();await tail.promise;}},new AggregatorClient(chain.deployment),undefined,
+    mode==='live-quote'?async()=>({pools:[],groups:[group(1)],result:found(seed)}):false,undefined,
+    {historical:async()=>{await read.promise;return [route];},saveHistorical:async()=>{}});
+  let finished=false;
+  const running=s.stream({...input,history:true},async e=>{out.push(e);},controller.signal).then(()=>{finished=true;});
+  try{
+    await started.promise;if(mode==='cancel')controller.abort();tail.resolve();await flushIO();
+    assert.equal(finished,true,'an unanswered history read must not delay a completed or cancelled stream');
+    const before=[...out];read.resolve();await flushIO();
+    assert.deepEqual(out,before);assert.equal(out.some(e=>e.type==='history'),false);
+    assert.equal(out.some(e=>e.type==='quote'),mode==='live-quote');
+    assert.equal(out.some(e=>e.type==='end'),mode!=='cancel');
+  }finally{read.resolve();tail.resolve();t.mock.timers.tick(150);await running;}
+});
+
+test('a live quote suppresses late history before full discovery ends, with one correlated outcome',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const read=deferred(),tail=deferred(),first=deferred(),out:QuoteStreamEvent[]=[],logs:Array<{code:string;details?:FailureDetails}>=[];
+  const seed=historicalQuote(),route=historyWrites('scope',historyLegs(seed.plan,chain.deployment),Date.now())[0].route;
+  const s=new QuoteService({stream:async()=>{await tail.promise;}},new AggregatorClient(chain.deployment),undefined,
+    async()=>({pools:[],groups:[group(1)],result:found(seed)}),(code,details)=>logs.push({code,details}),
+    {historical:async()=>{await read.promise;return [route];},saveHistorical:async()=>{}});
+  const running=s.stream({...input,history:true},async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
+  try{
+    await first.promise;t.mock.timers.tick(250);read.resolve();await flushIO();
+    assert.deepEqual(out.map(e=>e.type),['quote']);
+    tail.resolve();await running;
+    assert.deepEqual(logs.map(r=>[r.code,r.details?.reason]),[['HISTORY_READ','LIVE_QUOTE_FIRST']]);
+    assert.equal(logs[0].details?.requestId,input.requestId);assert.equal(logs[0].details?.chainId,56);
+  }finally{read.resolve();tail.resolve();await running;}
+});
+
+test('history delivery drains before end, while the Redis lookup itself never blocks producers',async()=>{
+  const dispatched=deferred(),sending=deferred(),releaseSend=deferred(),out:QuoteStreamEvent[]=[],logs:string[]=[];
+  const route=historyWrites('scope',historyLegs(historicalQuote().plan,chain.deployment),Date.now())[0].route;
+  let socketTurn=false;
+  const s=new QuoteService({stream:async()=>{assert.equal(socketTurn,true);dispatched.resolve();}},new AggregatorClient(chain.deployment),undefined,false,
+    (_code,details)=>{if(details)logs.push(details.reason);},
+    {historical:()=>Promise.resolve().then(()=>new Promise(resolve=>setImmediate(()=>{socketTurn=true;resolve([route]);}))),saveHistorical:async()=>{}});
+  const running=s.stream({...input,history:true},async e=>{
+    out.push(e);if(e.type==='history'){sending.resolve();await releaseSend.promise;}
+  },new AbortController().signal);
+  try{
+    await sending.promise;await dispatched.promise;
+    assert.deepEqual(out.map(e=>e.type),['history']);
+    releaseSend.resolve();await running;
+    assert.deepEqual(out.map(e=>e.type),['history','end']);assert.deepEqual(logs,['DELIVERED']);
+  }finally{releaseSend.resolve();await running;}
+});
+
+for(const mode of ['missing','invalid','failed'] as const)test('history diagnostics distinguish optional read outcomes: '+mode,async()=>{
+  const logs:Array<{code:string;details?:FailureDetails}>=[],out:QuoteStreamEvent[]=[];
+  const route=historyWrites('scope',historyLegs(historicalQuote().plan,chain.deployment),Date.now())[0].route;
+  const s=new QuoteService({stream:async()=>{}},new AggregatorClient(chain.deployment),undefined,false,
+    (code,details)=>logs.push({code,details}),{historical:async()=>{
+      if(mode==='failed')throw Error('STORAGE_REDIS_TIMEOUT');
+      return mode==='missing'?[undefined]:[{...route,expiresAt:Date.now()-1}];
+    },saveHistorical:async()=>{}});
+  await s.stream({...input,history:true},async e=>{out.push(e);},new AbortController().signal);
+  assert.deepEqual(out.map(e=>e.type),['end']);
+  assert.equal(logs.filter(r=>r.code==='HISTORY_READ').length,1);
+  assert.equal(logs.at(-1)?.details?.reason,{missing:'MISS',invalid:'INVALID_ROUTE',failed:'READ_FAILED'}[mode]);
+  if(mode==='failed')assert.equal(logs[0].details?.reason,'TIMEOUT');
 });
 test('a valid winner survives partial sources, failed branches and amount-change cancellation without extra RPC',async()=>{
   for(const mode of ['partial','source-error','quote-error','cancel'] as const){

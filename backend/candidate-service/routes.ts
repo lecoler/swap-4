@@ -3,11 +3,33 @@ import { createRouteEdges,matchesBoundary,type RouteEdge } from '../../src/ecosy
 import { matchesCommonRoutePrefix } from '../../src/ecosystems/evm/domains/swap-aggregator/route-policy';
 import { formulaAmount,referenceAmounts,type HookFormulaRules } from './formula';
 import { legIdentity,stringifyCandidates,type CandidateGroup,type CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import type { Candidates,QuoteLeg,RouteSearchRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { Candidates,Pool,QuoteLeg,RouteSearchRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 const ZERO='0x0000000000000000000000000000000000000000';
 const hash=(v:unknown)=>keccak256(toHex(stringifyCandidates(v)));
 type Scope=Pick<Candidates,'tokenIn'|'tokenOut'|'wrappedNative'|'first'|'last'|'commonTokens'>;
 const normal=(a:Address,c:Scope)=>(a.toLowerCase()===ZERO?c.wrappedNative:a).toLowerCase();
+
+/** No ordinary exchange remains between the fixed markets, apart from native wrapping. */
+export function fixedMarketsOnly(input:CandidateStreamRequest,wrappedNative:Address):boolean {
+  const boundaries=[input.first,input.last].filter(b=>b.enabled);
+  if(!boundaries.length||boundaries.some(b=>!b.internalMarket))return false;
+  const start=input.first.enabled?input.first.tokenOut:input.tokenIn;
+  const end=input.last.enabled?input.last.tokenIn:input.tokenOut;
+  const normalized=(token:Address)=>token.toLowerCase()===ZERO?wrappedNative.toLowerCase():token.toLowerCase();
+  return normalized(start)===normalized(end);
+}
+
+/** Apply the existing common-currency corridor before loading unrelated pool states. */
+export function directoryPoolFilter(input:CandidateStreamRequest,wrappedNative:Address,commonTokens:readonly Address[]):((pool:Pool)=>boolean)|undefined {
+  if([input.first,input.last].some(b=>b.enabled&&!b.internalMarket))return;
+  const normalize=(token:Address)=>(token.toLowerCase()===ZERO?wrappedNative:token).toLowerCase();
+  const start=input.first.enabled?input.first.tokenOut:input.tokenIn;
+  const end=input.last.enabled?input.last.tokenIn:input.tokenOut;
+  const common=new Set([...commonTokens,wrappedNative].map(normalize));
+  if(!common.has(normalize(start))||!common.has(normalize(end)))return;
+  const allowed=new Set([start,end,wrappedNative].map(normalize));
+  return pool=>allowed.has(normalize(pool.key.currency0))&&allowed.has(normalize(pool.key.currency1));
+}
 
 /** Enforces the new ordinary-section rules, before any pool-option expansion. */
 export function allowedSequence(tokens:readonly Address[],c:Scope,complete:boolean):boolean{
