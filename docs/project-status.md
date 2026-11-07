@@ -39,7 +39,7 @@
 | BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；前端消费 v3 并保留固定刷新和编码。QuoteFacade 在后端用于并行路线发现，返回路线按当前合约重报 |
 | 独立快报 | [后端快报](trading/swap-aggregator/fast-path-quoter.md)：BSC 使用旧 QuoteFacade，其余五链使用已部署 FastPathQuoter；池身份同轮补充且持久复用，PGP 本地流程不变 |
 | 后端多链 | [报价服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，服务支持六链；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池 |
-| 后端 v3 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)规定 5 秒缓存、两计算线程及仅作用于 v3 的每 IP 10 次/秒和来源规则；CDN 信任名单边界见服务器说明 |
+| 后端 v3 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)规定 5 秒缓存、两计算线程及每 IP 10 次/秒和来源规则；报价、页面配置与两个 Solana 代理共用入口额度，其他服务不变；CDN 信任名单边界见服务器说明 |
 | 后端 v3 流式报价 | [流程与接入边界](trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)已部署 `/v3/quote`、批量单腿探测及 RPC 均衡；该服务的 v2 和健康入口已移除。前端继续固定刷新/编码；systemd 非 root 保活 |
 | 第三方来源 | [服务端逐链来源表](trading/swap-aggregator/backend-candidate-service-plan.md#其他-evm-链的来源复用边界)为统一入口；Metric 已覆盖 BSC/Ethereum/Robinhood，DexPaprika 已在 X Layer 部署启用。子图仅后台补池；LVSwap 评估结果不构成接入 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |
@@ -55,7 +55,7 @@ Ethereum、Base、BSC、Arbitrum、X Layer、PGP 新交易合约已部署并核�
 
 - 五秒是当前池状态、短期来源/候选缓存及实时报价有效期，不是池地址的寿命，也不是整轮报价的最大耗时。
 - MySQL 长期保存池身份及最近成功状态；过期状态不能直接用于新报价。Redis 保存热点副本和短期候选，并独立保存最长七天的历史路线结构；历史路线须按当前金额重报，不缓存可直接成交的旧数量。完整规则以[存储与入口](trading/swap-aggregator/backend-candidate-service-plan.md#存储与入口)及[七天历史报价](trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)为准。
-- `api.muskswap.ai` 是六链 v3 报价服务；`api.muskswap.club` 是独立池/Graph/市场反代。两者的接口、缓存、限流和部署脚本不能混用。
+- `api.muskswap.ai` 提供六链 v3 报价、页面配置及 [Solana 元数据/风险代理](trading/solana/README.md#元数据与风险代理)；`api.muskswap.club` 是独立池/Graph/市场反代。两者的接口、缓存、限流和部署脚本不能混用。
 
 ## 事实源
 

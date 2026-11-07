@@ -47,21 +47,22 @@ describe('solana tokens', () => {
   });
 
   it('maps metadata address/logoURI fields to mint/logoUrl', async () => {
-    const fetcher = async () => new Response(JSON.stringify({
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
       address: USDT_MINT,
       symbol: 'USDT',
       name: 'Tether USD',
       decimals: 6,
       logoURI: 'https://cdn.test/usdt.png',
-    }));
+    })));
 
     await expect(fetchSolanaTokenMetadata(USDT_MINT, fetcher)).resolves.toMatchObject({
       mint: USDT_MINT,
       logoUrl: 'https://cdn.test/usdt.png',
     });
+    expect(fetcher).toHaveBeenCalledWith(`https://api.muskswap.ai/solana/token?address=${USDT_MINT}`);
   });
 
-  it('maps muskcloud token array metadata to the displayed token symbol', async () => {
+  it('maps proxied token array metadata to the displayed token symbol', async () => {
     const fetcher = async () => new Response(JSON.stringify({
       tokens: [
         {
@@ -80,6 +81,18 @@ describe('solana tokens', () => {
       name: 'USDT',
       decimals: 6,
       logoUrl: 'https://static.musk-cdn.com/static/-1/usdt.png',
+    });
+  });
+
+  it('imports Pancake metadata data wrappers with Token-2022 program verification', async () => {
+    const mint = 'GdY4Z6pYUcr3HFrABV5FEZay3J4GnjN1Uzsw6Dvxpump';
+    const metadata = async () => Response.json({ success: true, data: {
+      address: mint, symbol: 'coin', name: 'coin', decimals: 6,
+      logoURI: 'https://ipfs.io/ipfs/metadata-fixture', programId: SOLANA_TOKEN_2022_PROGRAM,
+    } });
+    const program = async () => Response.json({ result: { value: { owner: SOLANA_TOKEN_2022_PROGRAM } } });
+    await expect(fetchSolanaTokenMetadata(mint, metadata, program)).resolves.toMatchObject({
+      mint, symbol: 'coin', decimals: 6, isToken2022: true, logoUrl: 'https://ipfs.io/ipfs/metadata-fixture',
     });
   });
 
@@ -116,6 +129,11 @@ describe('solana tokens', () => {
     const fetcher = async () => new Response(JSON.stringify({ tokens: [] }));
 
     await expect(fetchSolanaTokenMetadata(USDT_MINT, fetcher)).rejects.toThrow(/Invalid Solana token metadata response/);
+  });
+
+  it('reports proxy failures instead of importing an empty token', async () => {
+    await expect(fetchSolanaTokenMetadata(USDT_MINT, async () => new Response('{}', { status: 404 })))
+      .rejects.toThrow('Failed to fetch Solana token metadata: 404');
   });
 
   it('merges common, imported, placeholder, and metadata tokens without duplicates', () => {

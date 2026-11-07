@@ -121,8 +121,8 @@ try{
       'https://muskx.club','https://muskswap.org',
       'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000'];
     for(const [i,origin] of origins.entries()){
-      for(const route of ['/v3/quote','/quote/config']){
-        const response=await request({ip:`127.0.1.${i+1}`,route,method:route==='/quote/config'?'GET':'POST',headers:{origin,referer:`${origin}/swap`}});
+      for(const route of ['/v3/quote','/quote/config','/solana/token','/solana/security']){
+        const response=await request({ip:`127.0.1.${i+1}`,route,method:route==='/v3/quote'?'POST':'GET',headers:{origin,referer:`${origin}/swap`}});
         assert.equal(response.status,200);assert.equal(response.headers['access-control-allow-origin'],origin);
         assert.equal(response.headers['cache-control'],'no-store');
         const preflight=await request({route,method:'OPTIONS',headers:{origin}});
@@ -165,11 +165,20 @@ try{
     const after=await Promise.all(Array.from({length:10},()=>request({ip})));
     assert.ok(after.every(r=>r.status===200));
   });
-  await check('配置 GET 与报价 POST 共用额度、禁止非 GET 配置请求',async()=>{
+  await check('配置与 Solana GET、报价 POST 共用额度，方法与来源隔离',async()=>{
     assert.equal((await request({route:'/quote/config'})).status,405);
     assert.equal((await request({route:'/quote/config',method:'GET',headers:{origin:'https://evil.invalid'}})).status,403);
+    for(const route of ['/solana/token','/solana/security']){
+      assert.equal((await request({route})).status,405);
+      assert.equal((await request({route,method:'GET',headers:{origin:'https://evil.invalid'}})).status,403);
+      const r=await request({ip:'127.0.2.8',route:route+'?address=invalid',method:'GET',headers:{authorization:'private',cookie:'private=1'}});
+      assert.equal(r.status,200);
+      assert.equal(JSON.parse(r.body).path,route+'?address=invalid');
+      assert.equal(JSON.parse(r.body).authorization,undefined);assert.equal(JSON.parse(r.body).cookie,undefined);
+    }
+    const routes=['/v3/quote','/quote/config','/solana/token','/solana/security'];
     const rows=await Promise.all(Array.from({length:60},(_,i)=>request({ip:'127.0.2.2',target:i%2?port:alternate,
-      route:i%2?'/quote/config':'/v3/quote',method:i%2?'GET':'POST'})));
+      route:routes[i%routes.length],method:i%routes.length===0?'POST':'GET'})));
     const accepted=rows.filter(r=>r.status===200).length;
     assert.ok(rows.every(r=>[200,429].includes(r.status)));assert.ok(accepted>=10&&accepted<=20);
     return {accepted,rejected:rows.length-accepted};
@@ -297,23 +306,24 @@ async function verifyDeployedEdge(local){
   const check=async(name,run)=>{const details=await run();results.push({name,passed:true,...details});};
   try{
     await check('生产域名、本地开发、Referer 和来源拒绝',async()=>{
-      for(const route of ['/v3/quote']) {
+      for(const route of ['/v3/quote','/solana/token','/solana/security']) {
+      const method=route==='/v3/quote'?'POST':'GET';
       for(const origin of ['https://muskswap.ai','https://www.muskswap.ai','https://muskswap.club','https://app.muskswap.club','https://www.muskswap.club',
         'https://muskx.club','https://muskswap.org',
         'http://localhost:3000','https://127.0.0.1:5173','http://[::1]:3000','http://192.168.31.200:3000']){
-        const r=await request({route,headers:{origin,referer:`${origin}/swap`}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
-        assert.equal(JSON.parse(r.body).error,'INVALID_REQUEST_OR_CHAIN');
+        const r=await request({route,method,headers:{origin,referer:`${origin}/swap`}});assert.equal(r.status,400);assert.equal(r.headers['access-control-allow-origin'],origin);
+        assert.equal(JSON.parse(r.body).error,route==='/v3/quote'?'INVALID_REQUEST_OR_CHAIN':'INVALID_SOLANA_MINT');
         const preflight=await request({route,method:'OPTIONS',headers:{origin}});
         assert.equal(preflight.status,204);assert.equal(preflight.headers['access-control-allow-origin'],origin);
         await pause(120);
       }
       for(const origin of ['https://evil.invalid','https://muskswap.ai.evil.invalid','https://evil-muskswap.club','null','http://192.168.31.201:3000']){
-        assert.equal((await request({route,headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
+        assert.equal((await request({route,method,headers:{origin,referer:'https://muskswap.ai/swap'}})).status,403);
         assert.equal((await request({route,method:'OPTIONS',headers:{origin}})).status,403);
       }
-      assert.equal((await request({route,headers:{origin:''}})).status,403);
-      assert.equal((await request({route,headers:{referer:'https://evil.invalid/'}})).status,403);
-      assert.equal((await request({route,headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
+      assert.equal((await request({route,method,headers:{origin:''}})).status,403);
+      assert.equal((await request({route,method,headers:{referer:'https://evil.invalid/'}})).status,403);
+      assert.equal((await request({route,method,headers:{origin:'',referer:'https://muskswap.ai/swap'}})).status,400);
       await pause(1200);
       }
     });
@@ -354,10 +364,12 @@ async function verifyDeployedEdge(local){
     await check('预检、真实 IP 限流、伪造转发头、可读 429 和恢复',async()=>{
       const options=await Promise.all(Array.from({length:30},()=>request({method:'OPTIONS'})));
       assert.ok(options.every(r=>r.status===204));
+      const routes=['/v3/quote','/quote/config','/solana/token','/solana/security'];
       const rows=await Promise.all(Array.from({length:40},(_,i)=>request({port:local&&i%2?9999:443,
+        route:routes[i%routes.length],method:i%routes.length===0?'POST':'GET',
         headers:{origin:i%2?'https://muskswap.club':'https://muskswap.ai','x-forwarded-for':`192.0.2.${i+1}`,'x-real-ip':`198.51.100.${i+1}`}})));
-      assert.ok(rows.every(r=>[400,429].includes(r.status)));
-      const allowed=rows.filter(r=>r.status===400),limited=rows.filter(r=>r.status===429);
+      assert.ok(rows.every(r=>[200,400,429].includes(r.status)));
+      const allowed=rows.filter(r=>r.status!==429),limited=rows.filter(r=>r.status===429);
       assert.ok(allowed.length>0&&limited.length>0);
       for(const r of limited){
         assert.equal(r.headers['retry-after'],'1');assert.ok(r.headers['access-control-allow-origin']);

@@ -12,7 +12,7 @@
 | PGP 新模式 | [链级接入与部署](trading/swap-aggregator/pgp.md)：九个合约已部署核验、当前分支已启用；仅本链 V2、无 Worker 池来源 API |
 | Unified | [trading/unified](trading/unified/README.md)：BSC 旧部署、只读 QuoteFacade 路线发现及回归工具；后端快报复用发现能力，不复用旧交易执行 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：保留历史交易、价格锚与其他兼容消费者，新报价已迁移 |
-| Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |
+| Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包、交易流程及[元数据/风险代理](trading/solana/README.md#元数据与风险代理) |
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
 | 架构 | [代码入口](architecture/frontend-map.md)、[依赖与加载边界](architecture/runtime-boundary.md) |
 | EVM 模式扩展 | [交易模式与公共 UI 契约](trading/evm-trade-mode-contract.md)：注册、公共流程、税率与加载边界 |

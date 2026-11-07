@@ -301,7 +301,7 @@ function normalizeRugCheckReport(value: unknown): SolanaRiskSourceReport {
   };
 }
 
-function unwrapMuskcloudPayload(value: unknown): Record<string, unknown> {
+function unwrapRiskPayload(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object') return {};
   const record = value as Record<string, unknown>;
   const data = record.data;
@@ -314,32 +314,8 @@ function unwrapMuskcloudPayload(value: unknown): Record<string, unknown> {
   return record;
 }
 
-function normalizeMuskcloudReport(value: unknown): SolanaRiskSourceReport {
-  const record = unwrapMuskcloudPayload(value);
-  return {
-    source: 'rugcheck',
-    status: 'success',
-    risks: [
-      fixedRiskItem('creationNormal', readBoolean(record, ['creationNormal', 'token_creation_status_normal', 'tokenCreateNormal', 'is_token_create_normal']), { riskWhen: false }),
-      fixedRiskItem('tokenCanTransfer', readBoolean(record, ['tokenCanTransfer', 'can_transfer', 'transferable', 'is_transferable']), { riskWhen: false }),
-      fixedRiskItem('maliciousCreator', readBoolean(record, ['maliciousCreator', 'creator_malicious', 'is_malicious_creator']), { danger: true }),
-      fixedRiskItem('tradingFrozen', readBoolean(record, ['tradingFrozen', 'is_frozen', 'freezable', 'freeze_authority'])),
-      fixedRiskItem('transferFeeExtension', readBoolean(record, ['transferFeeExtension', 'transfer_fee_extension', 'has_transfer_fee_extension'])),
-      fixedRiskItem('metadataMutable', readBoolean(record, ['metadataMutable', 'metadata_mutable', 'is_metadata_mutable'])),
-      fixedRiskItem('mintFunction', readBoolean(record, ['mintable', 'mintFunction', 'mint_function', 'has_mint_authority'])),
-      fixedRiskItem('closeFunction', readBoolean(record, ['closable', 'closeFunction', 'close_function', 'has_close_authority'])),
-      fixedRiskItem('accountStateUpgradeable', readBoolean(record, ['accountStateUpgradeable', 'account_state_upgradable', 'default_account_state_upgradable'])),
-      fixedRiskItem('newToken', readBoolean(record, ['newToken', 'new_token', 'is_new'])),
-      fixedRiskItem('delegateExtension', readBoolean(record, ['delegateExtension', 'delegate_extension', 'has_delegate_extension'])),
-      ...normalizeRisks(record.risks ?? record.risk_items ?? record.securityRisks),
-    ].filter((risk): risk is SolanaRiskItem => Boolean(risk)),
-    totalHolders: asNumber(record.totalHolders ?? record.holder_count ?? record.holders),
-    transferFee: normalizeTransferFee(record.transferFee ?? record.transfer_fee),
-  };
-}
-
 function normalizeGoPlusReport(value: unknown, mint: string): SolanaRiskSourceReport {
-  const record = unwrapMuskcloudPayload(value);
+  const record = unwrapRiskPayload(value);
   const result = record.result && typeof record.result === 'object' ? record.result as Record<string, unknown> : record;
   const token = (
     result[mint] && typeof result[mint] === 'object'
@@ -486,7 +462,7 @@ export async function fetchSolanaRiskSourceReports(
   const rugcheckUrl = `https://api.rugcheck.xyz/v1/tokens/${encodeURIComponent(normalizedMint)}/report`;
   const goPlusUrl = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(normalizedMint)}`;
   const jupShieldUrl = `https://lite-api.jup.ag/ultra/v1/shield?mints=${encodeURIComponent(normalizedMint)}`;
-  const muskcloudUrl = `${SOLANA_METADATA_BASE_URL}/swap/tokenSolanaSecurity2?contractAddresses=${encodeURIComponent(normalizedMint)}`;
+  const proxyUrl = `${SOLANA_METADATA_BASE_URL}/solana/security?address=${encodeURIComponent(normalizedMint)}`;
 
   const [rugcheck, goplus, jupshield] = await Promise.allSettled([
     fetchJson(fetcher, rugcheckUrl),
@@ -496,8 +472,8 @@ export async function fetchSolanaRiskSourceReports(
 
   const rugcheckReport = rugcheck.status === 'fulfilled'
     ? normalizeRugCheckReport(rugcheck.value)
-    : await fetchJson(fetcher, muskcloudUrl)
-      .then(normalizeMuskcloudReport)
+    : await fetchJson(fetcher, proxyUrl)
+      .then(normalizeRugCheckReport)
       .catch((error) => sourceError('rugcheck', error));
 
   return [

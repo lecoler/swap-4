@@ -65,7 +65,7 @@ export async function fetchSolanaTokenMetadata(
 ): Promise<SolanaToken> {
   const normalizedMint = normalizeSolanaMintForApi(mint);
   const [response, isToken2022] = await Promise.all([
-    fetcher(`${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${encodeURIComponent(normalizedMint)}`),
+    fetcher(`${SOLANA_METADATA_BASE_URL}/solana/token?address=${encodeURIComponent(normalizedMint)}`),
     isSolanaToken2022MintLite(normalizedMint, tokenProgramFetcher),
   ]);
   if (!response.ok) {

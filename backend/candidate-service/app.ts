@@ -10,6 +10,7 @@ import type { QuoteService } from './quote-service';
 import { quoteDeployment } from './chains';
 import { logReport,type Reporter } from './diagnostics';
 import type { QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
+import { registerSolanaProxy } from './solana-proxy';
 // Match the ABI encoder: lowercase and valid EIP-55 are accepted; invalid mixed case is a 400.
 const address=(a:unknown)=>typeof a==='string'&&isAddress(a);
 const hex=(a:unknown)=>typeof a==='string'&&/^0x(?:[\da-f]{2})*$/i.test(a)&&a.length<=16386;
@@ -39,6 +40,7 @@ export function validateRequest(value:unknown):CandidateStreamRequest{
 }
 export function candidateApp(resolve:(chainId:number,metric?:boolean)=>CandidateService,resolveQuote?:(chainId:number,metric?:boolean)=>QuoteService,candidateBenchmark=false,report:Reporter=logReport){
   const app=Fastify({logger:false,bodyLimit:256*1024});
+  registerSolanaProxy(app,{report});
   app.get('/quote/config',async(_request,reply)=>reply.header('cache-control','no-store').send(quoteConfig));
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json',{parseAs:'string'},(_req,body,done)=>{try{done(null,parseCandidates(String(body)));}catch{done(Object.assign(Error('INVALID_JSON'),{statusCode:400}));}});

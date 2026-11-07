@@ -17,6 +17,23 @@ Solana 不属于 RouteFi 或 EVM Unified 的接链分支；共享界面不意味
 | SDK 初始化 | [sdk-runtime.ts](../../../src/ecosystems/solana/domains/sdk-runtime.ts)，先 Buffer 后 SDK |
 | API/RPC/费用配置 | [config.ts](../../../src/ecosystems/solana/domains/config.ts) |
 
+## 元数据与风险代理
+
+`api.muskswap.ai` 的应用服务已部署两个固定上游 GET；前端代码已替换旧 `/api/getSolanaToken`、`/swap/tokenSolanaSecurity2`。静态站点版本独立核验，后端部署或安装包分发不代表页面已更新。
+
+| 接口 | 参数与上游 |
+| --- | --- |
+| `GET /solana/token?address=<mint>` | 单个 Solana mint；转发 `https://sol-explorer.pancakeswap.com/api/cached/v1/tokens/metadata/{mint}`，返回 `{ success, data: { address, symbol, name, decimals, logoURI, programId } }` |
+| `GET /solana/security?address=<mint>` | 单个 Solana mint；转发 `https://api.rugcheck.xyz/v1/tokens/{mint}/report` |
+
+- mint 按大小写敏感的 Base58 校验，必须解码为 32 字节；不接受逗号批量、重复参数、其他参数、调用方 URL 或凭据。上游不跟随重定向。
+- 成功 JSON 原样返回；按完整上游 URL 共享 5 秒内存缓存和在途请求，命中不续期。缓存限制为 128 条/16 MiB；单响应最多 8 MiB。最后一个消费者取消时终止共享上游。总超时 5 秒，无自动重试或请求排队。
+- 上游 4xx/5xx 保留状态码，保留合法 `Retry-After`，正文只返回 `SOLANA_UPSTREAM_ERROR`；不透传上游消息，不缓存错误。网络、非法 JSON、响应过大为 502，超时为 504；无效 mint 为 400。浏览器/CDN 仍为 `no-store`。
+- 两个 GET 与 v3 报价、页面配置共享每客户端 IP `10r/s burst=10 nodelay` 及相同来源/CORS；OPTIONS 不消耗额度。来源名单和真实 IP 信任边界见[入口规则](../swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)。
+- 元数据导入走新代理；Token Program 仍按现有 RPC 读取。风险检查保留 RugCheck 直连优先，失败后调用新风险代理，并复用同一 RugCheck 原始报告解析器；GoPlus、JupShield 和风险展示模型保持原流程。
+
+代码入口：[solana-proxy.ts](../../../backend/candidate-service/solana-proxy.ts)、[token-import.ts](../../../src/ecosystems/solana/domains/token-import.ts)、[risk.ts](../../../src/ecosystems/solana/domains/risk.ts)。不修改 Solana 报价、交易构造或钱包签名接口。
+
 ## 专属约束
 
 - Mint、token program、原生 SOL/wrapped 语义及钱包类型使用本生态模型，不复用 EVM address/allowance。

@@ -83,9 +83,10 @@ API 的 HTTP 与 HTTPS 站点均从 `/var/lib/letsencrypt` 提供 `/.well-known/
 | --- | --- |
 | `POST /v3/quote` | 流式反代至 18066，返回胜出 plan 和数量；关闭缓冲/缓存，应用不可用时返回 503 |
 | `OPTIONS /v3/quote` | 复用生产/本地 Origin 规则，合法预检返回 204 |
+| `GET /solana/token`、`GET /solana/security` | 已部署的固定上游 Solana 元数据/风险代理；参数、缓存及发布边界见 [Solana 文档](../../docs/trading/solana/README.md#元数据与风险代理) |
 | v2、`/health`、`/v3/health` | 已移除，返回 404；存活由服务器进程状态及实际业务验证 |
 
-使用候选专属 [来源过滤](deploy/candidate-request-filter.conf)、[CORS](deploy/candidate-cors.conf) 与 `10r/s burst=10 nodelay`，仅候选 POST 消耗额度，443/9999 共享。超限返回 429、`Retry-After: 1` 及合法来源 CORS；已移除全局 32 并发。来源名单及拒绝语义统一见[入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，来源头不是身份认证。访问日志不记录查询参数、请求体或凭据。旧 `api.muskswap.club` 服务保留运行。
+使用候选专属 [来源过滤](deploy/candidate-request-filter.conf)、[CORS](deploy/candidate-cors.conf) 与 `10r/s burst=10 nodelay`，报价 POST、页面配置及 Solana 代理 GET 共用额度，443/9999 共享。超限返回 429、`Retry-After: 1` 及合法来源 CORS；已移除全局 32 并发。来源名单及拒绝语义统一见[入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，来源头不是身份认证。访问日志不记录查询参数、请求体或凭据。旧 `api.muskswap.club` 服务保留运行。
 
 `api.muskswap.ai` 经过 `asiagoogleantiddoscdn.com`，当前实测回源地址为 `182.16.12.162`、`182.16.28.82`、`182.16.51.34`。本机与服务器两个出口的正常/伪造头对照确认：这些节点把客户端出口 IP 追加到 `X-Forwarded-For` 最后一项。[candidate-real-ip.conf](deploy/candidate-real-ip.conf) 仅在候选 location 信任上述精确地址，使用 `real_ip_recursive off` 读取最后一项；不采用调用方伪造的前缀或其他 IP 头。访问日志记录恢复后的客户端及原始连接 `peer`，公网已核验 400/429 使用同一客户端额度。
 

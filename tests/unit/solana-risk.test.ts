@@ -93,25 +93,21 @@ describe('solana risk runtime', () => {
     ]));
     expect(reports).toHaveLength(3);
     expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(fetcher.mock.calls.some(([url]) => String(url).includes('tokenSolanaSecurity2'))).toBe(false);
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('/solana/security'))).toBe(false);
     expect(summarizeSolanaRiskSource(reports[0]).level).toBe('high');
     expect(summarizeSolanaRiskSource(reports[1]).level).toBe('medium');
     expect(summarizeSolanaRiskSource(reports[2]).level).toBe('high');
   });
 
-  it('uses tokenSolanaSecurity2 as the RugCheck fallback when RugCheck fails', async () => {
+  it('uses the same RugCheck report parser for the new backend fallback when direct access fails', async () => {
     const fetcher = vi.fn(async (url: string) => {
       if (url.includes('rugcheck')) return new Response('nope', { status: 500 });
       if (url.includes('gopluslabs')) return new Response(JSON.stringify({ result: { [RISK_MINT]: {} } }));
       if (url.includes('jup.ag')) return new Response(JSON.stringify({ warnings: { [RISK_MINT]: [] } }));
       return new Response(JSON.stringify({
-        data: {
-          [RISK_MINT]: {
-            risks: [{ name: 'Freeze authority', level: 'warn', value: 'enabled' }],
-            holders: 20,
-            transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
-          },
-        },
+        risks: [{ name: 'Freeze authority', level: 'warn', value: 'enabled' }],
+        totalHolders: 20,
+        transferFee: { pct: 1 },
       }));
     }) as unknown as typeof fetch;
 
@@ -122,7 +118,7 @@ describe('solana risk runtime', () => {
       source: 'rugcheck',
       status: 'success',
       totalHolders: 20,
-      transferFee: { current: 1, next: 2, nextBlock: 3, showNext: true },
+      transferFee: { current: 1, next: 1, nextBlock: 0, showNext: false },
     });
     expect(reports[0].risks).toContainEqual({
       key: 'tradingFrozen',
@@ -132,6 +128,7 @@ describe('solana risk runtime', () => {
     });
     expect(reports[1]).toMatchObject({ source: 'goplus', status: 'success' });
     expect(reports[2]).toMatchObject({ source: 'jupshield', status: 'success', risks: [] });
+    expect(fetcher).toHaveBeenCalledWith(`https://api.muskswap.ai/solana/security?address=${RISK_MINT}`);
     expect(summarizeSolanaRiskComparison({ mint: RISK_MINT, reports }).level).toBe('medium');
   });
 
