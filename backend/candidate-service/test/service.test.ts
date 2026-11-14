@@ -31,6 +31,23 @@ const snapshot:PoolSnapshot={state:1,depth:1000000n,reserve0:1000000n,reserve1:1
 const identities=new PoolState(chain,{call:async()=>{throw Error('IDENTITY_MUST_NOT_READ_CHAIN');}} as never);
 const identify=identities.identify.bind(identities);
 
+test('directory discovery keeps all identities but reads states only for legal connected pools',async()=>{
+ for(const exactOutput of [false,true]){
+  const unrelated=makePool(inputToken,'0x2222222222222222222222222222222222222222'),stateReads:Pool[]=[];
+  class Store extends MemoryPoolStore{
+   async byIdentity(chainId:number,pools:readonly Pool[],ready?:ReadyRows){stateReads.push(...pools);const rows=await super.byIdentity(chainId,pools);await ready?.(rows);return rows;}
+  }
+  const store=new Store(),rows=[direct,unrelated].map(pool=>({pool,snapshot,observedAt:Date.now()}));await store.put(56,rows);
+  const state=new PoolState(chain,{call:async()=>{throw Error('FRESH_STATE_MUST_NOT_READ_RPC');}} as never);
+  const service=new CandidateService(chain,state,store,new SharedWork(),()=>[]),events:CandidateStreamEvent[]=[];
+  await service.stream({...request,exactOutput},event=>events.push(event),new AbortController().signal,true);
+  assert.ok(stateReads.some(p=>p.pool===direct.pool));assert.ok(stateReads.every(p=>p.pool!==unrelated.pool));
+  assert.ok(events.some(e=>e.type==='candidates'&&e.groups.length));
+  assert.equal((await store.adjacent(56,[inputToken],undefined,undefined,true)).length,2);
+  await service.flush();
+ }
+});
+
 test('fixed internal markets finish without directory, depth, source or subgraph work in EI and EO',async()=>{
  const fixed=(tokenIn:Pool['pool'],tokenOut:Pool['pool'])=>({...EMPTY_BOUNDARY,enabled:true,internalMarket:true,
    tokenIn,tokenOut,adapter:chain.deployment.contracts.GeniusCurveAdapter!,data:'0x01' as const});
@@ -492,23 +509,23 @@ test('zero-L fallback waits for source completion and never adds a depth RPC',as
     const v3={...direct,pool:computeV3PoolAddress(factory.factory,inputToken,outputToken,500,chain.profile.initCodeHashes[factory.factory.toLowerCase()],factory.poolDeployer,factory.poolType),protocol:1,source:factory.factory,key:{...direct.key,fee:500}};
     const zeroState={...snapshot,state:2,depth:0n,sqrtPriceX96:1n<<96n};
     const row={pool:v3,snapshot:zeroState,observedAt:Date.now()};
-    let release!:()=>void,reached!:()=>void,reads=0;
+    let release!:()=>void,reached!:()=>void,rpcCalls=0;
     const gate=new Promise<void>(r=>release=r),first=new Promise<void>(r=>reached=r);
-    const state={chain,seed(){},identify,valid(){return true;},async read(hints:SourcePool[]){
-      reads++;reached();return [{...row},...(addLiquid&&hints.length?[{pool:direct,snapshot,observedAt:Date.now()}]:[])];
-    }} as unknown as PoolState;
+    const state=new PoolState(chain,{call:async()=>{rpcCalls++;throw Error('UNEXPECTED_DEPTH_RPC');}} as never);
+    state.seed([row]);const read=state.read.bind(state);
+    state.read=(...args)=>{reached();return read(...args);};
     const store=new MemoryPoolStore();await store.put(56,[row]);
     const service=new CandidateService(chain,state,store,new SharedWork(),()=>[
-      {id:'later',quota:'later',key:'pair',timeoutMs:1000,run:async()=>{await gate;return {pools:addLiquid?[hint(direct)]:[],routes:[]};}}
+      {id:'later',quota:'later',key:'pair',timeoutMs:1000,run:async()=>{await gate;if(addLiquid)state.seed([{pool:direct,snapshot,observedAt:Date.now()}]);return {pools:addLiquid?[hint(direct)]:[],routes:[]};}}
     ]);
     const events:CandidateStreamEvent[]=[];
     const running=service.stream({...request,exactOutput},e=>events.push(e),new AbortController().signal);
     await first;await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(events.filter(e=>e.type==='candidates').length,0);
-    const before=reads;release();await running;
+    release();await running;
     const candidates=events.flatMap(e=>e.type==='candidates'?e.groups:[]);
     assert.equal(candidates.length,1);assert.equal(candidates[0].legs.length,1);
     assert.equal(candidates[0].legs[0].protocol,addLiquid?0:1);
-    assert.equal(reads,before+Number(addLiquid)); // Empty sources and the final fallback reuse the already read state.
+    assert.equal(rpcCalls,0); // Cached-state checks are not additional depth RPCs.
     assert.equal(events.at(-1)?.type,'end');await service.flush();
   }
 });

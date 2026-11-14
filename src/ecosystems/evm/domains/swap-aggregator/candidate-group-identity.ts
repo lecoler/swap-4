@@ -1,5 +1,5 @@
 import { keccak256, stringToHex } from 'viem';
-import { legIdentity, type CandidateQuoteGroup } from './layered-types';
+import { legIdentity, stringifyCandidates, type CandidateQuoteGroup } from './layered-types';
 
 const hash = (value: unknown) => keccak256(stringToHex(JSON.stringify(value)));
 
@@ -18,9 +18,22 @@ export function candidateGroupIdentity({ legs, group }: CandidateQuoteGroup): st
   return hash([group.currencies.map(t => t.toLowerCase()), [...new Set(roots)].sort()]);
 }
 
-export function uniqueCandidateGroups<T extends CandidateQuoteGroup>(groups: readonly T[], delivered: Set<string>): T[] {
+/** Owned by one quote round. Value fingerprints also detect edited legs/DAGs;
+ * weak keys release retired groups and never retain a cross-user quote. */
+export function createCandidateGroupIdentity(): (group: CandidateQuoteGroup) => string {
+  const entries = new WeakMap<CandidateQuoteGroup['group'], { fingerprint: string; key: string }>();
+  return (value) => {
+    const fingerprint = stringifyCandidates([value.legs, value.group]), cached = entries.get(value.group);
+    if (cached?.fingerprint === fingerprint) return cached.key;
+    const key = candidateGroupIdentity(value);
+    entries.set(value.group, { fingerprint, key });
+    return key;
+  };
+}
+
+export function uniqueCandidateGroups<T extends CandidateQuoteGroup>(groups: readonly T[], delivered: Set<string>, identify = candidateGroupIdentity): T[] {
   return groups.filter(group => {
-    const key = candidateGroupIdentity(group);
+    const key = identify(group);
     if (delivered.has(key)) return false;
     delivered.add(key);return true;
   });

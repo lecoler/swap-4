@@ -4,7 +4,7 @@ import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/p
 import { mergePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/identity';
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { Candidates,Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
-import type { CandidateGroup,CandidateStreamEvent,CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { CandidateGroup,CandidateQuoteGroup,CandidateStreamEvent,CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { candidateSources,type Source,type SourceResult } from './sources';
 import type { CandidateChain } from './chains';
 import { computeGroups,type CandidateComputer } from './compute';
@@ -13,7 +13,7 @@ import { fixedMarketsOnly,directoryPoolFilter } from './routes';
 import { connectionScope } from './connection-scope';
 import { type PoolStore,type PoolRecord,recordId,mergeRecord,MemoryPoolStore,CANDIDATE_CACHE_REVISION } from './storage';
 import { PoolState } from './pool-state';
-import { uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { uniqueCandidateGroups,createCandidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { SharedWork } from './work';
 import { sourceDiscovery,type SourceDiscovery } from './discovery';
 import { createHash } from 'node:crypto';
@@ -21,6 +21,7 @@ import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { ScopeResult,ScopeTask } from './compute';
 import { failureDetails,reportFailure,type Reporter } from './diagnostics';
+import { forEachSlice } from './cpu-slices';
 const GROUP_FILTER_REVISION='nonzero-liquidity-first-1';
 const computationKey=(value:unknown)=>createHash('sha256').update(stringifyCandidates(value)).digest('hex');
 type Message=CandidateStreamEvent extends infer E?E extends CandidateStreamEvent?Omit<E,'version'|'requestId'|'sequence'>:never:never;
@@ -42,6 +43,23 @@ export class CandidateService {
       stats.calls++;stats.totalMs+=elapsed;stats.maxMs=Math.max(stats.maxMs,elapsed);this.cpuStages.set(stage,stats);
     }
   }
+  private async scopeKey(task:ScopeTask,signal:AbortSignal){
+    const input=task.input,hash=createHash('sha256');let cpuMs=0;
+    const work=(run:()=>void)=>{const start=performance.now();try{run();}finally{cpuMs+=performance.now()-start;}};
+    try{
+      work(()=>hash.update(stringifyCandidates([input.chainId,input.tokenIn,input.tokenOut,input.amount,input.exactOutput,input.maxHops,
+        input.first,input.last,input.context,input.children]).slice(0,-1)));
+      for(const rows of [task.hints,task.known] as readonly (readonly unknown[])[]){
+        work(()=>hash.update(',['));let first=true;
+        await forEachSlice(rows,batch=>work(()=>{for(const row of batch){if(!first)hash.update(',');first=false;hash.update(stringifyCandidates(row));}}),signal);
+        work(()=>hash.update(']'));
+      }
+      work(()=>hash.update(']'));return hash.digest('hex');
+    }finally{
+      const stats=this.cpuStages.get('scope-key')??{calls:0,totalMs:0,maxMs:0};
+      stats.calls++;stats.totalMs+=cpuMs;stats.maxMs=Math.max(stats.maxMs,cpuMs);this.cpuStages.set('scope-key',stats);
+    }
+  }
   prune(now=Date.now()){
     this.memory.prune(now);
     for(const [key,row] of this.scopes)if(now-row.at>=candidateTiming(this.chain.profile.chainId).cacheMs)this.scopes.delete(key);
@@ -53,9 +71,9 @@ export class CandidateService {
     private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=sourceDiscovery(work);}
   private retainSource=async(result:SourceResult)=>{
     // Validate all identities, without new depth RPCs or fabricated fresh snapshots.
-    await this.learnIdentities(this.state.identify(result.pools).map(pool=>({pool,observedAt:0})));
+    await forEachSlice(result.pools,async batch=>this.learnIdentities(this.state.identify(batch).map(pool=>({pool,observedAt:0}))));
   };
-  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>){
+  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>,identifyGroup=createCandidateGroupIdentity()){
     if(signal.aborted)return;
     if(fixedMarketsOnly(input,this.chain.profile.wrappedNative)){
       // Fixed curves and optional native wrapping fully determine this graph.
@@ -80,6 +98,7 @@ export class CandidateService {
     const sentStates=new Map<string,string>();
     const identities=new Map<string,Pool>(),hintBatches=new Set<string>();
     let initializedIdentities=false,scopeDirty=false,scopeUrgent=false,rpcAllowed=false,urgentRpc=false,scoping:Promise<void>|undefined;
+    let sortedDirectory:Pool[]=[];
     const lifetime=new AbortController(),budget=setTimeout(()=>lifetime.abort(),Math.max(1,deadline-Date.now()));
     const current=AbortSignal.any([signal,lifetime.signal]),live=()=>!ended&&!current.aborted;
     const problem=(code:string,error:unknown,source?:string)=>{
@@ -91,29 +110,49 @@ export class CandidateService {
     // Route hints and computed graphs publish independently. Serialize only
     // actual stream writes so backpressure, deduplication and sequence stay shared.
     const emit=(message:Message)=>sending=sending.then(async()=>{if(!signal.aborted&&!ended){
-      const payload=message.type==='candidates'?{...message,groups:uniqueCandidateGroups(message.groups,delivered).map(({id,revision,legs,group})=>({id,revision,legs,group}))}:message;
+      let payload:Message=message;
+      if(message.type==='candidates'){
+        const groups:CandidateQuoteGroup[]=[];
+        await forEachSlice(message.groups,batch=>{groups.push(...uniqueCandidateGroups(batch,delivered,identifyGroup));},current,8);
+        payload={...message,groups:groups.map(({id,revision,legs,group})=>({id,revision,legs,group}))};
+      }
       // Depth updates still feed prices even when the route was already sent by
       // an upstream source. They do not trigger another path quote.
       if(payload.type==='candidates'&&!payload.groups.length&&!payload.poolStates)return;
       await send({...payload,version:1,requestId:input.requestId,sequence:++sequence});
     }});
     const endpoints=[input.first.enabled?input.first.tokenOut:input.tokenIn,input.last.enabled?input.last.tokenIn:input.tokenOut];
-    const accept=(records:PoolRecord[])=>{
+    const accept=async(records:PoolRecord[])=>{
       if(!live())return;
-      const changed:PoolRecord[]=[];
-      for(const r of records){
-        const id=recordId(r.pool),old=known.get(id),merged=mergeRecord(old,r);
-        if(merged!==old){known.set(id,merged);version++;dirty=true;changed.push(merged);}
-      }
-      if(!changed.length)return;
-      this.state.seed(changed);
-      void this.memory.put(input.chainId,changed);this.persist(changed);
+      await forEachSlice(records,async batch=>{
+        const changed:PoolRecord[]=[];
+        for(const r of batch){
+          // Identities already live in the structural directory. Only actual
+          // states can change candidate pricing or invalidate its computation.
+          if(!r.snapshot)continue;
+          const id=recordId(r.pool),old=known.get(id),merged=mergeRecord(old,r);
+          if(merged!==old){known.set(id,merged);version++;dirty=true;changed.push(merged);}
+        }
+        if(!changed.length)return;
+        this.state.seed(changed);
+        await this.memory.put(input.chainId,changed);this.persist(changed);
+      },current);
       requestPublish();
     };
-    const rememberIdentities=(pools:Pool[])=>{
+    const rememberIdentities=async(pools:Pool[])=>{
       let changed=false;
-      for(const pool of pools){if(directoryFilter&&!directoryFilter(pool))continue;const id=recordId(pool);if(!identities.has(id)){identities.set(id,pool);changed=true;}}
+      await forEachSlice(pools,async batch=>{
+        const added:PoolRecord[]=[];
+        for(const pool of batch){if(directoryFilter&&!directoryFilter(pool))continue;const id=recordId(pool);if(!identities.has(id)){identities.set(id,pool);changed=true;added.push({pool,observedAt:0});}}
+        await this.memory.put(input.chainId,added);
+      },current);
       return changed;
+    };
+    const identify=async(hints:readonly SourcePool[],pools:readonly Pool[]=[])=>{
+      const found=new Map<string,Pool>();
+      await forEachSlice(pools,batch=>{for(const pool of this.state.identify([],batch))found.set(recordId(pool),pool);},current);
+      await forEachSlice(hints,batch=>{for(const pool of this.state.identify(batch))found.set(recordId(pool),pool);},current);
+      return [...found.values()];
     };
     const requestScope=(urgent:boolean):Promise<void>=>{
       scopeDirty=true;scopeUrgent ||= urgent;
@@ -125,9 +164,11 @@ export class CandidateService {
         while(scopeDirty&&live()){
           scopeDirty=false;
           const urgent=scopeUrgent,cachedOnly=!rpcAllowed;scopeUrgent=false;
-          const task:ScopeTask={input,hints,known:[...identities.values()].sort((a,b)=>recordId(a).localeCompare(recordId(b)))};
-          const key=this.measure('scope-key',()=>computationKey([input.chainId,input.tokenIn,input.tokenOut,input.amount,input.exactOutput,input.maxHops,
-            input.first,input.last,input.context,input.children,task.hints,task.known]));
+          // Keys are already owned by the directory; comparator calls must not
+          // repeatedly hash or mutate the identity memo's LRU ordering.
+          if(sortedDirectory.length!==identities.size)sortedDirectory=[...identities].sort(([a],[b])=>a.localeCompare(b)).map(([,pool])=>pool);
+          const task:ScopeTask={input,hints,known:sortedDirectory};
+          const key=await this.scopeKey(task,current);
           const saved=this.scopes.get(key);
           const scoped=saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
             this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain);
@@ -138,9 +179,29 @@ export class CandidateService {
           if(!live())return;
           // Depth I/O never holds the structural merge loop. PoolState merges
           // in-flight reads, while ready individual states publish immediately.
-          const reading=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly,onReady:accept})
-            .then(accept,error=>problem('POOL_STATE_UNAVAILABLE',error))
-            .finally(()=>progress.delete(reading));
+          const readDepth=(pools:readonly Pool[],sourceHints:SourcePool[]=[])=>{
+            const reading=this.state.read(sourceHints,pools,{urgent,cachedOnly,onReady:accept})
+              .then(accept).catch(error=>problem('POOL_STATE_UNAVAILABLE',error))
+              .finally(()=>progress.delete(reading));
+            progress.add(reading);return reading;
+          };
+          // Deliver fresh memory/source states immediately. Redis/SQL only
+          // reads identities proven to participate in a legal connection.
+          const immediate=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly:true,onReady:accept})
+            .then(accept).catch(error=>problem('POOL_STATE_UNAVAILABLE',error)).finally(()=>progress.delete(immediate));
+          progress.add(immediate);
+          // Fresh source hints own their existing independent depth work. A
+          // slow catalog cannot hold a new pool's first RPC (or vice versa).
+          if(!cachedOnly&&scoped.hints.length)void readDepth([],scoped.hints);
+          const reading=(async()=>{
+            try{
+              const rows=scoped.known.length?await this.store.byIdentity(input.chainId,scoped.known,async batch=>{
+                await accept(batch);if(live())void readDepth(batch.map(r=>r.pool));
+              }):[];
+              await accept(rows);
+            }catch(error){problem('POOL_STORE_READ_FAILED',error);}
+            if(live())await readDepth(scoped.known,scoped.hints);
+          })().finally(()=>progress.delete(reading));
           progress.add(reading);
         }
       })().finally(()=>{
@@ -166,18 +227,18 @@ export class CandidateService {
       }
       this.persist(upstream.pools.map(pool=>({pool,observedAt:0})));
       let changed=false;
-      if(!initializedIdentities){initializedIdentities=true;changed=rememberIdentities(this.state.identify([],input.knownPools));}
+      if(!initializedIdentities){initializedIdentities=true;changed=await rememberIdentities(await identify([],input.knownPools));}
       const hintKey=result.pools.length?computationKey(result.pools):undefined;
       const newHints=hintKey!==undefined&&!hintBatches.has(hintKey);
       if(newHints){hintBatches.add(hintKey!);hints=mergePools([hints,result.pools]);changed=true;}
       // Keep locally verified pool identities even when this request does not
       // use them. Learning identity does not add an RPC or renew its depth.
-      const discovered=(newHints?this.state.identify(result.pools):[]).map(pool=>({pool,observedAt:0}));
-      changed=rememberIdentities(discovered.map(r=>r.pool))||changed;
-      void this.memory.put(input.chainId,discovered);this.persist(discovered);
+      const discovered=(newHints?await identify(result.pools):[]).map(pool=>({pool,observedAt:0}));
+      changed=await rememberIdentities(discovered.map(r=>r.pool))||changed;
+      await forEachSlice(discovered,batch=>{this.persist([...batch]);},current);
       const added=records.filter(r=>!identities.has(recordId(r.pool))).map(r=>r.pool);
-      if(added.length)changed=rememberIdentities(this.state.identify([],added))||changed;
-      accept(records);
+      if(added.length)changed=await rememberIdentities(await identify([],added))||changed;
+      await accept(records);
       requestPublish();
       if(!cachedOnly&&!rpcAllowed){rpcAllowed=true;changed=true;}
       if(urgent&&!cachedOnly&&!urgentRpc){urgentRpc=true;changed=true;}
@@ -185,7 +246,7 @@ export class CandidateService {
     };
     const publishGroups=async()=>{
       const revision=version;
-      const rows=[...known.values()].sort((a,b)=>recordId(a.pool).localeCompare(recordId(b.pool)))
+      const rows=[...known].sort(([a],[b])=>a.localeCompare(b)).map(([,r])=>r)
         .map(r=>Date.now()<r.observedAt||Date.now()-r.observedAt>=timing.depthMs?{...r,snapshot:undefined}:r);const active=rows.filter(r=>eligible(r,input));
       const c:Candidates={tokenIn:input.tokenIn,tokenOut:input.tokenOut,wrappedNative:this.chain.profile.wrappedNative,maxHops:BigInt(input.maxHops),
         first:input.first,last:input.last,pools:active.map(r=>r.pool),snapshots:active.map(r=>r.snapshot!),depths:active.map(r=>r.snapshot?.depth??0n),depthStates:active.map(r=>r.snapshot?.state??3),
@@ -257,7 +318,7 @@ export class CandidateService {
         const knownPools=this.state.identify([],input.knownPools).filter(p=>!directoryFilter||directoryFilter(p));
         await Promise.all([first,
           knownPools.length?readStore(()=>this.store.byIdentity(input.chainId,knownPools,consumeReady)).then(rows=>consume(rows)):Promise.resolve(),
-          readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady,directoryFilter)).then(rows=>consume(rows))]);
+          readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady,directoryFilter,true)).then(rows=>consume(rows))]);
       }catch(error){problem('POOL_INTEGRATION_FAILED',error);}
     })()];
     // The fast producer belongs to this same round. Learn identities without

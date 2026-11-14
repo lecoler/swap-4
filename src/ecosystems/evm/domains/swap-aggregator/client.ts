@@ -39,6 +39,9 @@ export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['
 export interface QuotePreparation {
   /** Private, same-block continuation owned by one server quote request. */
   layeredSession?: { memo: Hex; blockNumber?: bigint; observedAt: number };
+  /** Owned by one request; callers replace the pool snapshot when identities change. */
+  layeredGraph?: import('./layered-preparation').LayeredGraphCache;
+  onLayeredPage?: (page:import('./layered-client').LayeredPageProgress)=>void;
   allowLeg?: (leg: QuoteLeg) => boolean;
   /** Binds route cursors to the current temporary execution exclusions. */
   excludedLegRevision?: string;
@@ -95,9 +98,10 @@ export const betterRouteQuote = (a: RouteQuote, b: RouteQuote, eo: boolean) => {
   return x !== y ? eo ? x < y : x > y : planHash(a.plan) < planHash(b.plan);
 };
 
-export function bindCandidatePools(pools: readonly Pool[], deployment: AggregatorDeployment, prepare: QuotePreparation): SearchRequest['bindings'] {
+export function bindCandidatePools(pools: readonly Pool[], deployment: AggregatorDeployment, prepare: QuotePreparation, check: () => void = () => {}): SearchRequest['bindings'] {
   const profile = getAggregatorProfile(deployment.chainId), SOURCES = profile.sources;
   return pools.map((pool) => {
+    check();
     const metric = pool.protocol === 3 && deployment.metric?.factory.toLowerCase() === pool.source.toLowerCase();
     const configuredSource = metric || (pool.protocol === 0 ? SOURCES.v2Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
       : pool.protocol === 1 ? SOURCES.v3Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())

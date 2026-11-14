@@ -14,6 +14,7 @@ import {pathToFileURL} from 'node:url';
 import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {channel} from 'node:diagnostics_channel';
+import {randomUUID,createHash} from 'node:crypto';
 const ctx=new AsyncLocalStorage(),traces=[];
 const ms=n=>Math.round(n*10)/10;
 const safeError=e=>/^[A-Z][A-Z_0-9:.-]{1,90}$/.test(e?.message??'')?e.message:e?.name??'Error';
@@ -58,8 +59,9 @@ async function main(){
  const release=await realpath(option('bundle-dir','/opt/muskswap-candidate/current/dist')),file=release+'/server.mjs';
  const source=await readFile(file,'utf8'),stop=source.lastIndexOf('var mysql = process.env.CANDIDATE_MYSQL_URL;');
  if(stop<0)throw Error('BUNDLE_BOOTSTRAP_NOT_FOUND');
- const addition=
- '\nexport {CandidateService,PoolState,candidateRpc,candidateChain,MysqlRedisPoolStore,MemoryPoolStore,SharedWork,ComputePool,candidateSources,candidateTiming,recordId,parseCandidates,stringifyCandidates,candidateApp,CandidateStream,configuredSubgraphs,QuoteService,AggregatorClient,quoteDeployment};'+
+ const isolatedStorage=process.argv.includes('--storage-isolated');
+ const addition=(isolatedStorage?'\nCANDIDATE_CACHE_REVISION='+JSON.stringify('candidate:benchmark:'+randomUUID())+';':'')+
+ '\nexport {CandidateService,PoolState,candidateRpc,candidateChain,MysqlRedisPoolStore,MemoryPoolStore,SharedWork,ComputePool,candidateSources,candidateTiming,recordId,parseCandidates,stringifyCandidates,candidateApp,CandidateStream,configuredSubgraphs,QuoteService,AggregatorClient,quoteDeployment,closeCandidateRpcs,closeSourceConnections,computeGroups,connectionScope,candidateGroupIdentity,historyLegs};'+
  '\nexport function instrument(hook,capture){const oldScope=connectionScope;connectionScope=(...a)=>{capture(a);return hook("cpu.connectionScope",{hints:a[1].length,known:a[2].length},()=>oldScope(...a),r=>({selected:r.known.length}));};const oldUp=upstreamGroups;upstreamGroups=(...a)=>hook("cpu.upstreamGroups",{routes:a[1].length},()=>oldUp(...a),r=>({groups:r.groups.length}));}';
  const mod=new vm.SourceTextModule(source.slice(0,stop)+addition,{identifier:file,initializeImportMeta(meta){meta.url=pathToFileURL(file).href;}});
  const modules=new Map();
@@ -70,12 +72,18 @@ async function main(){
   modules.set(name,synthetic);return synthetic;
  });await mod.evaluate();
  const api=mod.namespace;api.instrument(timed,a=>{const t=ctx.getStore()?.trace;if(t)t.scopeTask={input:a[0],hints:a[1],known:a[2]};});
+ if(process.argv.includes('--history-replay')){await historyReplay(api,release,source);return;}
+ if(process.argv.includes('--storage-synthetic')){await storageSynthetic(api);return;}
  const config=JSON.parse(await readFile('/etc/muskswap-candidate/runtime.json','utf8'));
  process.env.GRAPH_API_KEYS=config.GRAPH_API_KEYS;
  if(config.CANDIDATE_UNISWAP_API_KEY)process.env.CANDIDATE_UNISWAP_API_KEY=config.CANDIDATE_UNISWAP_API_KEY;
  const chain=api.candidateChain(56),timing=api.candidateTiming(56);
  const report=code=>{const p=ctx.getStore();if(p)p.trace.reports.push({t:ms(performance.now()-p.trace.start),code});};
  const store=await api.MysqlRedisPoolStore.connect(config.CANDIDATE_MYSQL_URL,config.CANDIDATE_REDIS_URL,report,config.CANDIDATE_MYSQL_CA);
+ if(process.argv.includes('--storage-contract')){
+  if(!isolatedStorage||!store.writeRedis||!store.flushCacheFills)throw Error('ISOLATED_CURRENT_STORE_REQUIRED');
+  try{await storageContract(api,store);}finally{await store.close();}return;
+ }
  // Database queries use the normal store. Diagnostic discoveries and cache
  // writes stay in this process; the deployed service and durable rows are not modified.
  const overlay=new api.MemoryPoolStore();
@@ -87,6 +95,12 @@ async function main(){
  wrap(store,'byIdentity','store.byIdentity',a=>({pools:a[1].length}),r=>({rows:r.length,fresh:r.filter(x=>x.snapshot&&Date.now()-x.observedAt<timing.depthMs).length}));
  wrap(store,'candidates','cache.redisGroups',()=>({}),r=>({hit:!!r,groups:r?.length??0}));
  wrap(store.db,'execute','db.execute',a=>({query:/candidate_pool_states/.test(a[0])?'states':/candidate_pools/.test(a[0])?'identities':'other'}),r=>({rows:Array.isArray(r[0])?r[0].length:0}));
+ const acquire=store.db.getConnection.bind(store.db),instrumented=new WeakSet();
+ store.db.getConnection=async()=>{
+  const connection=await acquire();if(!instrumented.has(connection)){
+   instrumented.add(connection);wrap(connection,'execute','db.execute',a=>({query:/candidate_pool_states/.test(a[0])?'states':/candidate_pools/.test(a[0])?'identities':'other'}),r=>({rows:Array.isArray(r[0])?r[0].length:0}));
+  }return connection;
+ };
  wrap(store.redis,'mGet','redis.mGet',a=>({keys:a[0].length,type:a[0][0]?.includes(':adj:')?'identity-index':'state'}),r=>{
   const states=r.filter(Boolean).flatMap(v=>{try{const p=JSON.parse(v);return p?.snapshot?[p]:[];}catch{return [];}});
   return {hits:r.filter(Boolean).length,stateRows:states.length,fresh:states.filter(s=>Date.now()-s.observedAt<timing.depthMs).length};
@@ -100,6 +114,7 @@ async function main(){
    return run(signal);
   },priority,options));
  const rpc=api.candidateRpc(56,config.CANDIDATE_RPC_56,work),state=new api.PoolState(chain,rpc);
+ wrap(rpc,'call','rpc.call',([tx])=>({phase:tx.to?.toLowerCase()===chain.deployment.contracts.CandidatePools.toLowerCase()?'depth':tx.stateOverride?'probeQuote':'quote'}));
  wrap(state,'identify','cpu.identify',a=>({hints:a[0].length,known:a[1]?.length??0}),r=>({pools:r.length}));
  wrap(state,'read','state.read',a=>({hints:a[0].length,known:a[1].length,urgent:!!a[2]?.urgent,cachedOnly:!!a[2]?.cachedOnly}),r=>({rows:r.length}));
  wrap(state,'readBatch','state.batch',a=>({pools:a[0].length}),r=>({rows:r.filter(Boolean).length}));
@@ -127,7 +142,8 @@ async function main(){
   return scope(key,task,signal);
  },r=>({pools:r.known.length}));
  }
- const background=await api.configuredSubgraphs(report);
+ // Isolated storage validation must not launch production background indexing.
+ const background=isolatedStorage?{trigger(){},async close(){}}:await api.configuredSubgraphs(report);
  const sources=(input,c)=>api.candidateSources(input,c).map(s=>({...s,run:(signal,context)=>timed('source.run',{source:s.id},()=>s.run(signal,context),r=>({pools:r.pools.length,routes:r.routes.length,complete:r.complete!==false}))}));
  const service=new api.CandidateService(chain,state,store,work,sources,report,input=>background.trigger(input,chain,state,rows=>service.learnIdentities(rows)),computer);
 
@@ -165,7 +181,7 @@ async function main(){
   };
  }
  const address=await app.listen({host:'127.0.0.1',port:0});
- const zero='0x0000000000000000000000000000000000000000';
+ const zero='0x0000000000000000000000000000000000000000',recipient='0x1111111111111111111111111111111111111111';
  const boundary={enabled:false,internalMarket:false,tokenIn:zero,tokenOut:zero,adapter:zero,data:'0x',pool:{protocol:0,source:zero,reader:zero,sourceIndex:0n,pool:zero,key:{currency0:zero,currency1:zero,hooks:zero,fee:0,tickSpacing:0}}};
  const requestFile=option('request-file'),prepared=requestFile?api.parseCandidates(await readFile(requestFile,'utf8')):undefined;
  if(prepared&&prepared.chainId!==56)throw Error('BENCHMARK_CHAIN_UNSUPPORTED');
@@ -178,9 +194,10 @@ async function main(){
  for(const token of tokens)for(let repeat=0;repeat<repeats;repeat++){
   const trace={token,repeat,start:performance.now(),serial:0,spans:[],events:[],reports:[]};traces.push(trace);
   const lag=monitorEventLoopDelay({resolution:10});lag.enable();const cpu=process.cpuUsage();
-  const input=prepared?{...prepared,requestId:'phase-audit-'+Date.now()}:{version:1,requestId:'phase-audit-'+Date.now(),chainId:56,tokenIn:'0x55d398326f99059ff775485246999027b3197955',tokenOut:token,amount:'10000000000000000000',exactOutput:false,maxHops:4,first:boundary,last:boundary,knownPools:[],children:[],tokenDecimals:{'0x55d398326f99059ff775485246999027b3197955':18,[token]:decimals[token]},context:{recipient:zero,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
+  const input=prepared?{...prepared,requestId:'phase-audit-'+Date.now()}:{version:1,requestId:'phase-audit-'+Date.now(),chainId:56,tokenIn:'0x55d398326f99059ff775485246999027b3197955',tokenOut:token,amount:'10000000000000000000',exactOutput:false,maxHops:4,first:boundary,last:boundary,knownPools:[],children:[],tokenDecimals:{'0x55d398326f99059ff775485246999027b3197955':18,[token]:decimals[token]},context:{recipient,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
 
   currentTrace=trace;
+  if(quoteServer&&!prepared)input.account=recipient;
   
 
   const client=spawn(process.execPath,['--input-type=module','-e',"\nconst input=JSON.parse(await new Promise(resolve=>{let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>resolve(s));}));\nconst start=performance.now(),ms=n=>Math.round(n*10)/10,result={events:[]};\nconst response=await fetch(input.url,{method:'POST',headers:{'content-type':'application/json',accept:'application/vnd.muskswap.candidates.v2+ndjson'},body:input.body,signal:AbortSignal.timeout(40000)});\nresult.headersMs=ms(performance.now()-start);result.status=response.status;const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';\nfor(;;){const{value,done}=await reader.read();if(done)break;if(result.firstByteMs===undefined)result.firstByteMs=ms(performance.now()-start);buffer+=decoder.decode(value,{stream:true});let i;while((i=buffer.indexOf('\\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);if(!line)continue;const e=JSON.parse(line),at=ms(performance.now()-start);result.events.push({t:at,type:e.type,groups:e.groups?.length,pools:e.pools?.length,states:e.states?.length,complete:e.complete});if(e.type==='candidates'&&e.groups.length&&result.firstCandidateMs===undefined)result.firstCandidateMs=at;if(e.type==='quote'){result.firstQuoteMs??=at;result.quote=e.quote;result.routeId=e.routeId;}if(e.type==='end')result.end=e;}}\nresult.clientTotalMs=ms(performance.now()-start);console.log(JSON.stringify(result));"],{env:{},stdio:['pipe','pipe','pipe']});
@@ -189,19 +206,99 @@ async function main(){
   await new Promise((resolve,reject)=>{client.on('error',()=>reject(Error('CLIENT_FAILED')));client.on('close',code=>code?reject(Error('CLIENT_FAILED')):resolve());});
   Object.assign(trace,JSON.parse(output));
   await service.flush();
+  await store.flushCacheFills?.();trace.storage=structuredClone(store.activity());
   trace.totalMs=ms(performance.now()-trace.start);const used=process.cpuUsage(cpu);trace.cpuMs=ms((used.user+used.system)/1000);lag.disable();trace.maxLoopDelayMs=ms(lag.max/1e6);
   // Child-client and server clocks have different origins. Attribute server
   // work only up to its first socket write, clipping unfinished async spans.
   // Async spans overlap; their totals must not be added as a serial waterfall.
-  const cutoff=trace.spans.find(s=>s.kind.startsWith('socket.')&&s.t>=trace.readyCandidatesMs)?.t??trace.totalMs;
+  const readyAt=trace.readyCandidatesMs??trace.spans.find(s=>s.kind==='stream.send')?.t;
+  const cutoff=trace.spans.find(s=>s.kind.startsWith('socket.')&&s.t>=readyAt)?.t??trace.totalMs;
   const spans=trace.spans.filter(s=>s.t<=cutoff),kinds={};
   for(const s of spans){const duration=Math.max(0,Math.min(s.end??cutoff,cutoff)-s.t),queue=Math.max(0,Math.min(s.start??s.t,cutoff)-s.t);
    const a=kinds[s.kind]??={count:0,totalMs:0,maxMs:0,queueMs:0,maxQueueMs:0};a.count++;a.totalMs=ms(a.totalMs+duration);a.maxMs=ms(Math.max(a.maxMs,duration));a.queueMs=ms(a.queueMs+queue);a.maxQueueMs=ms(Math.max(a.maxQueueMs,queue));}
   trace.beforeFirst=kinds;
-  console.log(JSON.stringify({token,repeat,firstCandidateMs:trace.firstCandidateMs,totalMs:trace.totalMs,cpuMs:trace.cpuMs,maxLoopDelayMs:trace.maxLoopDelayMs,beforeFirst:kinds,readyCandidatesMs:trace.readyCandidatesMs,firstWriteMs:trace.spans.find(s=>s.kind==='http.write')?.t,socketWrite:trace.spans.find(s=>s.kind.startsWith('socket.')),receivedMs:trace.receivedMs,events:trace.events,reports:trace.reports,cpuSamples:trace.cpuSamples}));
-  await writeFile(option('output','/tmp/muskswap-ei-benchmark.json'),api.stringifyCandidates({at:new Date().toISOString(),release,timing,decimals,traces}));
+  console.log(JSON.stringify(isolatedStorage?{token,repeat,firstQuoteMs:trace.firstQuoteMs,totalMs:trace.clientTotalMs,end:trace.end}:
+    {token,repeat,firstCandidateMs:trace.firstCandidateMs,totalMs:trace.totalMs,cpuMs:trace.cpuMs,maxLoopDelayMs:trace.maxLoopDelayMs,beforeFirst:kinds,readyCandidatesMs:trace.readyCandidatesMs,firstWriteMs:trace.spans.find(s=>s.kind==='http.write')?.t,socketWrite:trace.spans.find(s=>s.kind.startsWith('socket.')),receivedMs:trace.receivedMs,events:trace.events,reports:trace.reports,cpuSamples:trace.cpuSamples}));
+  await writeFile(option('output','/tmp/muskswap-ei-benchmark.json'),api.stringifyCandidates({at:new Date().toISOString(),release,timing,isolatedStorage,decimals,traces}));
  }
- }finally{await app.close();await background.close();await computer.close();await store.close();}
+ }finally{await app.close();await background.close();await computer.close();await store.close();await api.closeCandidateRpcs(work);api.closeSourceConnections();}
+}
+// A few real Redis commands under a random five-second test namespace. SQL is
+// replaced with a fixed fixture; no production records or service are changed.
+async function storageContract(api,store){
+ const {default:assert}=await import('node:assert/strict');
+ const a='0x0000000000000000000000000000000000000001',b='0x0000000000000000000000000000000000000002';
+ const pool={protocol:0,source:a,reader:a,pool:b,sourceIndex:0n,key:{currency0:a,currency1:b,fee:0,hooks:a,tickSpacing:0}};
+ const snapshot={state:1,depth:10n,reserve0:10n,reserve1:20n,sqrtPriceX96:0n,tick:0,lpFee:3000,protocolFee:0};
+ const original=store.db,checks=[];let queries=0,invalidate=false,stage='STATE';
+ store.db={getConnection:async()=>({release(){},execute:async sql=>{
+  queries++;
+  if(sql.includes('candidate_pool_states'))return [[{pool_id:api.recordId(pool),body:api.stringifyCandidates(snapshot),observed_at:123}]];
+  if(invalidate)await store.writeRedis.set(store.indexKey(56,a)+':generation','1',{PX:5000});
+  return [[{body:api.stringifyCandidates(pool)}]];
+ }})};
+ try{
+  const stateKey=store.stateKey(56,pool),start=performance.now();
+  const row=await store.byIdentity(56,[pool]);assert.equal(row[0].observedAt,123);
+  await store.writeRedis.set(stateKey,api.stringifyCandidates({snapshot:{...snapshot,depth:20n},observedAt:456}),{PX:5000});
+  await store.flushCacheFills();
+  const actual=api.parseCandidates(await store.redis.get(stateKey));assert.equal(actual.observedAt,456);assert.equal(actual.snapshot.depth,20n);
+  checks.push({name:'late SQL state cannot overwrite newer Redis observation',passed:true,elapsedMs:ms(performance.now()-start)});
+  stage='GENERATION';invalidate=true;assert.equal((await store.adjacent(56,[a])).length,1);await store.flushCacheFills();
+  assert.equal(await store.redis.get(store.indexKey(56,a)),null);
+  checks.push({name:'late directory fill rejected after generation changes',passed:true});
+  stage='TTL';invalidate=false;assert.equal((await store.adjacent(56,[a])).length,1);await store.flushCacheFills();
+  assert.equal(api.parseCandidates(await store.redis.get(store.indexKey(56,a))).length,1);
+  // Observe expiry with normal GET permission; do not widen the application ACL.
+  await new Promise(resolve=>setTimeout(resolve,5100));assert.equal(await store.redis.get(store.indexKey(56,a)),null);
+  checks.push({name:'current generation fills complete directory and expires after five seconds',passed:true});
+  assert.equal(store.activity().cacheFills.pending,0);assert.equal(store.activity().sharedReads.directory.pending,0);
+  await writeFile(option('output','/tmp/muskswap-storage-contract.json'),JSON.stringify({at:new Date().toISOString(),scope:'isolated real Redis Lua; fixture SQL; no production cache keys',queries,checks,activity:store.activity()},null,2));
+  console.log(JSON.stringify({checks,queries}));
+ }catch(e){throw Error('STORAGE_CONTRACT_'+stage+(/NOPERM/.test(e.message)?'_PERMISSION_DENIED':e.code==='ERR_ASSERTION'?'_ASSERTION':'_FAILED'));}
+ finally{store.db=original;}
+}
+async function storageSynthetic(api){
+ const {createHash}=await import('node:crypto'),sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ const a='0x0000000000000000000000000000000000000001',b='0x0000000000000000000000000000000000000002';
+ const pools=Array.from({length:1000},(_,i)=>({protocol:0,source:a,reader:a,pool:'0x'+(i+3).toString(16).padStart(40,'0'),sourceIndex:0n,key:{currency0:a,currency1:b,fee:0,hooks:a,tickSpacing:0}}));
+ const snapshot={state:1,depth:100n,reserve0:100n,reserve1:200n,sqrtPriceX96:0n,tick:0,lpFee:3000,protocolFee:0};
+ const state=api.stringifyCandidates({snapshot,observedAt:123}),body=api.stringifyCandidates(pools),results=[];
+ for(const scenario of ['cached','directory-fill','state-fill-failed']){
+  let sql=0,fills=0;const reports=[],keys=new Map(),jobs=new Set(),ttl=new Set();
+  const read={isReady:true,mGet:async names=>names.map(k=>k.includes(':generation')?null:k.includes(':adj:')?(scenario==='cached'?body:keys.get(k)??null):scenario==='state-fill-failed'?null:state)};
+  const write={isReady:true,multi:()=>{
+   const values=[];const tx={eval(_code,args){values.push(args);ttl.add(args.arguments[2]);return tx;},exec:()=>{
+    fills++;const job=sleep(100).then(()=>{if(scenario==='state-fill-failed')throw Error('REDIS_CONNECTION_RESET');
+     for(const row of values)keys.set(row.keys[0],row.arguments[1]);return values.map(r=>r.arguments[1]);});
+    jobs.add(job);void job.then(()=>jobs.delete(job),()=>jobs.delete(job));return job;
+   }};return tx;
+  }};
+  // The older transport combined these methods; the new one separates them.
+  Object.assign(read,write);
+  const db={getConnection:async()=>({release(){},execute:async(query,args)=>{
+   sql++;await sleep(10);
+   if(query.includes('candidate_pool_states'))return [args.slice(1).map(id=>({pool_id:id,body:api.stringifyCandidates(snapshot),observed_at:123}))];
+   return [pools.map(p=>({body:api.stringifyCandidates(p)}))];
+  }}),end:async()=>{}};
+  const report=(code,details)=>reports.push({code,...details}),current=api.MysqlRedisPoolStore.length>=4;
+  const store=current?new api.MysqlRedisPoolStore(db,read,read,write,report):new api.MysqlRedisPoolStore(db,read,read,report);
+  const at=performance.now();let firstReadyMs;const ready=()=>{firstReadyMs??=ms(performance.now()-at);};
+  const action=()=>scenario==='state-fill-failed'?store.byIdentity(56,pools.slice(0,10),ready):store.adjacent(56,[a],ready);
+  const initial=Array.from({length:4},action);
+  const late=sleep(25).then(action);
+  const calls=await Promise.allSettled([...initial,late]),deliveredMs=ms(performance.now()-at);
+  await store.flushCacheFills?.();await Promise.allSettled([...jobs]);
+  const rows=calls.filter(r=>r.status==='fulfilled').map(r=>r.value);
+  results.push({scenario,firstReadyMs: firstReadyMs??null,deliveredMs,settledMs:ms(performance.now()-at),sql,fills,ttl:[...ttl],
+   rejected:calls.filter(r=>r.status==='rejected').length,counts:rows.map(r=>r.length),
+   hashes:rows.map(r=>createHash('sha256').update(api.stringifyCandidates(r)).digest('hex')),
+   originalObservedAt:rows.every(r=>r.every(p=>p.observedAt===123)),activity:store.activity(),reports});
+  await store.close();
+ }
+ const result={at:new Date().toISOString(),scope:'controlled real store code; fixture SQL 10ms, cache fill 100ms; four concurrent and one late same-key reader; no external network',pools:1000,results};
+ await writeFile(option('output','/tmp/muskswap-storage-synthetic.json'),JSON.stringify(result,null,2));
+ console.log(JSON.stringify(results.map(({scenario,firstReadyMs,deliveredMs,settledMs,sql,fills,rejected,counts})=>({scenario,firstReadyMs,deliveredMs,settledMs,sql,fills,rejected,counts}))));
 }
 async function quoteLocal(){
  const [{candidateChain,quoteDeployment},{CandidateService},{QuoteService},{PoolState,candidateRpc},{MemoryPoolStore},{SharedWork,rpcPriority},{ComputePool},{candidateApp},
@@ -497,6 +594,152 @@ async function fastCompare(){
  }}finally{await computer.close();closeSourceConnections();await save();}
  console.log(JSON.stringify({report:output,rows:report.rows.length,notWorse:report.rows.filter(r=>r.notWorse).length}));
 }
+// Read-only production catalog benchmark; only counts, classifications and hashes leave this process.
+async function quoteTail(){
+ const {createHash}=await import('node:crypto'),{gzipSync}=await import('node:zlib'),{createConnection}=await import('mysql2/promise');
+const start=performance.now(),at=()=>Math.round(performance.now()-start),ctx=new AsyncLocalStorage();
+const report={startedAt:new Date().toISOString(),events:[],searches:[],computes:[],sources:[]};
+const hash=s=>createHash('sha256').update(s).digest('hex').slice(0,16);
+let db,computer,work,api;
+try{
+ const release=await realpath(option('bundle-dir','/opt/muskswap-candidate/current/dist')),source=await readFile(release+'/server.mjs','utf8');
+ const stop=source.lastIndexOf('var mysql = process.env.CANDIDATE_MYSQL_URL;');if(stop<0)throw Error();
+ const names=['CandidateService','QuoteService','ProbeClient','AggregatorClient','PoolState','candidateRpc','candidateChain','quoteDeployment','MemoryPoolStore','SharedWork','ComputePool','candidateSources','closeSourceConnections','closeCandidateRpcs','QuoteQueue','quoteCost','candidateGroupIdentity','parseCandidates','stringifyCandidates','failureDetails','EMPTY_BOUNDARY','connectionScope','computeGroups','bindCandidatePools','eligible','recordId'];
+ const module=new vm.SourceTextModule(source.slice(0,stop)+'\nexport {'+names.join(',')+'};',{identifier:release+'/server.mjs',initializeImportMeta:m=>{m.url=pathToFileURL(release+'/server.mjs').href;}});
+ const modules=new Map();await module.link(async name=>{if(modules.has(name))return modules.get(name);const value=await import(name),keys=Object.keys(value);
+  const dependency=new vm.SyntheticModule(keys,function(){for(const key of keys)this.setExport(key,value[key]);});modules.set(name,dependency);return dependency;});
+ await module.evaluate();api=module.namespace;
+ const cfg=JSON.parse(await readFile('/etc/muskswap-candidate/runtime.json','utf8'));
+ if(cfg.CANDIDATE_UNISWAP_API_KEY)process.env.CANDIDATE_UNISWAP_API_KEY=cfg.CANDIDATE_UNISWAP_API_KEY;
+ const inputToken='0x55d398326f99059ff775485246999027b3197955',token=option('token','0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c');if(!/^0x[\da-f]{40}$/i.test(token))throw Error('INVALID_TOKEN');report.token=token;
+ const fixtureFile=option('tail-fixture','');
+ if(fixtureFile&&!/^\/tmp\/muskswap-quote-tail-validation\/[a-z0-9-]+\.json$/.test(fixtureFile))throw Error('INVALID_FIXTURE_PATH');
+ let fixture=fixtureFile?await readFile(fixtureFile,'utf8').then(api.parseCandidates,error=>{if(error.code!=='ENOENT')throw error;}):undefined;
+ let stored=[];
+ if(!fixture){
+ db=await createConnection({uri:cfg.CANDIDATE_MYSQL_URL,ssl:{ca:await readFile(cfg.CANDIDATE_MYSQL_CA),rejectUnauthorized:true},connectTimeout:3000});
+ const tokens=[...new Set([inputToken,token,...api.candidateChain(56).source.common].map(t=>t.toLowerCase()))],places=tokens.map(()=>'?').join(',');
+ const columns=fixtureFile?'p.body,s.body snapshot,s.observed_at observedAt':'p.body',join=fixtureFile?' LEFT JOIN candidate_pool_states s ON s.chain_id=p.chain_id AND s.pool_id=p.pool_id':'';
+ [stored]=await db.execute('SELECT /*+ MAX_EXECUTION_TIME(3000) */ '+columns+' FROM candidate_pools p'+join+' WHERE p.chain_id=56 AND p.token0 IN ('+places+') UNION SELECT '+columns+' FROM candidate_pools p'+join+' WHERE p.chain_id=56 AND p.token1 IN ('+places+')',[...tokens,...tokens]);
+ await db.end();db=undefined;
+ }
+ const store=new api.MemoryPoolStore(stored.length+10000);await store.put(56,stored.map(r=>({pool:api.parseCandidates(r.body),observedAt:0})));
+ report.catalogCount=stored.length;report.storage='READ_ONLY_SQL_IDENTITIES_WITH_PRIVATE_MEMORY_STORE';
+ const record=(code,details)=>{if(!/^[A-Za-z0-9_:.\-]+$/.test(code))return;
+  const row={kind:'report',at:at(),code};for(const k of ['reason','source','stage','recovery'])if(typeof details?.[k]==='string'&&/^[A-Za-z0-9_:.\-]+$/.test(details[k]))row[k]=details[k];
+  for(const k of ['status','rpcCode','groups','nodes','bytes','elapsedMs','pools','batchId','parentBatchId','attempt','page','cursor','completedGroups','preparationMs','rpcMs','probes','cacheHits','fullChecks','memoBytes'])if(typeof details?.[k]==='number')row[k]=details[k];report.events.push(row);};
+ work=new api.SharedWork(undefined,record);
+ const pinFixture=!process.argv.includes('--tail-latest');
+ const base=api.candidateRpc(56,cfg.CANDIDATE_RPC_56,work),rpc={...base,call:tx=>base.call(fixture&&pinFixture?{...tx,blockTag:undefined,blockNumber:BigInt(fixture.block)}:tx)},chain=api.candidateChain(56),state=new api.PoolState(chain,rpc);
+ computer=new api.ComputePool(2,pathToFileURL(option('worker','/opt/muskswap-candidate/current/dist/compute-worker.mjs')));
+ for(const method of ['compute','scope']){const original=computer[method].bind(computer);computer[method]=async(...args)=>{
+  const row={kind:method,at:at()};report.computes.push(row);try{return await original(...args);}finally{row.ms=at()-row.at;}};}
+ const sources=(input,c)=>api.candidateSources(input,c).map(source=>({...source,run:async(...args)=>{
+  const row={id:source.id,at:at()};report.sources.push(row);try{const r=await source.run(...args);row.pools=r.pools.length;row.routes=r.routes.length;return r;}finally{row.ms=at()-row.at;}}}));
+ const service=new api.CandidateService(chain,state,store,work,sources,record,undefined,computer);
+ const produce=service.stream.bind(service);
+ service.stream=(input,send,...rest)=>produce(input,e=>{
+  if(e.type==='end')report.events.push({kind:'sourceEnd',at:at(),complete:e.complete});
+  else if(e.groups.length)report.events.push({kind:'candidate',at:at(),...api.quoteCost(e.groups),pools:e.pools.length,keys:e.groups.map(api.candidateGroupIdentity)});return send(e);
+ },...rest);
+ const search=api.ProbeClient.prototype.search;
+ api.ProbeClient.prototype.search=async function(...args){
+  const row={id:report.searches.length+1,at:at(),...api.quoteCost(args[0].groups),pools:args[0].pools.length,keys:args[0].groups.map(api.candidateGroupIdentity),
+   sessionAgeMs:this.session.observedAt?Date.now()-this.session.observedAt:null,calls:[]};report.searches.push(row);
+  try{return await ctx.run(row,async()=>{const r=await search.apply(this,args);row.status=r.status;row.complete=r.evaluationComplete;return r;});}
+  catch(error){row.error=api.failureDetails(error).details;throw error;}finally{row.ms=at()-row.at;}
+ };
+ const call=api.ProbeClient.prototype.call;
+ api.ProbeClient.prototype.call=async function(...args){
+  const parent=ctx.getStore();if(!parent||args[2]!=='quote')return call.apply(this,args);
+  const [request,,,,,,memo]=args[3];
+  const row={at:at(),groups:request.groups.length,nodes:request.groups.reduce((n,g)=>n+g.nodes.length,0),legs:request.legs.length,
+   groupsHash:hash(api.stringifyCandidates(request.groups)),inputMemoHash:hash(memo),inputMemoBytes:(memo.length-2)/2,
+   fundingHash:hash(this.funding),fundingBytes:(this.funding.length-2)/2,block:args[8]?.toString()};parent.calls.push(row);
+  try{const r=await call.apply(this,args);Object.assign(row,{nextGroup:Number(r.nextGroup),probes:Number(r.probes),cacheHits:Number(r.cacheHits),fullChecks:Number(r.fullChecks),complete:r.evaluationComplete,
+    outputMemoHash:hash(r.memo),outputMemoBytes:(r.memo.length-2)/2,block:r.blockNumber.toString(),status:r.status});return r;}
+  catch(error){row.error=api.failureDetails(error).details;throw error;}finally{row.ms=at()-row.at;}
+ };
+ const recover=api.QuoteQueue.prototype.recover;
+ api.QuoteQueue.prototype.recover=function(job,error,deadline){const result=recover.call(this,job,error,deadline);
+  report.events.push({kind:'recover',at:at(),result,...api.failureDetails(error).details,...api.quoteCost(job.groups),remainingBudgetMs:deadline-Date.now(),pending:this.pending.size,retries:this.retries.length,active:this.active.size,completed:this.completed.size,failed:this.failed.size});return result;};
+ const artifacts=JSON.parse(await readFile(release+'/quote-probe.json','utf8'));
+ const account='0x1111111111111111111111111111111111111111';
+ const input={version:1,requestId:'isolated-btcb-tail',chainId:56,tokenIn:inputToken,tokenOut:token,amount:'10000000000000000000',exactOutput:false,maxHops:4,
+  first:api.EMPTY_BOUNDARY,last:api.EMPTY_BOUNDARY,knownPools:[],children:[],tokenDecimals:{[inputToken]:18,[token]:18},account,context:{recipient:account,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}};
+ if(fixtureFile&&!fixture){
+  // Historical snapshots build a fixed workload only; their timestamps are
+  // retained, not renewed or presented as fresh production cache hits.
+  const rows=stored.map(r=>({pool:api.parseCandidates(r.body),snapshot:r.snapshot?api.parseCandidates(r.snapshot):undefined,observedAt:Number(r.observedAt)}));
+  const scope=api.connectionScope(input,[],rows.map(r=>r.pool),chain),used=new Set(scope.known.map(api.recordId));
+  const active=rows.filter(r=>used.has(api.recordId(r.pool))&&api.eligible(r,input)).sort((a,b)=>api.recordId(a.pool).localeCompare(api.recordId(b.pool)));
+  const c={tokenIn:inputToken,tokenOut:token,wrappedNative:chain.profile.wrappedNative,maxHops:4n,first:input.first,last:input.last,
+   pools:active.map(r=>r.pool),snapshots:active.map(r=>r.snapshot),depths:active.map(r=>r.snapshot.depth),depthStates:active.map(r=>r.snapshot.state),
+   currencies:[],commonTokens:chain.source.common,liquidityFiltered:false,hasRoute:true,discoveryComplete:true,failures:[]};
+  const request={candidates:c,bindings:api.bindCandidatePools(c.pools,chain.deployment,{context:input.context}),amount:BigInt(input.amount),largestPoolIds:[],depthFiltered:true,context:input.context};
+  const observedAt=Math.min(...active.map(r=>r.observedAt)),groups=api.computeGroups({input,request,candidates:c,v2Fees:chain.profile.v2FeePips,
+   observedAt,expiresAt:observedAt+5000,hookRules:chain.hookFormulaRules,allowZeroLiquidityFallback:false,retainAlternatives:true});
+  fixture={input,pools:c.pools,groups,block:String(BigInt(await base.request({method:'eth_blockNumber'}))),catalogCount:stored.length,
+   oldestObservedAt:observedAt,newestObservedAt:Math.max(...active.map(r=>r.observedAt))};
+  await writeFile(fixtureFile,api.stringifyCandidates(fixture),{mode:0o600,flag:'wx'});
+ }
+ if(fixture){
+  report.storage=pinFixture?'HISTORICAL_SNAPSHOT_CANDIDATES_SAME_BLOCK_REAL_QUOTES':'HISTORICAL_SNAPSHOT_CANDIDATES_LATEST_REAL_QUOTES';report.catalogCount=fixture.catalogCount;
+  report.fixture={pools:fixture.pools.length,...api.quoteCost(fixture.groups),block:fixture.block,
+   groupsHash:hash(api.stringifyCandidates(fixture.groups)),oldestObservedAt:fixture.oldestObservedAt,newestObservedAt:fixture.newestObservedAt};
+ }
+ const producer=fixture?{stream:async(_r,send)=>{
+  await send({version:1,requestId:input.requestId,sequence:1,type:'candidates',pools:fixture.pools,groups:fixture.groups});
+  await send({version:1,requestId:input.requestId,sequence:2,type:'end',complete:true});
+ }}:service;
+ const quotes=new api.QuoteService(producer,new api.AggregatorClient(api.quoteDeployment(56),rpc),artifacts,fixture?false:undefined,record);
+ const timeout=Number(option('tail-timeout-ms','95000'));if(!Number.isInteger(timeout)||timeout<1000||timeout>180000)throw Error('INVALID_TAIL_TIMEOUT');
+ report.timeoutMs=timeout;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+ report.streamStartedMs=at();
+ try{await quotes.stream(input,async e=>{report.events.push({kind:e.type,at:at(),...(e.type==='quote'?{amountOut:e.quote.amountOut,routeId:e.routeId}:{}),...(e.type==='end'?{complete:e.complete,evaluationComplete:e.evaluationComplete,sourcesComplete:e.sourcesComplete,hasQuote:e.hasQuote}:{})});},controller.signal);}
+ finally{clearTimeout(timer);controller.abort();report.streamEndedMs=at();await service.flush();}
+}catch(error){report.fatal=api?api.failureDetails(error).details:{reason:'DIAGNOSTIC_SETUP_FAILED'};}
+finally{await db?.end();await computer?.close();if(api&&work)await api.closeCandidateRpcs(work);api?.closeSourceConnections();}
+report.finishedAt=new Date().toISOString();
+console.log(gzipSync(JSON.stringify(report)).toString('base64'));
+
+}
+// Same captured public identities/states, no config or network. Only this
+// synthetic fixture refreshes timestamps; it is not a live-cache benchmark.
+async function historyReplay(api,release,source){
+ const fixture=api.parseCandidates(await readFile(option('input',''),'utf8'));
+ const output=option('output','');if(!output)throw Error('OUTPUT_REQUIRED');
+ const digest=value=>createHash('sha256').update(api.stringifyCandidates(value)).digest('hex');
+ const report={at:new Date().toISOString(),bundleHash:createHash('sha256').update(source).digest('hex'),
+  scope:'Offline captured public pools; fresh fixture timestamps, history I/O 5ms and quote RPC 5ms stubs. Actual production service and two workers. No config, DB, RPC, HTTP or signing. This does not measure public/UI quote latency.',coverage:[],rows:[]};
+ for(const trace of fixture.traces){
+  const {input,known,hints}=trace.scopeTask,chain=api.candidateChain(input.chainId),deployment=api.quoteDeployment(input.chainId);
+  const scoped=api.connectionScope(input,hints,known,chain),groups=api.computeGroups(trace.groupTask);
+  report.coverage.push({token:trace.token,directoryPools:known.length,selectedPools:scoped.known.length,
+   selectedHash:digest(scoped.known.map(api.recordId).sort()),hintsHash:digest(scoped.hints),
+   groups:groups.length,groupsHash:digest(groups.map(api.candidateGroupIdentity).sort())});
+  const snapshots=new Map(trace.groupTask.candidates.pools.map((pool,i)=>[api.recordId(pool),trace.groupTask.candidates.snapshots[i]]));
+  const local=new api.MemoryPoolStore(20000),state=new api.PoolState(chain,{call:async()=>{throw Error('OFFLINE_RPC_DISABLED');}});
+  state.client.readPoolsWithIdentity=async(_identities,jobs)=>({identities:[],depths:jobs.map(j=>[0,0,j.ids.map(()=>undefined)])});
+  const computer=new api.ComputePool(2,pathToFileURL(release+'/compute-worker.mjs'));
+  const service=new api.CandidateService(chain,state,local,new api.SharedWork(),()=>[],()=>{},undefined,computer);
+  try{for(const round of ['initial','warm','concurrent-3']){
+   await local.put(input.chainId,known.map(pool=>({pool,observedAt:snapshots.has(api.recordId(pool))?Date.now():0,snapshot:snapshots.get(api.recordId(pool))})));
+   const observedAt=Date.now(),route={legs:api.historyLegs(trace.quote.plan,deployment),observedAt,expiresAt:observedAt+7*86400000};
+   const historyStore={historical:()=>new Promise(resolve=>setTimeout(()=>resolve([route,undefined]),5)),saveHistorical:async()=>{}};
+   const logs=[],events=[],quotes=new api.QuoteService(service,new api.AggregatorClient(deployment,{}),undefined,false,(code,details)=>logs.push({code,...details}),historyStore);
+   quotes.createClient=()=>({deployment,search:async()=>{await new Promise(resolve=>setTimeout(resolve,5));return {status:1,evaluationComplete:true,failures:[],prunedByK:false,liquidityFiltered:false,depthFiltered:false};}});
+   const start=performance.now(),count=round==='concurrent-3'?3:1;
+   await Promise.all(Array.from({length:count},(_,i)=>quotes.stream({...input,history:true,requestId:`offline-${round}-${i}`},e=>events.push({type:e.type,requestId:e.requestId,ms:ms(performance.now()-start)}),AbortSignal.timeout(10000))));
+   await service.flush();
+   report.rows.push({token:trace.token,round,count,historyMs:events.filter(e=>e.type==='history').map(e=>e.ms),
+    totalMs:ms(performance.now()-start),outcomes:logs.filter(r=>r.code==='HISTORY_READ'),activity:service.activity()});
+  }}finally{await computer.close();}
+ }
+ await writeFile(output,JSON.stringify(report,null,2));
+ console.log(JSON.stringify({check:'history-replay',rows:report.rows.length,coverage:report.coverage.map(({token,directoryPools,selectedPools,groups})=>({token,directoryPools,selectedPools,groups}))}));
+}
 const stopRpcTiming=process.argv.includes('--rpc-timing')?observeRpcHttp():()=>{};
-(process.argv.includes('--batch-replay')?batchReplay():process.argv.includes('--fast-compare')||process.argv.includes('--history-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
+(process.argv.includes('--quote-tail-server')?quoteTail():process.argv.includes('--batch-replay')?batchReplay():process.argv.includes('--fast-compare')||process.argv.includes('--history-compare')?fastCompare():process.argv.includes('--quote-replay')?quoteReplay():process.argv.includes('--quote-local')?quoteLocal():main())
  .catch(e=>{console.error(JSON.stringify({auditError:safeError(e)}));process.exitCode=1;}).finally(stopRpcTiming);

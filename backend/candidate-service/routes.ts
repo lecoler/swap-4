@@ -56,7 +56,7 @@ export function childAllows(edge:RouteEdge,c:Candidates,input:CandidateStreamReq
 
 /** Structural scope shared by pre-depth reads and final candidate construction. */
 export function connectedSequences(request:RouteSearchRequest,c:Candidates,input:CandidateStreamRequest,check:()=>void=()=>{}){
-  const edges=createRouteEdges(request),byPair=new Map<string,RouteEdge[]>(),adj=new Map<string,Set<Address>>();
+  const edges=createRouteEdges(request,check),byPair=new Map<string,RouteEdge[]>(),adj=new Map<string,Set<Address>>();
   for(const edge of edges){const l=edge.leg;
     check();
     if(!childAllows(edge,c,input))continue;
@@ -92,33 +92,36 @@ export function buildGroups(request:RouteSearchRequest,c:Candidates,input:Candid
   // disconnected positive edge is not a route; wraps and internal fixed edges
   // have no ordinary-pool snapshot and are not classified as zero liquidity.
   const liquid=sequences.map(s=>({...s,columns:s.columns.map(col=>col.filter(e=>{
+    check();
     if(e.poolIndex===undefined)return true;
     const p=c.pools[e.poolIndex],snapshot=c.snapshots?.[e.poolIndex];
     if(p.protocol===3&&snapshot)return (e.leg.tokenOut.toLowerCase()===p.key.currency0.toLowerCase()?snapshot.reserve0:snapshot.reserve1)>0n;
     return snapshot?.depth!==0n;
   }))})).filter(s=>s.columns.every(col=>col.length));
   const selected=liquid.length?liquid:allowZeroLiquidityFallback?sequences:[];
-  const used=[...new Map(selected.flatMap(s=>s.columns.flat()).map(e=>[legIdentity(e.leg),e])).values()];
-  const amounts=referenceAmounts(c,used,BigInt(input.amount),input.exactOutput);
+  const used=new Map<string,RouteEdge>();
+  for(const sequence of selected)for(const column of sequence.columns)for(const edge of column){check();used.set(legIdentity(edge.leg),edge);}
+  const amounts=referenceAmounts(c,[...used.values()],BigInt(input.amount),input.exactOutput,check);
   const shortlist=new Map<string,RouteEdge[]>();
   const select=(options:RouteEdge[])=>{
     check();
-    const key=options.map(e=>legIdentity(e.leg)).sort().join('|');
+    const key=options.map(e=>{check();return legIdentity(e.leg);}).sort().join('|');
     let selected=shortlist.get(key);
-    if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules,retainAlternatives);shortlist.set(key,selected);}
+    if(!selected){selected=selectLegPools(options,c,input,amounts,v2Fees,hookRules,retainAlternatives,check);shortlist.set(key,selected);}
     return selected;
   };
-  const result=selected.map(s=>packGroup(s.columns.map(select),s.currencies,input.exactOutput,observedAt,expiresAt));
+  const result=selected.map(s=>packGroup(s.columns.map(select),s.currencies,input.exactOutput,observedAt,expiresAt,check));
   // A short feasible route supplies EO's upper bound earlier. This changes order only.
   const swaps=(g:CandidateGroup)=>g.group.currencies.slice(1).filter((t,i)=>normal(t,c)!==normal(g.group.currencies[i],c)).length;
   return result.sort((a,b)=>swaps(a)-swaps(b));
 }
 
 function selectLegPools(options:RouteEdge[],c:Candidates,input:CandidateStreamRequest,amounts:Map<string,bigint>,
-  v2Fees:Readonly<Record<string,number>>,hookRules:HookFormulaRules,retainAlternatives=false):RouteEdge[]{
+  v2Fees:Readonly<Record<string,number>>,hookRules:HookFormulaRules,retainAlternatives=false,check:()=>void=()=>{}):RouteEdge[]{
   const eo=input.exactOutput;
   const unknownContext=input.context.finalTransferBps!==0||input.context.feeCollectionBps!==0||input.context.feePayoutBps!==0;
   const values=options.map(edge=>{
+    check();
     const amount=amounts.get((eo?edge.leg.tokenOut:edge.leg.tokenIn).toLowerCase());
     const p=edge.poolIndex===undefined?undefined:c.pools[edge.poolIndex];
     const value=amount===undefined||unknownContext?undefined:edge.leg.adapter===ZERO?amount:p&&edge.leg.context==='0x'?
@@ -133,6 +136,7 @@ function selectLegPools(options:RouteEdge[],c:Candidates,input:CandidateStreamRe
   // Equal integer estimates select a stable identity, not another pool branch.
   let winner:typeof values[number]|undefined;
   for(const v of values){
+    check();
     if(v.value===undefined)continue;
     if(!winner||(eo?v.value<winner.value!:v.value>winner.value!)||
       v.value===winner.value&&legIdentity(v.edge.leg)<legIdentity(winner.edge.leg))winner=v;
@@ -142,16 +146,17 @@ function selectLegPools(options:RouteEdge[],c:Candidates,input:CandidateStreamRe
   return values.filter(v=>v===winner||v.value===undefined).map(v=>v.edge);
 }
 
-function packGroup(columns:RouteEdge[][],currencies:Address[],eo:boolean,observedAt:number,expiresAt:number):CandidateGroup{
+function packGroup(columns:RouteEdge[][],currencies:Address[],eo:boolean,observedAt:number,expiresAt:number,check:()=>void):CandidateGroup{
   const legs:QuoteLeg[]=[],legIds=new Map<string,bigint>();
   const positions=(eo?[...columns].reverse():columns).map(col=>col.map(e=>{
+    check();
     const key=legIdentity(e.leg);let id=legIds.get(key);
     if(id===undefined){id=BigInt(legs.length);legs.push(e.leg);legIds.set(key,id);}return id;
   }));
   const compact:{leg:bigint;next:bigint[]}[]=[];let next:bigint[]=[];
   for(let step=positions.length-1;step>=0;step--){const children=next;next=[];
-    for(const leg of [...positions[step]].sort((a,b)=>Number(a-b))){next.push(BigInt(compact.length));compact.push({leg,next:children});}}
+    for(const leg of [...positions[step]].sort((a,b)=>Number(a-b))){check();next.push(BigInt(compact.length));compact.push({leg,next:children});}}
   const last=BigInt(compact.length-1);
-  const group={currencies,nodes:compact.reverse().map(n=>({leg:n.leg,next:n.next.map(x=>last-x)})),roots:next.map(x=>last-x)};
+  const group={currencies,nodes:compact.reverse().map(n=>{check();return {leg:n.leg,next:n.next.map(x=>{check();return last-x;})};}),roots:next.map(x=>last-x)};
   return {id:hash(currencies.map(t=>t.toLowerCase())),revision:hash([legs,group]),observedAt,expiresAt,legs,group};
 }

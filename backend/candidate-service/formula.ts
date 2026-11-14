@@ -12,7 +12,7 @@ export const hookRuleKey=(p:Pool)=>`${p.protocol}:${p.source}:${p.key.hooks}`.to
  * Spot conversion has no LP/service fee or price impact. Deeper same-pair input
  * reserves choose the reference price, never the winning execution pool.
  */
-export function referenceAmounts(c:Candidates,edges:readonly RouteEdge[],amount:bigint,eo:boolean):Map<string,bigint>{
+export function referenceAmounts(c:Candidates,edges:readonly RouteEdge[],amount:bigint,eo:boolean,check:()=>void=()=>{}):Map<string,bigint>{
   const normal=(token:string)=>(token.toLowerCase()===ZERO?c.wrappedNative:token).toLowerCase();
   type Spot={to:string;n:bigint;d:bigint;depth:bigint;id:string};
   const pairs=new Map<string,Map<string,Spot>>(),q96=1n<<96n,q192=q96*q96;
@@ -23,6 +23,7 @@ export function referenceAmounts(c:Candidates,edges:readonly RouteEdge[],amount:
     pairs.set(from,adj);
   };
   for(const e of edges){
+    check();
     if(e.poolIndex===undefined)continue;
     const p=c.pools[e.poolIndex],s=c.snapshots?.[e.poolIndex];if(!s||s.state!==1)continue;
     const from=normal(e.leg.tokenIn),to=normal(e.leg.tokenOut);if(from===to)continue;
@@ -43,6 +44,7 @@ export function referenceAmounts(c:Candidates,edges:readonly RouteEdge[],amount:
   while(frontier.length){
     const proposals=new Map<string,bigint[]>();
     for(const from of frontier)for(const p of pairs.get(from)?.values()??[]){
+      check();
       if(result.has(p.to))continue;
       const value=result.get(from)!*p.n/p.d;if(value<=0n||value>=1n<<256n)continue;
       const values=proposals.get(p.to)??[];values.push(value);proposals.set(p.to,values);

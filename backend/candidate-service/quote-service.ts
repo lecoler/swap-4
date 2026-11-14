@@ -1,6 +1,5 @@
 import { AggregatorClient, betterRouteQuote, planStructure, stableHash, type TimedSearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
-import { candidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import type { CandidateQuoteGroup, CandidateStreamRequest, LayeredCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { encodeQuote, type QuoteStreamEvent } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-wire';
 import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -17,6 +16,9 @@ import { candidateChain } from './chains';
 import { QuoteQueue, quoteCost } from './quote-queue';
 import { reportFailure, type Reporter } from './diagnostics';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
+import { LayeredGraphCache } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-preparation';
+import type { LayeredPageProgress } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-client';
+import type { QuoteJob } from './quote-queue';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
@@ -31,6 +33,11 @@ export class QuoteService {
     let sequence = 0, done = false, fastDone=!fastQuote, sourcesComplete = false, evaluationComplete = true, sourceFailed = false;
     let wake: (() => void) | undefined, winner: RouteQuote | undefined, winnerAt = 0;
     const queue=new QuoteQueue(),pools = new Map<string, Pool>();
+    let poolSnapshot:Pool[]|undefined;
+    const addPools=(rows:readonly Pool[])=>{for(const pool of rows){
+      const key=`${pool.source.toLowerCase()}:${poolIdentity(pool)}`;
+      if(pools.get(key)!==pool){pools.set(key,pool);poolSnapshot=undefined;}
+    }};
     const retryDeadline=Date.now()+candidateTiming(input.chainId).roundMs;
     const report=(code:string,error:unknown)=>reportFailure(this.report,code,error,{chainId:input.chainId,requestId:input.requestId});
     const controller = new AbortController(), cancel = () => { controller.abort();notify(); };
@@ -45,10 +52,16 @@ export class QuoteService {
       historyReported=true;
       this.report('HISTORY_READ',{chainId:input.chainId,requestId:input.requestId,reason,elapsedMs:Math.round(performance.now()-historyStarted)});
     };
-    const prepare = { context: input.context, account: input.account };
+    const prepare = { context: input.context, account: input.account,layeredGraph:new LayeredGraphCache() };
     const selection=(groups:CandidateQuoteGroup[]):LayeredCandidates=>({kind:'layered',tokenIn:input.tokenIn,tokenOut:input.tokenOut,
       wrappedNative:getAggregatorProfile(input.chainId).wrappedNative,maxHops:BigInt(input.maxHops),first:input.first,last:input.last,
-      pools:[...pools.values()],groups,sourcesComplete});
+      pools:poolSnapshot??=([...pools.values()]),groups,sourcesComplete});
+    const pageProgress=(job:Pick<QuoteJob,'id'|'parentId'|'attempt'>)=>(page:LayeredPageProgress)=>{
+      queue.complete(page.completed);
+      const {completed,...timing}=page;
+      this.report('QUOTE_BATCH_PAGE',{reason:'PROGRESS',chainId:input.chainId,requestId:input.requestId,
+        batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,completedGroups:completed.length,...timing});
+    };
     // Two producers may finish together. Serialize comparison and writes, not RPC.
     let publishing=Promise.resolve();
     const publish = (result: TimedSearchResult) => {
@@ -117,12 +130,12 @@ export class QuoteService {
     });
     const fastWork=discovered.then(async value=>{
       if(!value||!current()||fastSignal.aborted)return [];
-      for(const pool of value.pools)pools.set(`${pool.source.toLowerCase()}:${poolIdentity(pool)}`,pool);
+      addPools(value.pools);
       if(value.result&&!this.artifacts){
         // Comparison tools without an execution overlay may reuse the quoted
         // result. Production must check execution before publishing or marking
         // this route complete; a mathematical quote is not execution evidence.
-        const unquoted=value.groups.some(group=>!queue.completed.has(candidateGroupIdentity(group)));
+        const unquoted=value.groups.some(group=>!queue.completed.has(queue.identity(group)));
         queue.complete(value.groups);
         if(unquoted)await publish(value.result);
       }else{
@@ -130,7 +143,8 @@ export class QuoteService {
         if(groups.length){
           try{
             const result=await rpcSignal.run(fastSignal,()=>rpcPriority.run(new WorkPriority(!winner),()=>
-              this.createClient().search(selection(groups),BigInt(input.amount),input.exactOutput,prepare,()=>current()&&!fastSignal.aborted,publish)));
+              this.createClient().search(selection(groups),BigInt(input.amount),input.exactOutput,
+                {...prepare,onLayeredPage:pageProgress({id:0,attempt:0})},()=>current()&&!fastSignal.aborted,publish)));
             await publish(result);
             if(result.evaluationComplete)queue.complete(groups);else queue.release(groups);
           }catch(error){
@@ -151,37 +165,57 @@ export class QuoteService {
       if (!current()) return;
       if (event.type === 'end') sourcesComplete = event.complete;
       else {
-        for (const pool of event.pools) pools.set(`${pool.source.toLowerCase()}:${poolIdentity(pool)}`, pool);
+        addPools(event.pools);
         queue.add(event.groups);
       }
       notify();
-    }, controller.signal,true,supplement).catch(error => { if(current()){sourceFailed = true;report('SOURCE_PREPARATION_FAILED',error);} }).finally(() => { done = true;notify(); });
-    try {
-      while (current()) {
-        const job=queue.take();
-        if (job) {
+    }, controller.signal,true,supplement,queue.identity).catch(error => { if(current()){sourceFailed = true;report('SOURCE_PREPARATION_FAILED',error);} }).finally(() => { done = true;notify(); });
+    // Two independent clients overlap RPC without a new admission queue or
+    // batching delay. Their funding/memo state must never be shared.
+    const available=[client,this.createClient()],running=new Set<Promise<void>>();
+    const launch=(job:QuoteJob,worker:AggregatorClient)=>{
+      const started=performance.now();
+      const task=(async()=>{
           const {groups}=job;
           try {
             const result = await rpcSignal.run(controller.signal,()=>rpcPriority.run(new WorkPriority(!winner),() =>
-              client.search(selection(groups), BigInt(input.amount), input.exactOutput, prepare, current, publish)));
+              worker.search(selection(groups), BigInt(input.amount), input.exactOutput,
+                {...prepare,onLayeredPage:pageProgress(job)}, current, publish)));
             await publish(result);
             if(result.evaluationComplete)queue.complete(groups);
             else {
               // No-progress/return-budget exhaustion is not completed coverage.
               const error=Error('QUOTE_BATCH_INCOMPLETE');
               const recovery=queue.recover(job,error,retryDeadline);
-              reportFailure(this.report,'QUOTE_BATCH_INCOMPLETE',error,{chainId:input.chainId,requestId:input.requestId,...quoteCost(groups),recovery});
+              reportFailure(this.report,'QUOTE_BATCH_INCOMPLETE',error,{chainId:input.chainId,requestId:input.requestId,
+                batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,...quoteCost(groups),recovery});
             }
           } catch (error) {
-            if (!current()) break;
+            if (!current()) return;
             const recovery=queue.recover(job,error,retryDeadline);
-            reportFailure(this.report,'QUOTE_SEARCH_FAILED',error,{chainId:input.chainId,requestId:input.requestId,...quoteCost(groups),recovery});
+            reportFailure(this.report,'QUOTE_SEARCH_FAILED',error,{chainId:input.chainId,requestId:input.requestId,
+              batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,...quoteCost(groups),recovery,
+              completedGroups:groups.filter(g=>queue.completed.has(queue.identity(g))).length});
           }
-          continue;
+      })().finally(()=>{
+        available.push(worker);running.delete(task);
+        if(current())this.report('QUOTE_BATCH_FINISHED',{reason:'SETTLED',chainId:input.chainId,requestId:input.requestId,
+          batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,elapsedMs:Math.round(performance.now()-started),
+          ...quoteCost(job.groups),completedGroups:job.groups.filter(g=>queue.completed.has(queue.identity(g))).length});
+        notify();
+      });
+      running.add(task);
+    };
+    try {
+      while (current()) {
+        while(available.length&&current()){
+          const job=queue.take();if(!job)break;
+          launch(job,available.shift()!);
         }
-        if (done&&fastDone&&!queue.waiting) break;
+        if (done&&fastDone&&!queue.waiting&&!running.size) break;
         await new Promise<void>(resolve => {
-          const timer=queue.delay===undefined?undefined:setTimeout(()=>notify(),queue.delay);
+          const delay=available.length?queue.delay:undefined;
+          const timer=delay===undefined?undefined:setTimeout(()=>notify(),delay);
           wake=()=>{clearTimeout(timer);resolve();};if (!current()) notify();
         });
       }

@@ -8,6 +8,8 @@ import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggrega
 import { computeV2PoolAddress,orderedTokens } from '../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Candidates,Pool } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { CandidateStreamRequest } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { FailureDetails } from '../diagnostics';
+import { setTimeout as delay } from 'node:timers/promises';
 
 function fixture(chainId:number,exactOutput=false):ComputeTask{
  const chain=candidateChain(chainId),source=chain.profile.sources.v2Sources[0].factory;
@@ -75,4 +77,139 @@ test('repeated worker boot failure closes the pool and notifies the process supe
  assert.equal(fatal,1);
  await assert.rejects(pool.compute('closed',fixture(56),new AbortController().signal),/CLOSED/);
  await pool.close();
+});
+
+test('large scope inputs observe cancellation before binding and encoding the entire pool list',()=>{
+  const original=fixture(56),known=Array.from({length:1000},()=>original.candidates.pools[0]);
+  known.push({...known[0],source:'0x0000000000000000000000000000000000000001'});
+  let checks=0;
+  assert.throws(()=>computeScope({input:original.input,hints:[],known},()=>{
+    if(++checks===10)throw Error('COMPUTE_CANCELLED');
+  }),/COMPUTE_CANCELLED/);
+  const task=fixture(56),pool=task.candidates.pools[0];
+  task.candidates.pools=Array.from({length:1000},()=>pool);
+  task.request.bindings=Array.from({length:1000},()=>task.request.bindings[0]);
+  task.candidates.pools=[...task.candidates.pools,{...pool,get pool():Pool['pool']{throw Error('encoded after cancellation');}}];
+  task.request.bindings=[...task.request.bindings,task.request.bindings[0]];checks=0;
+  assert.throws(()=>computeGroups(task,()=>{if(++checks===10)throw Error('COMPUTE_CANCELLED');}),/COMPUTE_CANCELLED/);
+});
+
+// Controlled worker faults run only in this test process, without network,
+// credentials or changes to the production 5 s task / 1 s cancellation budgets.
+const lifecycleWorker=new URL('data:text/javascript,'+encodeURIComponent(`
+  import {parentPort} from 'node:worker_threads';
+  import {getHeapStatistics} from 'node:v8';
+  parentPort.postMessage({type:'memory',sample:{at:Date.now(),heapUsedBytes:process.memoryUsage().heapUsed,
+    heapLimitBytes:getHeapStatistics().heap_size_limit}});
+  parentPort.on('message',({id,task})=>{
+    const mode=task.value.input.requestId;
+    if(mode==='hang')return;
+    if(mode==='crash')throw Object.assign(Error('private provider message must never be logged'),{code:'UNTRUSTED_CODE'});
+    if(mode==='exit')process.exit(7);
+    if(mode==='oom'){const retained=[];for(;;)retained.push(new Array(128*1024).fill(1));}
+    if(mode==='held')Atomics.wait(new Int32Array(task.value.gate),0,0);
+    setTimeout(()=>parentPort.postMessage({id,result:[]}),mode==='delay'?1300:0);
+  });
+`));
+function controlled(mode:string){const task=fixture(56);task.input.requestId=mode;return task;}
+async function until(predicate:()=>boolean,timeout=4000){
+  const start=Date.now();while(!predicate()){assert.ok(Date.now()-start<timeout,'worker recovery deadline');await delay(10);}
+}
+
+test('repeated forced cancellation and interleaved healthy work never exhaust worker recovery',async()=>{
+  let fatal=0;const logs:{code:string;details?:FailureDetails}[]=[];
+  const pool=new ComputePool(1,lifecycleWorker,256,()=>fatal++,(code,details)=>logs.push({code,details}));
+  const pid=process.pid;
+  try{
+    await until(()=>pool.activity().memory.length===1);
+    for(let round=0;round<6;round++){
+      const control=new AbortController(),pending=pool.compute(`cancel:${round}`,controlled('hang'),control.signal);
+      const rejected=assert.rejects(pending,/COMPUTE_CANCELLED/);control.abort();await rejected;
+      await until(()=>logs.filter(l=>l.code==='COMPUTE_WORKER_EXIT').length===round+1);
+      for(let i=0;i<10;i++)assert.deepEqual(await pool.compute(`healthy:${i}`,controlled('ok'),new AbortController().signal),[]);
+    }
+    const exits=logs.filter(l=>l.code==='COMPUTE_WORKER_EXIT');
+    assert.equal(fatal,0);assert.equal(process.pid,pid);
+    assert.ok(exits.every(l=>l.details?.reason==='CANCELLED'&&l.details.exitCode===1&&l.details.consecutiveFailures===0&&l.details.recovery==='REPLACE_WORKER'));
+    assert.ok(exits.every(l=>l.details!.cancelWaitMs!>=900&&l.details!.heapUsedBytes!>0));
+    assert.equal(pool.activity().running,0);assert.equal(pool.activity().queued,0);
+  }finally{await pool.close();}
+});
+
+test('five real task timeouts recycle only the stuck worker without restarting the pool',async()=>{
+  let fatal=0;const exits:FailureDetails[]=[];
+  const pool=new ComputePool(2,lifecycleWorker,256,()=>fatal++,(code,d)=>{if(code==='COMPUTE_WORKER_EXIT')exits.push(d!);});
+  try{
+    await until(()=>pool.activity().memory.length===2);
+    for(let round=0;round<5;round++){
+      const started=Date.now(),pending=pool.compute(`timeout:${round}`,controlled('hang'),new AbortController().signal);
+      const timeout=assert.rejects(pending,/COMPUTE_TIMEOUT/);
+      // The other worker remains available while this job is stuck.
+      assert.deepEqual(await pool.compute(`parallel:${round}`,controlled('ok'),new AbortController().signal),[]);
+      await timeout;assert.ok(Date.now()-started>=4900);
+      await until(()=>exits.length===round+1);
+    }
+    assert.equal(fatal,0);assert.ok(exits.every(e=>e.reason==='TIMEOUT'&&e.consecutiveFailures===0&&e.runMs!>=5900));
+    assert.deepEqual(await pool.compute('after-timeouts',controlled('ok'),new AbortController().signal),[]);
+  }finally{await pool.close();}
+});
+
+test('worker exceptions and nonzero exits recover once, keep another task alive and reset after success',async()=>{
+  let fatal=0;const exits:FailureDetails[]=[];
+  const pool=new ComputePool(2,lifecycleWorker,256,()=>fatal++,(code,d)=>{if(code==='COMPUTE_WORKER_EXIT')exits.push(d!);});
+  try{
+    await until(()=>pool.activity().memory.length===2);
+    const gate=new Int32Array(new SharedArrayBuffer(4));
+    const other=pool.compute('unaffected',Object.assign(controlled('held'),{gate:gate.buffer}),new AbortController().signal);
+    for(let i=0;i<6;i++){
+      const error=assert.rejects(pool.compute(`crash:${i}`,controlled(i===5?'exit':'crash'),new AbortController().signal),/COMPUTE_WORKER_FAILED/);
+      await error;await until(()=>exits.length===i+1);
+      assert.deepEqual(await pool.compute(`recovered:${i}`,controlled('ok'),new AbortController().signal),[]);
+    }
+    Atomics.store(gate,0,1);Atomics.notify(gate,0);assert.deepEqual(await other,[]);assert.equal(fatal,0);
+    assert.ok(exits.every(e=>e.consecutiveFailures===1&&e.recovery==='REPLACE_WORKER'));
+    assert.equal(exits[0].reason,'UNCAUGHT_EXCEPTION');assert.equal(exits[0].errorCode,'WORKER_ERROR');
+    assert.equal(exits.at(-1)!.reason,'UNEXPECTED_EXIT');assert.equal(exits.at(-1)!.exitCode,7);
+    assert.ok(!JSON.stringify(exits).includes('private provider'));
+  }finally{await pool.close();}
+});
+
+test('a repeatedly failing lane is isolated while the healthy lane completes and restores capacity',async()=>{
+  let fatal=0;const exits:FailureDetails[]=[];
+  const pool=new ComputePool(2,lifecycleWorker,256,()=>fatal++,(code,d)=>{if(code==='COMPUTE_WORKER_EXIT')exits.push(d!);});
+  try{
+    await until(()=>pool.activity().memory.length===2);
+    const gate=new Int32Array(new SharedArrayBuffer(4));
+    const healthy=pool.compute('healthy-delay',Object.assign(controlled('held'),{gate:gate.buffer}),new AbortController().signal);
+    for(let i=0;i<4;i++){
+      await assert.rejects(pool.compute(`broken:${i}`,controlled('crash'),new AbortController().signal),/COMPUTE_WORKER_FAILED/);
+      await until(()=>exits.length===i+1);
+    }
+    assert.equal(exits.at(-1)!.recovery,'ISOLATE_SLOT');assert.equal(pool.activity().workers,1);assert.equal(fatal,0);
+    Atomics.store(gate,0,1);Atomics.notify(gate,0);await healthy;await until(()=>pool.activity().memory.length===2);
+    assert.equal(pool.activity().workers,2);assert.equal(fatal,0);
+  }finally{await pool.close();}
+});
+
+test('an uncloneable task never arms a kill timer on the next task',async()=>{
+  let fatal=0;const pool=new ComputePool(1,lifecycleWorker,256,()=>fatal++);
+  try{
+    const invalid=controlled('ok');Object.assign(invalid,{invalid:()=>{}});
+    await assert.rejects(pool.compute('invalid',invalid,new AbortController().signal),/COMPUTE_INPUT_INVALID/);
+    assert.deepEqual(await pool.compute('next',controlled('delay'),new AbortController().signal),[]);assert.equal(fatal,0);
+  }finally{await pool.close();}
+});
+
+test('one worker reaching its heap limit is diagnosed and replaced without closing the service pool',async()=>{
+  let fatal=0;const exits:FailureDetails[]=[];
+  const pool=new ComputePool(2,lifecycleWorker,256,()=>fatal++,(code,d)=>{if(code==='COMPUTE_WORKER_EXIT')exits.push(d!);});
+  try{
+    await until(()=>pool.activity().memory.length===2);
+    const failed=assert.rejects(pool.compute('worker-oom',controlled('oom'),new AbortController().signal),/COMPUTE_WORKER_FAILED/);
+    assert.deepEqual(await pool.compute('parallel-oom',controlled('ok'),new AbortController().signal),[]);
+    await failed;await until(()=>exits.length===1);
+    assert.equal(exits[0].reason,'OUT_OF_MEMORY');assert.equal(exits[0].errorCode,'ERR_WORKER_OUT_OF_MEMORY');
+    assert.deepEqual(await pool.compute('after-oom',controlled('ok'),new AbortController().signal),[]);
+    await until(()=>pool.activity().memory.length===2);assert.equal(fatal,0);
+  }finally{await pool.close();}
 });

@@ -1,6 +1,6 @@
 import { encodeAbiParameters, encodeFunctionData, decodeFunctionResult, parseAbiParameters, type Abi, type Address, type Hex } from 'viem';
-import { AggregatorClient, bindCandidatePools, type QuotePreparation } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { createRouteEdges } from '../../src/ecosystems/evm/domains/swap-aggregator/route-enumeration';
+import { AggregatorClient, type QuotePreparation } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { prepareLayeredGraph,type LayeredGraph } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-preparation';
 import type { LayeredCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { QuoteLeg } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
@@ -10,11 +10,9 @@ const FUNDING = parseAbiParameters('(address token,(address tokenIn,address toke
 const ZERO = '0x0000000000000000000000000000000000000000';
 /** Funding templates do not rank/prune quote routes. Missing funding is unknown.
  * Only known pool identities participate; no token storage slots are guessed. */
-export function probeFunding(selection: LayeredCandidates, client: AggregatorClient, prepare: QuotePreparation): Hex {
-  const edges = createRouteEdges({ candidates: selection, bindings: bindCandidatePools(selection.pools, client.deployment, prepare),
-    amount: 1n, largestPoolIds: [], depthFiltered: false, context: prepare.context });
+function fundingPaths(edges:LayeredGraph['edges']){
   const outgoing = new Map<string, QuoteLeg[]>();
-  for (const {leg} of edges.sort((a,b) => a.leg.protocol-b.leg.protocol)) {
+  for (const {leg} of [...edges].sort((a,b) => a.leg.protocol-b.leg.protocol)) {
     const rows=outgoing.get(leg.tokenIn.toLowerCase())??[];rows.push(leg);outgoing.set(leg.tokenIn.toLowerCase(),rows);
   }
   const paths=new Map<string,QuoteLeg[]>([[ZERO,[]]]), queue=[ZERO];
@@ -26,6 +24,13 @@ export function probeFunding(selection: LayeredCandidates, client: AggregatorCli
       if(paths.has(key))continue;paths.set(key,[...prefix,leg]);queue.push(key);
     }
   }
+  return paths;
+}
+export function probeFunding(selection: LayeredCandidates, client: AggregatorClient, prepare: QuotePreparation): Hex {
+  const graph=prepare.layeredGraph?.get(selection,client.deployment,prepare)??prepareLayeredGraph(selection,client.deployment,prepare);
+  return encodeFunding(selection,fundingPaths(graph.edges));
+}
+function encodeFunding(selection:LayeredCandidates,paths:Map<string,QuoteLeg[]>):Hex{
   const tokens=new Set(selection.groups.flatMap(g=>g.legs.map(l=>l.tokenIn.toLowerCase())));
   return encodeAbiParameters(FUNDING,[[...paths].filter(([token,path])=>tokens.has(token)&&path.length)
     .map(([token,path])=>({token:token as Address,path}))]);
@@ -36,11 +41,19 @@ export function probeFunding(selection: LayeredCandidates, client: AggregatorCli
 export class ProbeClient extends AggregatorClient {
   private funding: Hex=encodeAbiParameters(FUNDING,[[]]);
   private session:NonNullable<QuotePreparation['layeredSession']>={memo:'0x',observedAt:0};
+  private preparedFunding?:{graph:LayeredGraph;paths:Map<string,QuoteLeg[]>};
   constructor(deployment: AggregatorClient['deployment'],rpc: AggregatorClient['rpc'],private artifacts: ProbeArtifacts) { super(deployment,rpc); }
   async search(...args: Parameters<AggregatorClient['search']>): ReturnType<AggregatorClient['search']> {
+    const started=performance.now();
     const [selection,,,prepare]=args;
-    if ('kind' in selection && selection.kind==='layered') this.funding=probeFunding(selection,this,prepare);
-    return super.search(args[0],args[1],args[2],{...prepare,layeredSession:this.session},args[4],args[5]);
+    if ('kind' in selection && selection.kind==='layered') {
+      const graph=prepare.layeredGraph?.get(selection,this.deployment,prepare)??prepareLayeredGraph(selection,this.deployment,prepare);
+      if(this.preparedFunding?.graph!==graph)this.preparedFunding={graph,paths:fundingPaths(graph.edges)};
+      this.funding=encodeFunding(selection,this.preparedFunding.paths);
+    }
+    const fundingMs=performance.now()-started;
+    return super.search(args[0],args[1],args[2],{...prepare,layeredSession:this.session,
+      onLayeredPage:prepare.onLayeredPage?row=>prepare.onLayeredPage!({...row,preparationMs:row.preparationMs+(row.page===1?fundingMs:0)}):undefined},args[4],args[5]);
   }
   async call<T>(address: Address,abi: Abi,functionName: string,args: readonly unknown[],account?: Address,value=0n,gas=50_000_000n,blockNumber?:bigint):Promise<T>{
     const target=this.deployment.contracts.LayeredPathQuoter;

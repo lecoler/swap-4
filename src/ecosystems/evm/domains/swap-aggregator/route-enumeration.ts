@@ -16,7 +16,7 @@ export const matchesBoundary = (e: Edge, b: Boundary) => same(e.id, boundaryIden
 const matches = matchesBoundary;
 
 /** Enumerates complete forward routes locally; fees and segment construction stay in the quoter. */
-export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
+export function createRouteEdges(request: RouteSearchRequest, check: () => void = () => {}): RouteEdge[] {
   const { candidates: c, bindings } = request;
   if (bindings.length !== c.pools.length || c.maxHops <= 0n) throw new Error('AGGREGATOR_INVALID_ROUTE_INPUT');
   if (same(c.tokenIn, c.tokenOut)) return [];
@@ -29,6 +29,7 @@ export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
     if (!seenEdges.has(identity)) { seenEdges.add(identity); edges.push(edge); }
   };
   for (let i = 0; i < c.pools.length; i++) {
+    check();
     const pool = c.pools[i], binding = bindings[i], id = poolIdentity(pool);
     for (const reverse of [false, true]) {
       const data = pool.protocol === 0 ? encodeAbiParameters(parseAbiParameters('address'), [pool.pool])

@@ -30,12 +30,11 @@ for(const chainId of [1,56,8453,42161,196,4663]){
 await readyCandidateRpcs(work);
 const probeArtifacts=JSON.parse(await readFile(new URL('./quote-probe.json',import.meta.url),'utf8')) as ProbeArtifacts;
 const computer=new ComputePool(2,undefined,256,()=>{
-  console.error('COMPUTE_POOL_FAILED');
-  // Exhausted worker recovery is a service failure. Let systemd restart the
-  // process instead of continuing to advertise a healthy, unusable pool.
+  logReport('COMPUTE_POOL_FAILED',{reason:'ALL_WORKERS_UNRECOVERABLE'});
+  // Only an entirely unusable pool hands recovery to systemd.
   setTimeout(()=>process.exit(1),5000).unref();
   void app.close().finally(()=>process.exit(1));
-});
+},logReport);
 const serviceKey=(chainId:number,metric:boolean)=>`${chainId}:${metric&&!!candidateChain(chainId).deployment.metric}`;
 const resolve=(chainId:number,metric=false)=>{
   const key=serviceKey(chainId,metric);let service=services.get(key);if(service)return service;

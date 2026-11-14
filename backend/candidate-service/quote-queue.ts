@@ -1,4 +1,4 @@
-import { candidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { createCandidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import type { CandidateQuoteGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { failureDetails } from './diagnostics';
 
@@ -45,8 +45,10 @@ export function splitQuoteGroup(input:CandidateQuoteGroup):CandidateQuoteGroup[]
   });
 }
 
-export interface QuoteJob {groups:CandidateQuoteGroup[];attempt:number;readyAt:number}
+export interface QuoteJob {id:number;parentId?:number;groups:CandidateQuoteGroup[];attempt:number;readyAt:number}
 export class QuoteQueue {
+  readonly identity = createCandidateGroupIdentity();
+  private serial=0;
   readonly completed=new Set<string>();
   readonly failed=new Set<string>();
   private active=new Set<string>();
@@ -54,20 +56,20 @@ export class QuoteQueue {
   private pending=new Map<string,CandidateQuoteGroup>();
   private retries:QuoteJob[]=[];
   private known(key:string){return this.completed.has(key)||this.active.has(key)||this.expanded.has(key)||this.failed.has(key);}
-  add(groups:readonly CandidateQuoteGroup[]){for(const group of groups){const key=candidateGroupIdentity(group);if(!this.known(key))this.pending.set(key,group);}}
+  add(groups:readonly CandidateQuoteGroup[]){for(const group of groups){const key=this.identity(group);if(!this.known(key))this.pending.set(key,group);}}
   claim(groups:readonly CandidateQuoteGroup[]){
     const claimed:CandidateQuoteGroup[]=[];
-    for(const group of groups){const key=candidateGroupIdentity(group);if(this.known(key))continue;this.active.add(key);this.pending.delete(key);claimed.push(group);}
+    for(const group of groups){const key=this.identity(group);if(this.known(key))continue;this.active.add(key);this.pending.delete(key);claimed.push(group);}
     return claimed;
   }
-  complete(groups:readonly CandidateQuoteGroup[]){for(const group of groups){const key=candidateGroupIdentity(group);this.active.delete(key);this.pending.delete(key);this.failed.delete(key);this.completed.add(key);}}
-  release(groups:readonly CandidateQuoteGroup[]){for(const group of groups)this.active.delete(candidateGroupIdentity(group));this.add(groups);}
+  complete(groups:readonly CandidateQuoteGroup[]){for(const group of groups){const key=this.identity(group);this.active.delete(key);this.pending.delete(key);this.failed.delete(key);this.completed.add(key);}}
+  release(groups:readonly CandidateQuoteGroup[]){for(const group of groups)this.active.delete(this.identity(group));this.add(groups);}
   take():QuoteJob|undefined{
     const now=Date.now(),index=this.retries.findIndex(job=>job.readyAt<=now);
     if(index>=0){
       const job=this.retries.splice(index,1)[0];
       // Reserved during backoff so another source cannot bypass Retry-After.
-      job.groups=job.groups.filter(g=>!this.completed.has(candidateGroupIdentity(g)));
+      job.groups=job.groups.filter(g=>!this.completed.has(this.identity(g)));
       if(job.groups.length)return job;
       return this.take();
     }
@@ -78,22 +80,28 @@ export class QuoteQueue {
       if(groups.length&&(nodes+cost.nodes>NODE_BUDGET||bytes+cost.bytes>BYTE_BUDGET))break;
       groups.push(group);nodes+=cost.nodes;bytes+=cost.bytes;
     }
-    if(groups.length)return {groups:this.claim(groups),attempt:0,readyAt:now};
+    if(groups.length)return {id:++this.serial,groups:this.claim(groups),attempt:0,readyAt:now};
   }
-  recover(job:QuoteJob,error:unknown,retryDeadline:number):'split'|'retry'|'failed'{
+  recover(job:QuoteJob,error:unknown,retryDeadline:number):'split'|'retry'|'failed'|'complete'{
+    // Successful pages commit immediately. Recovery owns only the unfinished
+    // suffix, including when the next page throws instead of returning a cursor.
+    const originalSize=job.groups.length;
+    job={...job,groups:job.groups.filter(g=>!this.completed.has(this.identity(g)))};
+    if(!job.groups.length)return 'complete';
     const kind=failureDetails(error);
     if(kind.split){
-      const pieces=job.groups.length>1?[job.groups.slice(0,Math.ceil(job.groups.length/2)),job.groups.slice(Math.ceil(job.groups.length/2))]:
+      const resumed=job.groups.length<originalSize;
+      const pieces=resumed?[job.groups]:job.groups.length>1?[job.groups.slice(0,Math.ceil(job.groups.length/2)),job.groups.slice(Math.ceil(job.groups.length/2))]:
         splitQuoteGroup(job.groups[0])?.map(g=>[g]);
       if(pieces){
-        for(const group of job.groups){const key=candidateGroupIdentity(group);this.active.delete(key);if(job.groups.length===1)this.expanded.add(key);}
-        for(const part of pieces){const groups=this.claim(part);if(groups.length)this.retries.push({groups,attempt:job.attempt,readyAt:Date.now()});}
+        for(const group of job.groups){const key=this.identity(group);this.active.delete(key);if(!resumed&&job.groups.length===1)this.expanded.add(key);}
+        for(const part of pieces){const groups=this.claim(part);if(groups.length)this.retries.push({id:++this.serial,parentId:job.id,groups,attempt:job.attempt,readyAt:Date.now()});}
         return 'split';
       }
     }
     const readyAt=Date.now()+kind.retryAfterMs;
     if(kind.retry&&job.attempt<1&&readyAt<retryDeadline){this.retries.push({...job,attempt:job.attempt+1,readyAt});return 'retry';}
-    for(const group of job.groups){const key=candidateGroupIdentity(group);this.active.delete(key);if(!this.completed.has(key))this.failed.add(key);}
+    for(const group of job.groups){const key=this.identity(group);this.active.delete(key);if(!this.completed.has(key))this.failed.add(key);}
     return 'failed';
   }
   get waiting(){return this.pending.size>0||this.retries.length>0;}

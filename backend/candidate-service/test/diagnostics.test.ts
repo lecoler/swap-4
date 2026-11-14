@@ -23,6 +23,14 @@ test('diagnostics classify nested failures without leaking message, URL, headers
  assert.equal(failureDetails(Object.assign(Error('SUBGRAPH_TIMEOUT'),{status:504})).timeout,true);
  assert.equal(failureDetails(Object.assign(Error('execution reverted'),{data:'0x12345678'})).split,false);
 });
+test('compute task failures keep their classification rather than becoming unclassified upstream errors',()=>{
+ for(const reason of ['COMPUTE_WORKER_FAILED','COMPUTE_FAILED','COMPUTE_POOL_CLOSED','COMPUTE_QUEUE_FULL','COMPUTE_INPUT_INVALID']){
+   const details=failureDetails(Error(reason));assert.equal(details.details.reason,reason);assert.equal(details.retry,false);
+ }
+ assert.equal(failureDetails(Error('COMPUTE_TIMEOUT')).details.reason,'TIMEOUT');
+ assert.equal(failureDetails(Error('COMPUTE_CANCELLED')).details.reason,'CANCELLED');
+});
+
 test('client cancellation during a shared computation is not a SQL or upstream failure',async()=>{
  const controller=new AbortController(),codes:string[]=[],store=new MemoryPoolStore();let entered!:()=>void;
  const ready=new Promise<void>(r=>entered=r);

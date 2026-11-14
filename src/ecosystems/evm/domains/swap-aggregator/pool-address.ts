@@ -10,10 +10,11 @@ export const INFINITY_HOP = parseAbiParameters('((address currency0,address curr
 export const isInfinity = (protocol: number) => protocol === 4 || protocol === 5;
 export const isManagerPool = (protocol: number) => protocol === 2 || isInfinity(protocol);
 export const computeInfinityPoolId = (key: InfinityKey): Hex => keccak256(encodeAbiParameters(INFINITY_KEY, [key]));
+const managerIds = createStaticDiscoveryCache<Hex>(20000);
 export const managerPoolId = (pool: Pool): Hex => {
-  if (!isInfinity(pool.protocol)) return computeV4PoolId(pool.key);
+  if (!isInfinity(pool.protocol)) return managerIds(`v4:${JSON.stringify(pool.key)}`, () => computeV4PoolId(pool.key));
   if (!pool.infinityKey) throw new Error('AGGREGATOR_INFINITY_KEY_REQUIRED');
-  return computeInfinityPoolId(pool.infinityKey);
+  return managerIds(`infinity:${JSON.stringify(pool.infinityKey)}`, () => computeInfinityPoolId(pool.infinityKey!));
 };
 // An address calculation makes no claim about existence. Missing pools are
 // still probed normally; factory/hash/fee changes create different entries.

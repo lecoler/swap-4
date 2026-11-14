@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { QuoteQueue,splitQuoteGroup } from '../quote-queue';
-import { candidateGroupIdentity } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { candidateGroupIdentity,createCandidateGroupIdentity } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import type { CandidateQuoteGroup } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 const a='0x1111111111111111111111111111111111111111' as const,b='0x2222222222222222222222222222222222222222' as const;
 function graph(size=3):CandidateQuoteGroup{
@@ -22,6 +22,15 @@ test('DAG splitting preserves every allowed route, including shared suffixes, wi
   assert.equal(parts.length,27);
   assert.deepEqual(parts.flatMap(routes).sort(),routes(original));
   assert.equal(new Set(parts.map(candidateGroupIdentity)).size,27);
+});
+test('round identity reuse preserves canonical hashes and observes mutated legs, branches and currencies',()=>{
+ const value=graph(),identity=createCandidateGroupIdentity();
+ const original=identity(value);assert.equal(original,candidateGroupIdentity(value));assert.equal(identity({...value,id:'another-source'}),original);
+ value.legs=value.legs.map((leg,i)=>i?leg:{...leg,context:'0x1234'});
+ assert.notEqual(identity(value),original);assert.equal(identity(value),candidateGroupIdentity(value));
+ value.group.roots=value.group.roots.slice(1);assert.equal(identity(value),candidateGroupIdentity(value));
+ value.group.currencies=[b,a];assert.equal(identity(value),candidateGroupIdentity(value));
+ value.group.nodes[0].next=[0n];assert.throws(()=>identity(value),/CANDIDATE_GROUP_SHAPE/);
 });
 test('a large batch is drained in bounded calls and retains all distinct candidates',()=>{
   const queue=new QuoteQueue(),groups=Array.from({length:40},(_,i)=>({...graph(),legs:graph().legs.map(l=>({...l,data:`0x${i.toString(16).padStart(2,'0')}${l.data.slice(2)}` as const}))}));

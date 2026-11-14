@@ -19,6 +19,7 @@ now=datetime.datetime.now(datetime.timezone.utc)
 local_since=datetime.datetime.fromisoformat(since.replace('Z','+00:00')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
 raw=subprocess.check_output(['journalctl','-u','muskswap-candidate','--since',local_since,'--no-pager','--all','-o','json','--output-fields=MESSAGE,__REALTIME_TIMESTAMP'],text=True)
 samples=[];errors=collections.Counter();quotes=collections.Counter();first=[];pending={};overlaps=0
+worker_lifecycle={'ready':[],'exits':[],'poolFailures':[]}
 top='pid rssBytes heapUsedBytes heapTotalBytes heapLimitBytes externalBytes arrayBufferBytes activeQuotes computeWorkers computeRunning computeQueued computeOldestMs majorGcCount majorGcDurationMs lastMajorGcSampleAt lastMajorGcHeapUsedBytes eventLoopDelayP95Ms eventLoopDelayMaxMs eventLoopUtilization'.split()
 heap='at heapUsedBytes heapTotalBytes heapLimitBytes externalBytes arrayBufferBytes majorGcCount majorGcDurationMs lastMajorGcSampleAt lastMajorGcHeapUsedBytes'.split()
 def numbers(v,keys):return {k:v[k] for k in keys if k in v and (v[k] is None or isinstance(v[k],(int,float)))}
@@ -34,10 +35,21 @@ for line in raw.splitlines():
  try:e=json.loads(msg)
  except (ValueError,TypeError):
   if 'heap out of memory' in msg:errors['HEAP_OUT_OF_MEMORY']+=1
+  elif msg=='COMPUTE_POOL_FAILED':worker_lifecycle['poolFailures'].append({'at':datetime.datetime.fromtimestamp(int(j['__REALTIME_TIMESTAMP'])/1e6,datetime.timezone.utc).isoformat(),'reason':'LEGACY_UNCLASSIFIED'})
   elif msg in ['POOL_WRITE_FAILED','POOL_WRITE_QUEUE_FULL','HISTORY_WRITE_UNAVAILABLE','REDIS_CONNECTION','REDIS_OPERATION_TIMEOUT','REDIS_RECONNECT_FAILED']:errors[msg]+=1
   continue
  if not isinstance(e,dict):continue
  code=e.get('code','');at=int(j['__REALTIME_TIMESTAMP'])/1e6
+ if code in ['COMPUTE_WORKER_EXIT','COMPUTE_WORKER_READY','COMPUTE_POOL_FAILED']:
+  row={'at':datetime.datetime.fromtimestamp(at,datetime.timezone.utc).isoformat(),**numbers(e,'exitCode threadId workerSlot consecutiveFailures workers running queued taskId chainId elapsedMs dispatchWaitMs runMs cancelWaitMs pools heapUsedBytes heapLimitBytes memorySampleAgeMs'.split())}
+  allowed={
+   'reason':'CANCELLED TIMEOUT SHUTDOWN OUT_OF_MEMORY BOOT_FAILED UNCAUGHT_EXCEPTION UNEXPECTED_EXIT READY ALL_WORKERS_UNRECOVERABLE',
+   'errorCode':'ERR_WORKER_OUT_OF_MEMORY ERR_MODULE_NOT_FOUND MODULE_NOT_FOUND ERR_WORKER_UNSUPPORTED_OPERATION WORKER_ERROR',
+   'errorName':'Error TypeError RangeError ReferenceError SyntaxError URIError EvalError',
+   'recovery':'NONE REPLACE_WORKER ISOLATE_SLOT CLOSE_POOL','stage':'scope groups'}
+  for key,values in allowed.items():
+   if e.get(key) in values.split():row[key]=e[key]
+  worker_lifecycle['exits' if code=='COMPUTE_WORKER_EXIT' else 'ready' if code=='COMPUTE_WORKER_READY' else 'poolFailures'].append(row)
  if code=='RUNTIME_MEMORY':
   row={'at':datetime.datetime.fromtimestamp(at,datetime.timezone.utc).isoformat(),**numbers(e,top)}
   row['workerMemory']=[{'threadId':w.get('threadId'),**numbers(w.get('sample',{}),heap)} for w in e.get('workerMemory',[])]
@@ -47,9 +59,10 @@ for line in raw.splitlines():
   storage=r.get('storage',{})
   stages=['adjacency','state','state-fill','index-fill','index-invalidate','candidates','candidates-write','history','history-write','rpc-health','rpc-health-write']
   row['resources']['storage']['redisChannels']={lane:{**numbers(storage.get('redisChannels',{}).get(lane,{}),'pending reconnecting ready'.split()),
-   'operations':{stage:numbers(storage.get('redisChannels',{}).get(lane,{}).get('operations',{}).get(stage,{}),'calls failures maxMs dispatchWaitMaxMs maxKeys'.split()) for stage in stages}} for lane in ['bulk','history']}
-  row['resources']['storage']['sharedReads']={k:numbers(storage.get('sharedReads',{}).get(k,{}),'pending joined'.split()) for k in ['adjacency','state','sqlState','history','candidates']}
-  row['resources']['storage']['processing']={k:numbers(storage.get('processing',{}).get(k,{}),'calls items cpuMs maxSliceMs yields'.split()) for k in ['adjacency-decode','adjacency-merge','state-decode','state-encode','index-encode','candidates-encode']}
+   'operations':{stage:numbers(storage.get('redisChannels',{}).get(lane,{}).get('operations',{}).get(stage,{}),'calls failures maxMs dispatchWaitMaxMs maxKeys'.split()) for stage in stages}} for lane in ['bulk','bulk-read','bulk-write','history']}
+  row['resources']['storage']['cacheFills']=numbers(storage.get('cacheFills',{}),'pending completed failed maxMs'.split())
+  row['resources']['storage']['sharedReads']={k:numbers(storage.get('sharedReads',{}).get(k,{}),'pending joined'.split()) for k in ['adjacency','directory','state','sqlState','history','candidates']}
+  row['resources']['storage']['processing']={k:numbers(storage.get('processing',{}).get(k,{}),'calls items cpuMs maxSliceMs maxItemMs elapsedMaxMs yields'.split()) for k in ['adjacency-decode','adjacency-merge','state-decode','state-encode','index-group','index-encode','candidates-encode','candidates-decode']}
   samples.append(row)
  if code=='QUOTE_STREAM_FINISHED':
   quotes['finished']+=1;quotes['hasQuote' if e.get('hasQuote') else 'noQuote']+=1
@@ -64,7 +77,7 @@ state={}
 for line in subprocess.check_output(['systemctl','show','muskswap-candidate','--property=MainPID,NRestarts,MemoryCurrent,MemoryMax,ActiveState,ActiveEnterTimestamp'],text=True).splitlines():
  k,_,v=line.partition('=');state[k]=int(v) if v.isdigit() else v
 first.sort()
-result={'since':since,'at':now.isoformat(),'service':state,'samples':samples,'storageErrors':errors,'quotes':quotes,
+result={'since':since,'at':now.isoformat(),'service':state,'samples':samples,'storageErrors':errors,'quotes':quotes,'workerLifecycle':worker_lifecycle,
  'firstQuoteMs':{'count':len(first),'p50':first[(len(first)-1)//2],'p95':first[int((len(first)-1)*.95)]} if first else {},
  'sourceOverlaps':overlaps,'unfinishedSources':len(pending),'oldestSourceMs':max([0]+[round((now.timestamp()-t)*1000) for t in pending.values()])}
 print(base64.b64encode(gzip.compress(json.dumps(result).encode())).decode())
@@ -87,4 +100,6 @@ const results=await Promise.allSettled([ssh('app','nice -n 10 python3 -',{input:
 if(results.some(r=>r.status==='rejected'))throw Error('内存检查失败，未输出服务器原始日志');
 const report={app:JSON.parse(gunzipSync(Buffer.from(results[0].value.trim(),'base64')).toString()),database:JSON.parse(results[1].value)};
 if(destination)await writeFile(destination,JSON.stringify(report,null,2));
-console.log(JSON.stringify({...report,app:{...report.app,samples:report.app.samples.slice(-3)}},null,2));
+console.log(JSON.stringify({...report,app:{...report.app,samples:report.app.samples.slice(-3),workerLifecycle:{
+  ...report.app.workerLifecycle,exits:report.app.workerLifecycle.exits.slice(-10),ready:report.app.workerLifecycle.ready.slice(-10),
+  exitCount:report.app.workerLifecycle.exits.length,readyCount:report.app.workerLifecycle.ready.length}}},null,2));

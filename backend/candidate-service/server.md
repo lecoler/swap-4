@@ -6,7 +6,9 @@
 
 历史晚到交付与 `HISTORY_READ` 分支诊断已部署，线上已验证超过 150ms 的历史仍能在实时首报前交付；实时首报或流结束后不再补发。存储读取失败仍独立降级，不阻塞实时报价。该修复不改变七天路线保存、五秒状态/报价有效期及前端固定重报契约。
 
-Redis 连接隔离、同键在途读取合并、内部缓存键计算及批量整理优化已部署。线上已观察到 bulk 超时重连期间，在途 history 仍正常交付；双站同币对同金额的页面报价和公网 history 流已核验。批量池读写仍可能达到 3 秒超时，主线程繁忙仍会增加 history 延迟；连接隔离只阻止 bulk 重置连带中断 history，不等于所有存储超时或首报延迟已消除。
+Redis 的 `bulk-read`、`bulk-write`、`history` 三连接隔离、SQL 结果不等待回填、目录完整在途合并及按耗时让出 I/O 已部署。2026-11-14 核验已发布的主线程优化：PoolId/候选结构哈希复用、目录处理分片、连接范围内状态读取；应用与线程产物哈希一致。同输入六币的连接池和候选组摘要保持一致，BTCB 和五个样本币的 10 USDT EI 公网首次及重复请求均返回 history、有效报价和结束事件，ai/club 来源通过。实现契约见[存储与入口](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#存储与入口)。
+
+此次验收窗口未出现 Redis 超时重连、history 读取失败或计算线程异常退出；Nginx 和后台管理进程未重启。BTCB 的 OOG 拆批恢复后完成评估，全流仍有链上报价长尾；部分来源未完成时正常声明 `sourcesComplete:false`，不伪装为全部来源成功。业务缓存保持五秒、history 七天，不增加请求排队，不改变有效池和候选路线范围；短时验收不代表长期负载下不会再次出现超时。
 
 固定内盘直连及普通段目录状态范围筛选已部署，处理边界见[当前代码流程](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#当前代码流程)。公网已核验新旧 Genius 双向 EI/EO 和 USDT 中转请求完整结束；本次仅更新候选应用构建，合约、前端配置和共享池身份目录保持原有契约。首报与整流耗时分别记录，不能推广为所有普通币的来源都能在相同时间内完成。
 
@@ -122,15 +124,19 @@ RPC 持续故障隔离、后台恢复检查和 Redis 重启恢复已发布，规
 
 `memory-monitor.ts` 启动时、每 60 秒及正常关闭时记录 `RUNTIME_MEMORY`：整个进程 RSS、主线程堆/external/ArrayBuffer、活动报价及计算数量；`workerMemory` 分别记录两个计算线程的堆、major GC 和采样时间，不能再次累加进程 RSS。`lastMajorGcHeapUsedBytes` 是最近一次 major GC 观察回调取样，回调可能晚于实际 GC 结束；需结合 `lastMajorGcSampleAt` 判断新旧，不当作精确 GC 结束值。
 
+计算线程退出记录 `COMPUTE_WORKER_EXIT`：`reason` 区分 `CANCELLED`、`TIMEOUT`、`SHUTDOWN`、`OUT_OF_MEMORY`、`BOOT_FAILED`、`UNCAUGHT_EXCEPTION` 和 `UNEXPECTED_EXIT`；同时记录白名单 `errorCode/errorName`、`exitCode`、线程及槽位编号、连续失败次数和恢复动作。任务存在时记录类型、链、池数、等待/执行/取消耗时；有内存采样时附最近堆用量、上限及 `memorySampleAgeMs`，该值不是退出瞬间峰值。新线程初始化后记录 `COMPUTE_WORKER_READY`。不输出任务正文、上游错误原文、地址、URL 或凭据。
+
+旧实现把主动回收和异常退出累计到同一个进程计数，达到四次会重启整个服务；这不能据此判定为 OOM。当前恢复按[计算线程规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#调度与计算线程)隔离，只有所有槽位持续不可用才记录 `COMPUTE_POOL_FAILED` / `ALL_WORKERS_UNRECOVERABLE`。判断是否为内存不足，优先看 `ERR_WORKER_OUT_OF_MEMORY` 或系统/cgroup OOM 证据，不仅凭退出码 1；服务和线程内存预算未因本次恢复修复扩大。
+
 `resources` 只记录计数与任务年龄：来源结果/分页/币对缓存、共享任务及 RPC 队列、各链候选/连接范围缓存、池深度任务、待写库与历史写入、SQL/Redis 操作及超时次数。`mysqlWaiting` 包含超时后尚未取得连接的原驱动排队项；迟到连接立即归还，不再执行旧查询。日志不含请求参数、凭据或池对象，不强制 GC、不生成堆快照。
 
-线上记录事件循环 P95/最大延迟和利用率，以及 `redisChannels`、`sharedReads`、`processing`、`cpuStages` 数值统计。Redis 失败日志区分操作自身 `TIMEOUT`、同连接重置 `REDIS_CONNECTION_RESET` 和离线 `REDIS_RECONNECTING`，带连接类别、操作阶段、键数量、在途数与耗时。`dispatchWaitMs` 仅衡量包装层到驱动调用的等待，不代表命令已经写入网络；结合事件循环延迟、阶段 CPU 耗时与 Redis 服务端延迟判断。`deploy/inspect-memory.mjs` 使用 `journalctl --all` 读取较长记录后提取白名单字段，不输出键内容或原始错误正文。
+线上记录事件循环 P95/最大延迟和利用率，以及 `redisChannels`、`sharedReads`、`processing`、`cpuStages` 数值统计。Redis 失败日志区分操作自身 `TIMEOUT`、同连接重置 `REDIS_CONNECTION_RESET` 和离线 `REDIS_RECONNECTING`，带连接类别、操作阶段、键数量、在途数与耗时。`dispatchWaitMs` 仅衡量包装层到驱动调用的等待，不代表命令已经写入网络；结合事件循环延迟、阶段 CPU 耗时与 Redis 服务端延迟判断。`cacheFills` 记录在途/完成/失败/最大耗时，同时记录目录 SQL 共享计数及处理阶段 `maxItemMs`/`elapsedMaxMs`；`REDIS_CACHE_FILL_FAILED` 区分不阻止 SQL 数据交付的副本写入失败。`deploy/inspect-memory.mjs` 同时识别新旧连接类别，使用 `journalctl --all` 提取白名单字段，不输出键内容或原始错误正文。
 
-只读汇总工具：`node backend/candidate-service/deploy/inspect-memory.mjs --since=<带时区的 ISO 时间> --output=.tmp/backend-candidates-validation/memory-audit.json`。复用固定 SSH 主机读取应用数值日志及数据库预编译语句统计，不访问环境文件内容、不输出 SQL 正文；数据库认证文件仅由 MySQL 客户端正常使用。
+只读汇总工具：`node backend/candidate-service/deploy/inspect-memory.mjs --since=<带时区的 ISO 时间> --output=.tmp/backend-candidates-validation/memory-audit.json`。报告包含 `workerLifecycle` 初始化、退出分类与池失效记录；旧版无分类的池失效标为 `LEGACY_UNCLASSIFIED`。复用固定 SSH 主机读取应用数值日志及数据库预编译语句统计，不访问环境文件内容、不输出 SQL 正文；数据库认证文件仅由 MySQL 客户端正常使用。
 
 短期候选、连接范围、来源结果及分页/币对提示由 `cache-maintenance.ts` 每秒清理已过期引用，并在不同缓存所有者之间让出 I/O；5 秒有效期、原观测时间、池身份与数据库记录均不改变。写库确认去重表每批成功后保持最多 20,000 项，不等整轮写入空闲。
 
-MySQL 维持 8 条连接和既有 128 项等待上限，预编译语句缓存明确为每连接 128 条（合计最多 1,024 条）；淘汰只关闭 SQL 语句，不删业务记录。`storage-io.ts` 对取连接及单次 SQL/事务批次分别设置 3 秒期限，SQL 超时销毁该连接与底层 socket，不复用未确定状态的事务。Redis 每次操作/批次同样为 3 秒；`redis-io.ts` 分别管理 bulk/history 两条连接，超时只销毁所属连接并结束其待响应操作，随后重连，不自动重放执行结果不确定的命令。离线仍快速失败，不新增业务等待队列；既有幂等持久化后续重试机制保持不变。五秒业务缓存、原始深度观测时间及七天历史期限均不改变。
+MySQL 维持 8 条连接和既有 128 项等待上限，预编译语句缓存明确为每连接 128 条（合计最多 1,024 条）；淘汰只关闭 SQL 语句，不删业务记录。`storage-io.ts` 对取连接及单次 SQL/事务批次分别设置 3 秒期限，SQL 超时销毁该连接与底层 socket，不复用未确定状态的事务。Redis 每次操作/批次同样为 3 秒；`redis-io.ts` 分别管理 `bulk-read`、`bulk-write`、`history` 三条连接，超时只销毁所属连接并结束其待响应操作，随后重连，不自动重放执行结果不确定的命令。离线仍快速失败，不新增业务等待队列；既有幂等持久化后续重试机制保持不变。五秒业务缓存、原始深度观测时间及七天历史期限均不改变。
 
 v3 报价与 RPC 均衡于 2026-10-21 发布，旧 v2 已移除。服务器各链共 26 个配置节点中，25 个通过链 ID 与代码覆盖验证；Ethereum 第 2 个节点当次返回 HTTP 403，运行时隔离并接续其他节点，不据此修改用户凭据。该结果是发布时观测，不是永久可用性保证。
 

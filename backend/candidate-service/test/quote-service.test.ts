@@ -9,6 +9,7 @@ import type { CandidateStreamRequest, CandidateStreamEvent, CandidateQuoteGroup 
 import type { RouteQuote } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { CandidateService } from '../service';
 import { rpcPriority } from '../work';
+import { rpcSignal } from '../rpc';
 import { candidateApp,validateRequest } from '../app';
 import { stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { FastQuote } from '../fast-quote';
@@ -244,23 +245,24 @@ test('decimal wire retains uint256 values and rejects lossy/noncanonical input',
     assert.throws(()=>decodeQuote({...encodeQuote(q),amountOut:value as string}));
 });
 test('first quote precedes slow sources; revised unquoted branches survive; only improved plans are sent',async()=>{
-  const first=deferred(),tail=deferred(),quoting=deferred(),releaseQuote=deferred();let calls=0;
+  const first=deferred(),tail=deferred(),quoting=deferred(),releaseQuote=deferred(),seen:string[]=[];
   const s=service(async(_r,send)=>{
     await send(event([group(1)]));await quoting.promise;
     await send(event([group(2)]));await send(event([group(1),group(3)]));
     releaseQuote.resolve();await tail.promise;await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
   },async(selection,_amount,_eo,_prepare,_current,publish)=>{
-    calls++;if(calls===1){quoting.resolve();await releaseQuote.promise;}
-    assert.equal(rpcPriority.getStore()?.urgent,calls===1);
     assert.ok('groups' in selection);
-    if(calls===2)assert.equal(selection.groups.length,2);
-    const r=found(quote(BigInt(100+calls)));await publish?.(r);return r;
+    seen.push(...selection.groups.map(g=>g.id));
+    if(selection.groups.some(g=>g.id==='1')){assert.equal(rpcPriority.getStore()?.urgent,true);quoting.resolve();await releaseQuote.promise;}
+    const r=found(quote(100n+BigInt(Math.max(...selection.groups.map(g=>Number(g.id))))));await publish?.(r);return r;
   });
   const out:QuoteStreamEvent[]=[];
   const running=s.stream(input,async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
   await first.promise;assert.equal(out.some(e=>e.type==='end'),false);tail.resolve();await running;
-  assert.equal(calls,2);assert.equal(out.filter(e=>e.type==='quote').length,2);
-  assert.deepEqual(out.map(e=>e.sequence),[1,2,3]);assert.equal(out.at(-1)?.type,'end');
+  assert.deepEqual(seen.sort(),['1','2','3']);
+  const values=out.filter(e=>e.type==='quote').map(e=>decodeQuote(e.quote).amountOut);
+  assert.ok(values.length>0);assert.equal(values.at(-1),103n);assert.ok(values.every((v,i)=>!i||v>values[i-1]));
+  assert.deepEqual(out.map(e=>e.sequence),out.map((_,i)=>i+1));assert.equal(out.at(-1)?.type,'end');
   const end=out.at(-1);assert.ok(end?.type==='end'&&end.complete);
   for(const e of out)if(e.type==='quote')assert.equal(e.expiresAt-e.quotedAt,5000);
 });
@@ -428,7 +430,7 @@ test('a failed optional fast producer leaves normal quotes and completion intact
   const s=new Q({stream:async(_r,send,_s,_retain,supplement)=>{await supplement;await send(event([group(1)]));await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});}},
     client,undefined,async()=>{throw Error('PRIVATE_RPC_DETAIL');},code=>reports.push(code));
   await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
-  assert.deepEqual(reports,['FAST_QUOTE_UNAVAILABLE']);assert.equal(out.filter(e=>e.type==='quote').length,1);
+  assert.deepEqual(reports.filter(code=>code!=='QUOTE_BATCH_FINISHED'),['FAST_QUOTE_UNAVAILABLE']);assert.equal(out.filter(e=>e.type==='quote').length,1);
   assert.ok(out.at(-1)?.type==='end'&&(out.at(-1) as any).complete);
 });
 
@@ -459,6 +461,65 @@ test('batch out of gas splits the work, preserves every group and continues publ
   });
   await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
   assert.deepEqual(seen.sort(),['1','2','3','4']);assert.equal((out.at(-1) as any).complete,true);
+});
+
+test('page completion is committed by the service before OOG recovery and duplicate source arrival',async()=>{
+ const seen:string[][]=[],reports:{code:string;details?:FailureDetails}[]=[],client=new AggregatorClient(chain.deployment);
+ client.search=async(selection,_amount,_eo,prepare)=>{
+  assert.ok('groups' in selection);seen.push(selection.groups.map(g=>g.id));
+  if(seen.length===1){
+   prepare.onLayeredPage?.({completed:selection.groups.slice(0,1),page:1,cursor:1,groups:3,preparationMs:2,rpcMs:3,
+    probes:1,cacheHits:0,fullChecks:1,memoBytes:320,evaluationComplete:false});
+   throw Error('out of gas');
+  }
+  return found();
+ };
+ class Q extends QuoteService{protected createClient(){return client;}}
+ const out:QuoteStreamEvent[]=[];
+ await new Q({stream:async(_r,send)=>{
+  await send(event([1,2,3].map(group)));await flushIO();await send(event([1,2,3].map(group)));
+  await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});
+ }},client,undefined,false,(code,details)=>reports.push({code,details})).stream(input,async e=>{out.push(e);},new AbortController().signal);
+ assert.deepEqual(seen,[['1','2','3'],['2','3']]);assert.equal((out.at(-1) as any).evaluationComplete,true);
+ const recovery=reports.find(e=>e.code==='QUOTE_SEARCH_FAILED')!;
+ assert.equal(recovery.details?.completedGroups,1);assert.equal(recovery.details?.recovery,'split');
+ assert.ok(reports.some(e=>e.code==='QUOTE_BATCH_FINISHED'&&e.details?.parentBatchId===recovery.details?.batchId));
+});
+
+test('independent quote batches overlap, publish before a slow batch, and drain all groups',async()=>{
+ const release=deferred(),first=deferred(),seen:string[]=[],clients=new Set<AggregatorClient>(),out:QuoteStreamEvent[]=[];
+ let active=0,peak=0;
+ class Q extends QuoteService{
+  protected createClient(){
+   const client=new AggregatorClient(chain.deployment);let busy=false;
+   client.search=async(selection)=>{
+    assert.equal(busy,false,'one client must not own concurrent funding/memo sessions');busy=true;clients.add(client);
+    assert.ok('groups' in selection);const id=selection.groups[0].id;seen.push(id);active++;peak=Math.max(peak,active);
+    try{if(id==='1')await release.promise;return found(quote(200n+BigInt(id)));}finally{busy=false;active--;}
+   };return client;
+  }
+ }
+ const groups=[1,2,3].map(i=>({...group(i),group:{...group(i).group,nodes:Array.from({length:33},()=>({leg:0n,next:[]}))}}));
+ const service=new Q({stream:async(_r,send)=>{await send(event(groups));await send({version:1,requestId:'round',sequence:2,type:'end',complete:true});}},new AggregatorClient(chain.deployment),undefined,false);
+ const running=service.stream(input,async e=>{out.push(e);if(e.type==='quote')first.resolve();},new AbortController().signal);
+ try{
+  await first.promise;assert.equal(out.some(e=>e.type==='end'),false);assert.equal(peak,2);assert.equal(clients.size,2);
+ }finally{release.resolve();await running;}
+ assert.deepEqual(seen.sort(),['1','2','3']);assert.equal((out.at(-1) as any).complete,true);
+ assert.equal(decodeQuote((out.filter(e=>e.type==='quote').at(-1) as any).quote).amountOut,203n);
+});
+
+test('cancelling parallel batches aborts both RPC owners and does not dispatch the pending tail',async()=>{
+ const ready=deferred(),controller=new AbortController(),out:QuoteStreamEvent[]=[],seen:string[]=[];let stopped=0;
+ const groups=[1,2,3].map(i=>({...group(i),group:{...group(i).group,nodes:Array.from({length:33},()=>({leg:0n,next:[]}))}}));
+ const s=service(async(_r,send)=>{await send(event(groups));},async selection=>{
+  assert.ok('groups' in selection);seen.push(selection.groups[0].id);if(seen.length===2)ready.resolve();
+  await new Promise<void>((_resolve,reject)=>rpcSignal.getStore()!.addEventListener('abort',()=>{stopped++;reject(new DOMException('cancelled','AbortError'));},{once:true}));
+  return found();
+ });
+ const running=s.stream(input,async e=>{out.push(e);},controller.signal);
+ await ready.promise;controller.abort();await running;await flushIO();
+ assert.deepEqual(seen,['1','2']);assert.equal(stopped,2);assert.deepEqual(out,[]);
 });
 
 test('429 recovery respects Retry-After while a different group can publish; persistent failures are bounded',async()=>{
