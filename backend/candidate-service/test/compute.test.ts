@@ -10,6 +10,10 @@ import type { Candidates,Pool } from '../../../src/ecosystems/evm/domains/swap-a
 import type { CandidateStreamRequest } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { FailureDetails } from '../diagnostics';
 import { setTimeout as delay } from 'node:timers/promises';
+import {prepareTask,workerGroupIdentity} from '../preparation';
+import {preparedGroupKey} from '../prepared-groups';
+import {PoolState} from '../pool-state';
+import {candidateGroupIdentity} from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 
 function fixture(chainId:number,exactOutput=false):ComputeTask{
  const chain=candidateChain(chainId),source=chain.profile.sources.v2Sources[0].factory;
@@ -28,6 +32,28 @@ function fixture(chainId:number,exactOutput=false):ComputeTask{
  const request={candidates:c,bindings:bindCandidatePools(c.pools,chain.deployment,{context}),amount:1000n,largestPoolIds:[],depthFiltered:true,context};
  return {request,candidates:c,input,v2Fees:chain.profile.v2FeePips,observedAt:1,expiresAt:100,hookRules:{},allowZeroLiquidityFallback:false};
 }
+
+test('worker preparation preserves six-chain identity/scope and hashes; edited or forged inputs cannot reuse trust',async()=>{
+ const pool=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url),256,()=>{},()=>{},true);
+ try{
+  for(const chainId of [1,56,8453,42161,196,4663])for(const eo of [false,true]){
+   const task=fixture(chainId,eo),signal=new AbortController().signal,known=task.candidates.pools;
+   const state=new PoolState(candidateChain(chainId),{} as never,pool);
+   const identities=await state.identifyAsync([],known,signal);assert.deepEqual(identities,known);
+   const changed={...known[0],pool:'0x1111111111111111111111111111111111111111' as const};
+   assert.deepEqual(await state.identifyAsync([],[changed],signal),[]);
+   const scoped=await prepareTask(pool,{kind:'directory',input:task.input,hints:[],known:[...known,...known]},signal);
+   assert.deepEqual(scoped.value,computeScope({input:task.input,hints:[],known:[...known]}));
+   const result=await pool.compute(`${chainId}:${eo}`,task,signal),identify=workerGroupIdentity(pool,task.input);
+   for(const group of result){assert.equal(preparedGroupKey(group),candidateGroupIdentity(group));assert.equal(identify(group),candidateGroupIdentity(group));}
+   const edited=structuredClone(result[0]);edited.legs[0].context='0x1234';Object.assign(edited,{identity:identify(result[0])});
+   assert.throws(()=>identify(edited),/NOT_PREPARED/);await identify.prepare!([edited],signal);
+   assert.notEqual(identify(edited),identify(result[0]));assert.equal(identify(edited),candidateGroupIdentity(edited));
+   assert.throws(()=>{edited.legs[0].context='0xabcd';},TypeError);
+  }
+  assert.equal(pool.activity().workers,3);
+ }finally{await pool.close();}
+});
 test('bundled workers preserve six-chain EI/EO results and share work across subscribers',async()=>{
  const pool=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url));
  try{
@@ -40,10 +66,31 @@ test('bundled workers preserve six-chain EI/EO results and share work across sub
    const a=pool.compute('shared-cancel',task,first.signal),b=pool.compute('shared-cancel',task,second.signal);
    const cancelled=assert.rejects(a,/CANCELLED/);first.abort();
    await cancelled;assert.deepEqual(await b,computeGroups(task));
+   await until(()=>pool.activity().memory.length===2);
    const memory=pool.activity().memory;
    assert.equal(memory.length,2);assert.ok(memory.every(row=>row.sample.heapUsedBytes>0&&row.sample.heapLimitBytes>row.sample.heapUsedBytes));
  }finally{await pool.close();}
  await assert.rejects(pool.compute('closed',fixture(56),new AbortController().signal),/CLOSED/);
+});
+
+test('directory preparation shares reordered inputs across users and expires at five seconds',async t=>{
+ const computer=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url),256,()=>{},()=>{},true);
+ const original=fixture(56),pool=original.candidates.pools[0],chain=candidateChain(56);
+ const token=chain.source.common.find(v=>![pool.key.currency0,pool.key.currency1].includes(v))!;
+ const [currency0,currency1]=orderedTokens(pool.key.currency0,token);
+ const other={...pool,key:{...pool.key,currency0,currency1},
+  pool:computeV2PoolAddress(pool.source,currency0,currency1,chain.profile.initCodeHashes[pool.source.toLowerCase()])};
+ const input={...original.input,knownPools:[]},signal=new AbortController().signal;
+ try{
+  await until(()=>computer.activity().memory.length===3);
+  t.mock.timers.enable({apis:['Date'],now:Date.now()});
+  const a={kind:'directory' as const,input,hints:[],known:[pool,other]};
+  const b={...a,input:{...input,requestId:'another-user'},known:[other,pool]};
+  const [first,joined]=await Promise.all([prepareTask(computer,a,signal),prepareTask(computer,b,signal)]);
+  assert.strictEqual(first,joined);
+  t.mock.timers.tick(4999);assert.strictEqual(await prepareTask(computer,b,signal),first);
+  t.mock.timers.tick(1);assert.notStrictEqual(await prepareTask(computer,a,signal),first);
+ }finally{await computer.close();t.mock.timers.reset();}
 });
 
 test('thread queue bounds, queued cancellation and shutdown reject instead of silently dropping work',async()=>{
@@ -115,6 +162,22 @@ function controlled(mode:string){const task=fixture(56);task.input.requestId=mod
 async function until(predicate:()=>boolean,timeout=4000){
   const start=Date.now();while(!predicate()){assert.ok(Date.now()-start<timeout,'worker recovery deadline');await delay(10);}
 }
+
+test('the preparation lane progresses while both route workers are occupied and recovers an isolated fault',async()=>{
+ let fatal=0;const pool=new ComputePool(2,lifecycleWorker,256,()=>fatal++,()=>{},true),gate=new Int32Array(new SharedArrayBuffer(4));
+ try{
+  await until(()=>pool.activity().memory.length===3);
+  const running=[0,1].map(i=>pool.compute(`held:${i}`,Object.assign(controlled('held'),{gate:gate.buffer}),new AbortController().signal));
+  const task={kind:'hash' as const,input:{chainId:56,requestId:'ok'},groups:[]},signal=new AbortController().signal;
+  assert.deepEqual(await pool.prepare('ready',task,signal),[]);assert.equal(pool.activity().running,2);
+  const fault={...task,input:{...task.input,requestId:'crash'}};
+  await assert.rejects(pool.prepare('fault',fault,signal),/WORKER_FAILED/);
+  await until(()=>pool.activity().memory.length===3);
+  assert.deepEqual(await pool.prepare('recovered',task,signal),[]);assert.equal(fatal,0);
+  Atomics.store(gate,0,1);Atomics.notify(gate,0);await Promise.all(running);
+  assert.equal(pool.activity().queued,0);
+ }finally{Atomics.store(gate,0,1);Atomics.notify(gate,0);await pool.close();}
+});
 
 test('repeated forced cancellation and interleaved healthy work never exhaust worker recovery',async()=>{
   let fatal=0;const logs:{code:string;details?:FailureDetails}[]=[];

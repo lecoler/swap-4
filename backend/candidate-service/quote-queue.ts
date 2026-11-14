@@ -47,7 +47,7 @@ export function splitQuoteGroup(input:CandidateQuoteGroup):CandidateQuoteGroup[]
 
 export interface QuoteJob {id:number;parentId?:number;groups:CandidateQuoteGroup[];attempt:number;readyAt:number}
 export class QuoteQueue {
-  readonly identity = createCandidateGroupIdentity();
+  constructor(readonly identity=createCandidateGroupIdentity()){}
   private serial=0;
   readonly completed=new Set<string>();
   readonly failed=new Set<string>();
@@ -82,7 +82,7 @@ export class QuoteQueue {
     }
     if(groups.length)return {id:++this.serial,groups:this.claim(groups),attempt:0,readyAt:now};
   }
-  recover(job:QuoteJob,error:unknown,retryDeadline:number):'split'|'retry'|'failed'|'complete'{
+  recover(job:QuoteJob,error:unknown,retryDeadline:number,split=splitQuoteGroup):'split'|'retry'|'failed'|'complete'{
     // Successful pages commit immediately. Recovery owns only the unfinished
     // suffix, including when the next page throws instead of returning a cursor.
     const originalSize=job.groups.length;
@@ -92,7 +92,7 @@ export class QuoteQueue {
     if(kind.split){
       const resumed=job.groups.length<originalSize;
       const pieces=resumed?[job.groups]:job.groups.length>1?[job.groups.slice(0,Math.ceil(job.groups.length/2)),job.groups.slice(Math.ceil(job.groups.length/2))]:
-        splitQuoteGroup(job.groups[0])?.map(g=>[g]);
+        split(job.groups[0])?.map(g=>[g]);
       if(pieces){
         for(const group of job.groups){const key=this.identity(group);this.active.delete(key);if(!resumed&&job.groups.length===1)this.expanded.add(key);}
         for(const part of pieces){const groups=this.claim(part);if(groups.length)this.retries.push({id:++this.serial,parentId:job.id,groups,attempt:job.attempt,readyAt:Date.now()});}

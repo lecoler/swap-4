@@ -1,20 +1,20 @@
 # 候选服务服务器
 
-应用核验日期：2026-10-26。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。第三方跨实例共享、GoPlus 业务状态校验、连续 429 退避和 Pancake 有界后台完成已发布，边界见[第三方发现与调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#第三方发现与刷新)。Uniswap 来源认证及 [X Layer DexPaprika 池来源](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)已启用，PGP 不接入；静态站点版本独立核验。数据库网络、认证与容量配置沿用现有值。
+应用核验日期：2026-11-14。Nginx/HTTPS、v3 报价、RPC 均衡、独立子图后台补池、MySQL 8.0.37 与 Redis 8.10.2 已部署。公开业务仅 `/v3/quote`，v2 和健康接口已移除；BSC EI/EO 及五币 10 USDT EI 流已验收。报价批次分割、有限故障恢复、分类诊断及地址校验已发布，规则见[报价分批与故障恢复](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#报价分批与故障恢复)。第三方跨实例共享、GoPlus 业务状态校验、连续 429 退避和 Pancake 有界后台完成已发布，边界见[第三方发现与调度](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#第三方发现与刷新)。Uniswap 来源认证及 [X Layer DexPaprika 池来源](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#dexpaprika-x-layer-池来源)已启用，PGP 不接入；静态站点版本独立核验。数据库网络、认证与容量配置沿用现有值。
 
 七天历史路线缓存已随后端部署，使用 Redis 的 `SET PX` 与 Lua 原子旧写保护，不新增表或修改凭据。新客户端以 `history:true` 在同一 v3 流订阅路线；前端代码和构建已接入，静态站点仍需单独发布。缓存、连续子路径和重报语义见[历史报价](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)。
 
 历史晚到交付与 `HISTORY_READ` 分支诊断已部署，线上已验证超过 150ms 的历史仍能在实时首报前交付；实时首报或流结束后不再补发。存储读取失败仍独立降级，不阻塞实时报价。该修复不改变七天路线保存、五秒状态/报价有效期及前端固定重报契约。
 
-Redis 的 `bulk-read`、`bulk-write`、`history` 三连接隔离、SQL 结果不等待回填、目录完整在途合并及按耗时让出 I/O 已部署。2026-11-14 核验已发布的主线程优化：PoolId/候选结构哈希复用、目录处理分片、连接范围内状态读取；应用与线程产物哈希一致。同输入六币的连接池和候选组摘要保持一致，BTCB 和五个样本币的 10 USDT EI 公网首次及重复请求均返回 history、有效报价和结束事件，ai/club 来源通过。实现契约见[存储与入口](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#存储与入口)。
+Redis 的 `bulk-read`、`bulk-write`、`history` 三连接隔离、SQL 结果不等待回填、目录完整在途合并及按耗时让出 I/O 已部署。身份校验、目录整理与候选规范哈希已移入 Worker，当前为两个路线线程和一个准备线程；纯计算模块不加载数据库客户端。主线程保留共享 I/O 与缓存记账，应用与线程产物哈希一致。同输入六币的连接池和候选组摘要保持一致，BTCB 和五个样本币的 10 USDT EI 公网首次及重复请求均返回 history、有效报价和结束事件，ai/club 来源通过。实现契约见[存储与入口](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#存储与入口)。
 
 此次验收窗口未出现 Redis 超时重连、history 读取失败或计算线程异常退出；Nginx 和后台管理进程未重启。BTCB 的 OOG 拆批恢复后完成评估，全流仍有链上报价长尾；部分来源未完成时正常声明 `sourcesComplete:false`，不伪装为全部来源成功。业务缓存保持五秒、history 七天，不增加请求排队，不改变有效池和候选路线范围；短时验收不代表长期负载下不会再次出现超时。
 
 固定内盘直连及普通段目录状态范围筛选已部署，处理边界见[当前代码流程](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md#当前代码流程)。公网已核验新旧 Genius 双向 EI/EO 和 USDT 中转请求完整结束；本次仅更新候选应用构建，合约、前端配置和共享池身份目录保持原有契约。首报与整流耗时分别记录，不能推广为所有普通币的来源都能在相同时间内完成。
 
-[首报、共享调度与入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已发布核验：已知池首报、共享发现、两个常驻计算线程和流式背压生效；v2 取消全局 32 并发，启用真实客户端 IP 限流及候选专属来源规则。BSC Pancake V2 地址及部署修订已同步[当前链级部署配置](../../docs/trading/swap-aggregator/bsc.md#v2-有效入金)，其余线上程序保持原版本；MySQL TLS、Redis 和 EI/EO 流已通过部署检查。前端客户端改动仍需静态站点发布；公网冷首批仍受来源、深度读取及网络影响，不保证一秒完成。
+[首报、共享调度与入口规则](../../docs/trading/swap-aggregator/backend-candidate-service-optimization.md)的后端及 Nginx 已发布核验：已知池首报、共享发现、两个路线线程和一个准备线程和流式背压生效；v2 取消全局 32 并发，启用真实客户端 IP 限流及候选专属来源规则。BSC Pancake V2 地址及部署修订已同步[当前链级部署配置](../../docs/trading/swap-aggregator/bsc.md#v2-有效入金)，其余线上程序保持原版本；MySQL TLS、Redis 和 EI/EO 流已通过部署检查。前端客户端改动仍需静态站点发布；公网冷首批仍受来源、深度读取及网络影响，不保证一秒完成。
 
-线上已使用身份哈希复用、按目录批次独立启动深度及按实际使用状态判定计算过期；连接范围已移入两个常驻 `WorkerThread`，重复池处理合并、首批 I/O 让出及统一 5 秒缓存已发布，服务与线程产物哈希已核对。五个 BSC 币对的 10 USDT EI 公网流已验证首批及后续候选，首次查询仍可能超过一秒；本机开发 Origin 已通过。排查速度时分别测主线程整理、深度等待、线程计算与公网交付，不能仅凭线程数量或健康检查认定性能正常。
+线上已使用身份哈希复用、按目录批次独立启动深度及按实际使用状态判定计算过期；连接范围与目录准备在常驻 `WorkerThread` 中执行，重复池处理合并、首批 I/O 让出及统一 5 秒缓存已发布，服务与线程产物哈希已核对。五个 BSC 币对的 10 USDT EI 公网流已验证首批及后续候选，首次查询仍可能超过一秒；本机开发 Origin 已通过。排查速度时分别测主线程整理、深度等待、线程计算与公网交付，不能仅凭线程数量或健康检查认定性能正常。
 
 ## 主机与网络
 
@@ -110,19 +110,19 @@ API 的 HTTP 与 HTTPS 站点均从 `/var/lib/letsencrypt` 提供 `/.well-known/
 
 RPC 持续故障隔离、后台恢复检查和 Redis 重启恢复已发布，规则与日志分类见[RPC 均衡与故障接续](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md#rpc-均衡与故障接续)。已在真实暂停的 BSC 节点上验证隔离及服务重启后保留状态，公网 EI/EO 继续返回；节点恢复后的自动回归通过受控测试验证，不代表该暂停节点已恢复。运维记录不改变五秒业务缓存，不新增公开健康接口。
 
-继续使用 `muskswap-candidate.service`：非 root 用户 `muskcandidate`、`Restart=on-failure`、`RestartSec=5`，开机自启；没有切换 PM2。Node 保持单实例和两个计算线程。已受控终止主进程验证自动恢复，状态通过 `systemctl status muskswap-candidate` 查看；部署使用无效业务请求的预期 400 及真实报价流验收，不提供健康接口。
+继续使用 `muskswap-candidate.service`：非 root 用户 `muskcandidate`、`Restart=on-failure`、`RestartSec=5`，开机自启；没有切换 PM2。Node 保持单实例、两个路线线程和一个准备线程。已受控终止主进程验证自动恢复，状态通过 `systemctl status muskswap-candidate` 查看；部署使用无效业务请求的预期 400 及真实报价流验收，不提供健康接口。
 
 ### 内存预算与观测
 
-应用的 `MemoryMax=4G` 限制包含主线程、两个计算线程、Buffer 和其他进程内存；不预先占满 4 GiB。应用主机实际内存约 7.38 GiB，Java 后台常驻约 1 GiB，数据库在独立主机；按 4 GiB 应用预算仍为其他进程和系统留约 3.38 GiB，后续增加服务时需重新核算。
+应用的 `MemoryMax=4G` 限制包含主线程、三个 Worker、Buffer 和其他进程内存；不预先占满 4 GiB。应用主机实际内存约 7.38 GiB，Java 后台常驻约 1 GiB，数据库在独立主机；按 4 GiB 应用预算仍为其他进程和系统留约 3.38 GiB，后续增加服务时需重新核算。
 
-启动命令保持不设置全局 `--max-old-space-size`。同一 Node 24.22.1 在 4 GiB cgroup 下实测主线程 `heap_size_limit` 为 2,240 MiB；两个计算线程继续使用 `maxOldGenerationSizeMb:256`，各自总堆上限实测 448 MiB。三者合计 3,136 MiB，服务总额度内余约 960 MiB 供其他内存使用；这些是上限预算，不能相加当前使用量和上限。Node 版本或 cgroup 改动后须复验。
+启动命令保持不设置全局 `--max-old-space-size`。同一 Node 24.22.1 在 4 GiB cgroup 下实测主线程 `heap_size_limit` 为 2,240 MiB；两个路线线程使用 `maxOldGenerationSizeMb:256`，各自总堆上限实测 448 MiB；准备线程使用老生代 128 MiB、年轻代 16 MiB 限制，总堆实测 152 MiB。四个堆合计 3,288 MiB，服务总额度内余约 808 MiB 供其他内存使用；这些是上限预算，不能相加当前使用量和上限。Node 版本或 cgroup 改动后须复验。
 
 全局 `--max-old-space-size=2048` 会覆盖工作线程的独立老生代限制，即使 `execArgv:[]` 也不能保留原限制；已用同版本隔离探针验证。修改启动参数前必须同时核对工作线程实际堆上限，不能只检查主线程。
 
 曾发生 V8 堆耗尽并以 `6/ABRT` 退出，systemd 随后自动恢复。原 2 GiB cgroup 下默认主线程总堆约 1,120 MiB；主机仍有可用内存不代表 V8 可越过自己的上限。扩大预算不能证明不存在对象积累，需结合自然流量观察 GC 后占用是否稳定。
 
-`memory-monitor.ts` 启动时、每 60 秒及正常关闭时记录 `RUNTIME_MEMORY`：整个进程 RSS、主线程堆/external/ArrayBuffer、活动报价及计算数量；`workerMemory` 分别记录两个计算线程的堆、major GC 和采样时间，不能再次累加进程 RSS。`lastMajorGcHeapUsedBytes` 是最近一次 major GC 观察回调取样，回调可能晚于实际 GC 结束；需结合 `lastMajorGcSampleAt` 判断新旧，不当作精确 GC 结束值。
+`memory-monitor.ts` 启动时、每 60 秒及正常关闭时记录 `RUNTIME_MEMORY`：整个进程 RSS、主线程堆/external/ArrayBuffer、活动报价及计算数量；`workerMemory` 分别记录三个 Worker 的堆、major GC 和采样时间，不能再次累加进程 RSS。`lastMajorGcHeapUsedBytes` 是最近一次 major GC 观察回调取样，回调可能晚于实际 GC 结束；需结合 `lastMajorGcSampleAt` 判断新旧，不当作精确 GC 结束值。
 
 计算线程退出记录 `COMPUTE_WORKER_EXIT`：`reason` 区分 `CANCELLED`、`TIMEOUT`、`SHUTDOWN`、`OUT_OF_MEMORY`、`BOOT_FAILED`、`UNCAUGHT_EXCEPTION` 和 `UNEXPECTED_EXIT`；同时记录白名单 `errorCode/errorName`、`exitCode`、线程及槽位编号、连续失败次数和恢复动作。任务存在时记录类型、链、池数、等待/执行/取消耗时；有内存采样时附最近堆用量、上限及 `memorySampleAgeMs`，该值不是退出瞬间峰值。新线程初始化后记录 `COMPUTE_WORKER_READY`。不输出任务正文、上游错误原文、地址、URL 或凭据。
 

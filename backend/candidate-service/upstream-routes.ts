@@ -5,13 +5,15 @@ import type { Candidates,Pool,QuoteLeg } from '../../src/ecosystems/evm/domains/
 import type { CandidateGroup,CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import { allowedSequence,childAllows } from './routes';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
-import type { PoolState } from './pool-state';
+import type { PoolIdentity } from './pool-identity';
 import type { SourceRoute } from './sources';
 const ZERO='0x0000000000000000000000000000000000000000';
-export function upstreamGroups(input:CandidateStreamRequest,routes:SourceRoute[],state:PoolState){
+export function upstreamGroups(input:CandidateStreamRequest,routes:SourceRoute[],state:PoolIdentity,check:()=>void=()=>{}){
   const groups:CandidateGroup[]=[],all:Pool[]=[];
   for(const route of routes){
+    check();
     const pools=route.pools.map((p,i):Pool|undefined=>{
+      check();
       if(p.protocol===3)return state.identify([p])[0];
       const source=route.factories[i],v4=state.chain.profile.sources.v4Sources.find(s=>s.manager.toLowerCase()===source);
       if(p.protocol===undefined||p.protocol>2||!p.token0||!p.token1||p.protocol===2&&!p.key||p.protocol===1&&p.fee===undefined)return;

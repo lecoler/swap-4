@@ -13,26 +13,29 @@ import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { historyLegs, historyScope, historyPairKey, historyRouteId, historyWrites, validateHistoryRoute, type HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
 import { allowedSequence,fixedMarketsOnly } from './routes';
 import { candidateChain } from './chains';
-import { QuoteQueue, quoteCost } from './quote-queue';
-import { reportFailure, type Reporter } from './diagnostics';
+import { QuoteQueue, quoteCost,splitQuoteGroup } from './quote-queue';
+import { reportFailure,failureDetails, type Reporter } from './diagnostics';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { LayeredGraphCache } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-preparation';
 import type { LayeredPageProgress } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-client';
 import type { QuoteJob } from './quote-queue';
+import {createCandidateGroupIdentity} from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import type {GroupIdentity} from './preparation';
 
 /** Pool production continues during RPC. Only this request owns its quote/probe state. */
 export class QuoteService {
   private writes=new Set<Promise<void>>();
   activity(){return {historyWrites:this.writes.size};}
   async flushHistory(){await Promise.all(this.writes);}
-  constructor(private candidates: Pick<CandidateService, 'stream'>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
+  constructor(private candidates: Pick<CandidateService, 'stream'> & Partial<Pick<CandidateService,'groupIdentity'>>, private client: AggregatorClient, private artifacts?: ProbeArtifacts,
     private fast:FastQuote|false=contractFastQuote,private report:Reporter=()=>{},private history?:HistoryStore) {}
   async stream(input: CandidateStreamRequest, send: (event: QuoteStreamEvent) => Promise<void>, signal: AbortSignal) {
     const client = this.createClient();
     const fastQuote=fixedMarketsOnly(input,getAggregatorProfile(input.chainId).wrappedNative)?false:this.fast;
     let sequence = 0, done = false, fastDone=!fastQuote, sourcesComplete = false, evaluationComplete = true, sourceFailed = false;
     let wake: (() => void) | undefined, winner: RouteQuote | undefined, winnerAt = 0;
-    const queue=new QuoteQueue(),pools = new Map<string, Pool>();
+    const identity:GroupIdentity=this.candidates.groupIdentity?.(input)??createCandidateGroupIdentity();
+    const queue=new QuoteQueue(identity),pools = new Map<string, Pool>();
     let poolSnapshot:Pool[]|undefined;
     const addPools=(rows:readonly Pool[])=>{for(const pool of rows){
       const key=`${pool.source.toLowerCase()}:${poolIdentity(pool)}`;
@@ -43,6 +46,16 @@ export class QuoteService {
     const controller = new AbortController(), cancel = () => { controller.abort();notify(); };
     const notify = () => { wake?.();wake = undefined; };
     const current = () => !signal.aborted && !controller.signal.aborted;
+    const recover=async(job:QuoteJob,error:unknown)=>{
+      let parts:CandidateQuoteGroup[]|undefined;
+      if(identity.prepare&&job.groups.length===1&&!queue.completed.has(identity(job.groups[0]))&&failureDetails(error).split){
+        parts=splitQuoteGroup(job.groups[0]);if(parts)try{await identity.prepare(parts,controller.signal);}catch(failure){
+          if(current())report('QUOTE_HASH_PREPARATION_FAILED',failure);
+          return queue.recover(job,Error('COMPUTE_WORKER_FAILED'),retryDeadline);
+        }
+      }
+      return queue.recover(job,error,retryDeadline,identity.prepare?()=>parts:splitQuoteGroup);
+    };
     signal.addEventListener('abort', cancel, { once: true });
     if (signal.aborted) cancel();
     let historyOpen=!!input.history&&!!this.history,historyReported=!historyOpen,quoteSent=false;
@@ -130,6 +143,7 @@ export class QuoteService {
     });
     const fastWork=discovered.then(async value=>{
       if(!value||!current()||fastSignal.aborted)return [];
+      await identity.prepare?.(value.groups,fastSignal);
       addPools(value.pools);
       if(value.result&&!this.artifacts){
         // Comparison tools without an execution overlay may reuse the quoted
@@ -161,15 +175,17 @@ export class QuoteService {
     }).catch(error=>{if(current()&&!fastSignal.aborted)report('FAST_QUOTE_UNAVAILABLE',error);return [];})
       .finally(()=>{clearTimeout(fastBudget);fastSignal.removeEventListener('abort',stopFast);fastDone=true;notify();});
     const supplement=discovered.then(value=>value&&current()&&!fastSignal.aborted?value.pools:[]);
-    const reading = this.candidates.stream(input, event => {
+    const reading = this.candidates.stream(input, async event => {
       if (!current()) return;
       if (event.type === 'end') sourcesComplete = event.complete;
       else {
+        await identity.prepare?.(event.groups,controller.signal);
+        if(!current())return;
         addPools(event.pools);
         queue.add(event.groups);
       }
       notify();
-    }, controller.signal,true,supplement,queue.identity).catch(error => { if(current()){sourceFailed = true;report('SOURCE_PREPARATION_FAILED',error);} }).finally(() => { done = true;notify(); });
+    }, controller.signal,true,supplement,identity).catch(error => { if(current()){sourceFailed = true;report('SOURCE_PREPARATION_FAILED',error);} }).finally(() => { done = true;notify(); });
     // Two independent clients overlap RPC without a new admission queue or
     // batching delay. Their funding/memo state must never be shared.
     const available=[client,this.createClient()],running=new Set<Promise<void>>();
@@ -186,13 +202,13 @@ export class QuoteService {
             else {
               // No-progress/return-budget exhaustion is not completed coverage.
               const error=Error('QUOTE_BATCH_INCOMPLETE');
-              const recovery=queue.recover(job,error,retryDeadline);
+              const recovery=await recover(job,error);
               reportFailure(this.report,'QUOTE_BATCH_INCOMPLETE',error,{chainId:input.chainId,requestId:input.requestId,
                 batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,...quoteCost(groups),recovery});
             }
           } catch (error) {
             if (!current()) return;
-            const recovery=queue.recover(job,error,retryDeadline);
+            const recovery=await recover(job,error);
             reportFailure(this.report,'QUOTE_SEARCH_FAILED',error,{chainId:input.chainId,requestId:input.requestId,
               batchId:job.id,parentBatchId:job.parentId,attempt:job.attempt,...quoteCost(groups),recovery,
               completedGroups:groups.filter(g=>queue.completed.has(queue.identity(g))).length});

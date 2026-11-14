@@ -1,6 +1,6 @@
 import { type Address, type Hex } from 'viem';
-import { AggregatorClient, bindCandidatePools, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { computeV2PoolAddress, computeV3PoolAddress, managerPoolId, orderedTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { managerPoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
@@ -8,28 +8,29 @@ import { type PoolRecord, recordId, mergeRecord } from './storage';
 import { WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
 import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 import { METRIC_READER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/metric';
+import type {CandidateComputer} from './compute';
+import {prepareTask} from './preparation';
+import {forEachSlice} from './cpu-slices';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const hintId = (p:SourcePool) => `${p.manager ?? ''}:${p.id}`.toLowerCase();
 const rawId = (p:Pool) => p.protocol === 2 || p.protocol === 4 || p.protocol === 5 ? managerPoolId(p) : p.pool;
 const asHint = (p:Pool):SourcePool => ({ id: rawId(p), protocol: p.protocol as SourcePool['protocol'], manager: p.protocol >= 2 ? p.source : undefined,
   token0: p.key.currency0, token1: p.key.currency1, key: p.key, infinityKey: p.infinityKey, observations: [], sources: [], queriedTokens: [] });
-export const addressIdentityHint = (h:SourcePool) => h.sources.includes('goplus') && (h.protocol === 0 || h.protocol === 1) && /^0x[\da-f]{40}$/i.test(h.id) && h.queriedTokens.length > 0;
-export class PoolState {
+export {addressIdentityHint} from './pool-identity';
+import {PoolIdentity,addressIdentityHint} from './pool-identity';
+export class PoolState extends PoolIdentity {
   readonly client: AggregatorClient;
   private records = new Map<string, PoolRecord>();
   private identities = new Map<string, Pool>();
   private negatives = new Map<string, number>();
-  // Deterministic validation only: every caller-controlled field is part of
-  // the key, scoped to this immutable chain/deployment instance. No depth TTL.
-  private validation=createStaticDiscoveryCache<boolean>(20000);
+  private prepared=new Map<string,Pool>();
   private pending = new Map<string, {promise:Promise<PoolRecord | undefined>;priority:WorkPriority;at:number}>();
   activity(now=Date.now()){
     let oldestMs=0;for(const job of this.pending.values())oldestMs=Math.max(oldestMs,now-job.at);
     return {records:this.records.size,identities:this.identities.size,negatives:this.negatives.size,pending:this.pending.size,oldestMs};
   }
-  constructor(readonly chain:CandidateChain, rpc:AggregatorRpc) { this.client = new AggregatorClient(chain.deployment, rpc); }
+  constructor(chain:CandidateChain, rpc:AggregatorRpc,public computer?:CandidateComputer) { super(chain);this.client = new AggregatorClient(chain.deployment, rpc); }
   seed(rows:readonly PoolRecord[]) {
  for (const r of rows) {
  const key = recordId(r.pool),old=this.records.get(key),merged=mergeRecord(old,r);
@@ -40,23 +41,37 @@ export class PoolState {
     while (this.records.size > 20000) this.records.delete(this.records.keys().next().value!);
     while (this.identities.size > 20000) this.identities.delete(this.identities.keys().next().value!);
   }
-  identify(hints:readonly SourcePool[], known:readonly Pool[] = []):Pool[] {
+  identify(hints:readonly SourcePool[], known:readonly Pool[] = [],check:()=>void=()=>{}):Pool[] {
     const pools = new Map<string, Pool>();
-    for (const p of known) if (this.valid(p))pools.set(recordId(p), p);
-    for (const hint of hints) { const pool = this.identities.get(hintId(hint)) ?? this.resolve(hint);if (pool)pools.set(recordId(pool), pool); }
+    for (const p of known){check();if (this.valid(p))pools.set(recordId(p), p);}
+    for (const hint of hints) { check();const pool = this.identities.get(hintId(hint)) ?? this.resolve(hint);if (pool)pools.set(recordId(pool), pool); }
     this.seed([...pools.values()].map((pool) => ({ pool, observedAt: 0 })));
     return [...pools.values()];
   }
+  async identifyAsync(hints:readonly SourcePool[],known:readonly Pool[]=[],signal=AbortSignal.timeout(5000)):Promise<Pool[]>{
+    if(!this.computer?.prepare)return this.identify(hints,known,()=>signal.throwIfAborted());
+    // Keep previously verified partial hints on the I/O owner. Worker-local
+    // identity history is optional and may disappear on thread replacement.
+    const ready:Pool[]=[],missing:Pool[]=[],unresolved:SourcePool[]=[];
+    await forEachSlice(hints,batch=>{for(const hint of batch){const pool=this.identities.get(hintId(hint));if(pool)ready.push(pool);else unresolved.push(hint);}},signal);
+    await forEachSlice(known,batch=>{for(const pool of batch){const saved=this.prepared.get(stringifyCandidates(pool));if(saved)ready.push(pool);else missing.push(pool);}},signal);
+    const pools=missing.length||unresolved.length?await prepareTask(this.computer,{kind:'identity',input:{chainId:this.chain.profile.chainId,metric:!!this.chain.deployment.metric},hints:unresolved,known:missing},signal):[];
+    await forEachSlice(pools,batch=>{for(const pool of batch)this.prepared.set(stringifyCandidates(pool),pool);},signal);
+    while(this.prepared.size>20000)this.prepared.delete(this.prepared.keys().next().value!);
+    const all=new Map<string,Pool>();
+    await forEachSlice([...ready,...pools],batch=>{for(const pool of batch)all.set(recordId(pool),pool);this.seed(batch.map(pool=>({pool,observedAt:0})));},signal);
+    return [...all.values()];
+  }
   async read(hints:SourcePool[], known:readonly Pool[], options:{
-    urgent?:boolean;cachedOnly?:boolean;onReady?:(rows:PoolRecord[])=>void|Promise<void>;
+    urgent?:boolean;cachedOnly?:boolean;onReady?:(rows:PoolRecord[])=>void|Promise<void>;signal?:AbortSignal;
   }={}):Promise<PoolRecord[]> {
-    for (const p of known) if (this.valid(p)) this.identities.set(hintId(asHint(p)), p);
-    const all = [...known.map(asHint), ...hints];
+    const verified=await this.identifyAsync(hints,known,options.signal);
+    const all = [...verified.map(asHint), ...hints];
     const ttl = candidateTiming(this.chain.profile.chainId).depthMs, unique = [...new Map(all.map((p) => [hintId(p), p])).values()];
     const tasks:Promise<PoolRecord | undefined>[] = [], ready:PoolRecord[]=[], missing:SourcePool[] = [], resolvers:((r:PoolRecord | undefined) => void)[] = [], rejecters:((e:unknown) => void)[] = [];
     const priority=new WorkPriority(options.urgent);
     for (const hint of unique) {
-      const pool = this.identities.get(hintId(hint)) ?? this.resolve(hint);if (!pool && !addressIdentityHint(hint)) continue;
+      const pool = this.identities.get(hintId(hint));if (!pool && !addressIdentityHint(hint)) continue;
       if (pool) this.identities.set(hintId(hint), pool);
       // Reuse complete, fresh, same-source V2/V3 state. TVL or an isolated
       // liquidity observation is not a pricing snapshot.
@@ -88,7 +103,7 @@ export class PoolState {
       const rows=await this.client.call<{valid:boolean;token0:Address;token1:Address;balance0:bigint;balance1:bigint}[]>(
         this.chain.deployment.metric!.adapter,METRIC_READER_ABI,'readPools',[metric.map(h=>h.id)]);
       const at=Date.now(), found=new Map<string,PoolRecord|undefined>();
-      metric.forEach((h,i)=>{const r=rows[i],pool=this.resolve(h);
+      metric.forEach((h,i)=>{const r=rows[i],pool=this.identities.get(hintId(h));
         const reversed=!!pool&&r?.token0.toLowerCase()===pool.key.currency1;
         if(!r?.valid||!pool||(reversed?r.token1.toLowerCase()!==pool.key.currency0:r.token0.toLowerCase()!==pool.key.currency0||r.token1.toLowerCase()!==pool.key.currency1)){this.negatives.set(hintId(h),at);return;}
         // Metric can sell from one-sided inventory. Depth is an availability
@@ -113,47 +128,19 @@ export class PoolState {
         jobs[at].ids.push(rawId(cached));jobPools[at].push(cached);jobOwners[at].push(i);
     });
     const at = Date.now(), result = await this.client.readPoolsWithIdentity(queries, jobs), rows:(PoolRecord | undefined)[] = hints.map(() => undefined);
+    const identified:{owner:number;hint:SourcePool;record:PoolRecord}[]=[];
     result.identities.forEach((row, i) => {
       const owner = identityOwners[i], hint = hints[owner];
       if (!row.valid || !hint.queriedTokens.some((t) => [row.key.currency0.toLowerCase(), row.key.currency1.toLowerCase()].includes(t.toLowerCase()))) return;
       const pool:Pool = { protocol: queries[i].protocol, source: row.source, reader: ZERO, sourceIndex: 0n, pool: hint.id as Address, key: row.key };
-      if (this.valid(pool)) { rows[owner] = { pool, snapshot: row.snapshot, observedAt: row.readAt };this.identities.set(hintId(hint), pool); }
+      identified.push({owner,hint,record:{pool,snapshot:row.snapshot,observedAt:row.readAt}});
     });
+    const valid=new Set((await this.identifyAsync([],identified.map(r=>r.record.pool))).map(recordId));
+    for(const row of identified)if(valid.has(recordId(row.record.pool))){rows[row.owner]=row.record;this.identities.set(hintId(row.hint),row.record.pool);}
     result.depths.forEach((batch, j) => batch[2]?.forEach((snapshot, i) => rows[jobOwners[j][i]] = { pool: jobPools[j][i], snapshot, observedAt: at }));
     rows.forEach((r, i) => { if (!r || r.snapshot?.state === 3) this.negatives.set(hintId(hints[i]), Date.now()); });
     while (this.negatives.size > 20000) this.negatives.delete(this.negatives.keys().next().value!);
     this.seed(rows.filter((r):r is PoolRecord => !!r));return rows;
-  }
-  private resolve(h:SourcePool):Pool | undefined {
-    const p = this.chain.profile;
-    if (!h.token0 || !h.token1 || h.token0.toLowerCase() === h.token1.toLowerCase()) return;
-    const [currency0, currency1] = orderedTokens(h.token0, h.token1), base = { sourceIndex: 0n, reader: ZERO as Address };
-    if(h.protocol===3) {
-      const metric=this.chain.deployment.metric;
-      if(!metric||h.manager?.toLowerCase()!==metric.factory.toLowerCase()||!/^0x[\da-f]{40}$/i.test(h.id))return;
-      return {...base,protocol:3,source:metric.factory,pool:h.id as Address,key:{currency0,currency1,fee:0,tickSpacing:0,hooks:ZERO}};
-    }
-    if (h.protocol === 2 || h.protocol === 4 || h.protocol === 5) {
-      const source = h.protocol === 2 ? p.sources.v4Sources.find((s) => s.manager.toLowerCase() === h.manager?.toLowerCase()) :
-        p.sources.infinitySources?.find((s) => s.protocol === h.protocol && s.manager.toLowerCase() === h.manager?.toLowerCase());
-      const k = h.protocol === 2 ? h.key : h.infinityKey;
-      if (!source || !k || k.currency0.toLowerCase() !== currency0 || k.currency1.toLowerCase() !== currency1) return;
-      const pool:Pool = { ...base, protocol: h.protocol, source: source.manager, reader: 'stateView' in source ? source.stateView : source.manager, pool: ZERO,
-        key: h.protocol === 2 ? h.key! : { ...h.infinityKey!, tickSpacing: 0 }, infinityKey: h.infinityKey };
-      return rawId(pool).toLowerCase() === h.id.toLowerCase() && this.valid(pool) ? pool : undefined;
-    }
-    if (h.protocol === undefined || h.protocol === 0) for (const s of p.sources.v2Sources) {
-      const hash = p.initCodeHashes[s.factory.toLowerCase()];if (!hash) continue;
-      const pool:Pool = { ...base, protocol: 0, source: s.factory, pool: h.id as Address, key: { currency0, currency1, hooks: ZERO, fee: 0, tickSpacing: 0 } };
-      if (computeV2PoolAddress(s.factory, currency0, currency1, hash).toLowerCase() === h.id.toLowerCase() && this.valid(pool)) return pool;
-    }
-    if (h.protocol === undefined || h.protocol === 1) for (const s of p.sources.v3Sources) {
-      const hash = p.initCodeHashes[s.factory.toLowerCase()];if (!hash) continue;
-      for (const fee of h.fee === undefined ? s.feeTiers : [h.fee]) {
-        const pool:Pool = { ...base, protocol: 1, source: s.factory, pool: h.id as Address, key: { currency0, currency1, hooks: ZERO, fee, tickSpacing: 0 } };
-        if (computeV3PoolAddress(s.factory, currency0, currency1, fee, hash, s.poolDeployer, s.poolType).toLowerCase() === h.id.toLowerCase() && this.valid(pool)) return pool;
-      }
-    }
   }
   private sourceRecord(h:SourcePool, pool:Pool, ttl:number):PoolRecord | undefined {
     if (pool.protocol === 1) {
@@ -178,21 +165,6 @@ export class PoolState {
         sqrtPriceX96: 0n, tick: 0, lpFee: this.chain.profile.v2FeePips[pool.source.toLowerCase()], protocolFee: 0 } };
     }
   }
-  valid(pool:Pool) {
-    return this.validation(stringifyCandidates(pool),()=>this.validateIdentity(pool));
-  }
-  private validateIdentity(pool:Pool) {
-    try {
- bindCandidatePools([pool], this.chain.deployment, { context: { recipient: this.chain.deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } });
-      const hash = this.chain.profile.initCodeHashes[pool.source.toLowerCase()];
-      if(pool.protocol===3)return /^0x[\da-f]{40}$/i.test(pool.pool)&&pool.pool!==ZERO&&pool.key.currency0!==ZERO&&pool.key.currency0.toLowerCase()<pool.key.currency1.toLowerCase();
-      if (pool.protocol === 0 && hash) return computeV2PoolAddress(pool.source, pool.key.currency0, pool.key.currency1, hash).toLowerCase() === pool.pool.toLowerCase();
-      if (pool.protocol === 1 && hash) {
- const s = this.chain.profile.sources.v3Sources.find((s) => s.factory.toLowerCase() === pool.source.toLowerCase())!;
-        return computeV3PoolAddress(pool.source, pool.key.currency0, pool.key.currency1, pool.key.fee, hash, s.poolDeployer, s.poolType).toLowerCase() === pool.pool.toLowerCase();
-}
-      return pool.protocol >= 2;
-    } catch { return false; }
-  }
+
 }
 export { candidateRpc } from './rpc';

@@ -34,15 +34,15 @@ const computer=new ComputePool(2,undefined,256,()=>{
   // Only an entirely unusable pool hands recovery to systemd.
   setTimeout(()=>process.exit(1),5000).unref();
   void app.close().finally(()=>process.exit(1));
-},logReport);
+},logReport,true);
 const serviceKey=(chainId:number,metric:boolean)=>`${chainId}:${metric&&!!candidateChain(chainId).deployment.metric}`;
 const resolve=(chainId:number,metric=false)=>{
   const key=serviceKey(chainId,metric);let service=services.get(key);if(service)return service;
   const chain=candidateChain(chainId,metric),url=process.env[`CANDIDATE_RPC_${chainId}`];if(!url)throw Error('CANDIDATE_RPC_NOT_CONFIGURED');
-  const state=new PoolState(chain,candidateRpc(chainId,url,work));
+  const state=new PoolState(chain,candidateRpc(chainId,url,work),computer);
   states.set(key,state);
   service=new CandidateService(chain,state,store,work,undefined,logReport,
-    input=>background.trigger(input,chain,state,rows=>service!.learnIdentities(rows)),computer);
+    input=>background.trigger(input,chain,{identify:hints=>state.identifyAsync(hints)},rows=>service!.learnIdentities(rows)),computer);
   services.set(key,service);return service;
 };
 const quotes=new Map<string,QuoteService>();

@@ -2,9 +2,11 @@ import type { Address, Hex } from 'viem';
 import { computeV4PoolId, orderedTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { SourcePool, DepthObservation } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { CandidateStreamRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
-import { PoolState } from './pool-state';
+import { PoolIdentity } from './pool-identity';
 import type { CandidateChain } from './chains';
 import type { Source, SourceResult, SourceRoute } from './sources';
+import type {CandidateComputer} from './compute';
+import {prepareTask} from './preparation';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const address = (v:unknown):v is Address => typeof v === 'string' && /^0x[\da-f]{40}$/i.test(v);
@@ -14,17 +16,19 @@ const record = (v:unknown):Record<string, unknown> => v !== null && typeof v ===
 export const UNISWAP_QUOTE_URL = 'https://entry-gateway.backend-prod.api.uniswap.org/quote';
 
 /** Only pool identities and ordered branches survive this boundary; no calldata or permits. */
-export function parseUniswap(body:unknown, chain:CandidateChain, fetchedAt:number):SourceResult {
+export function parseUniswap(body:unknown, chain:CandidateChain, fetchedAt:number,check:()=>void=()=>{}):SourceResult {
   const response = record(body), route = record(response.quote).route;
   if (response.routing !== 'CLASSIC' || !Array.isArray(route)) return { pools: [], routes: [] };
-  const state = new PoolState(chain, { call: async () => { throw Error('IDENTITY_ONLY'); } } as never);
+  const state = new PoolIdentity(chain);
   const pools = new Map<string, SourcePool>(), routes:SourceRoute[] = [];
   const token = (value:unknown) => { const t = record(value);return address(t.address) && Number(t.chainId) === chain.profile.chainId ? t.address.toLowerCase() as Address : undefined; };
   for (const branch of route) {
+    check();
     if (!Array.isArray(branch) || !branch.length) continue;
     const hints:SourcePool[] = [], factories:Address[] = [], directions:{ tokenIn: Address;tokenOut: Address }[] = [];
     let valid = true;
     for (const raw of branch) {
+      check();
       const row = record(raw);
       const protocol = row?.type === 'v2-pool' ? 0 : row?.type === 'v3-pool' ? 1 : row?.type === 'v4-pool' ? 2 : undefined;
       let a = token(row?.tokenIn), b = token(row?.tokenOut);
@@ -59,7 +63,7 @@ export function parseUniswap(body:unknown, chain:CandidateChain, fetchedAt:numbe
   return { pools: [...pools.values()], routes };
 }
 
-export function uniswapSource(input:CandidateStreamRequest, chain:CandidateChain, key:string | undefined):Source | undefined {
+export function uniswapSource(input:CandidateStreamRequest, chain:CandidateChain, key:string | undefined,computer?:CandidateComputer):Source | undefined {
   if (!key) return;
   // A fixed boundary changes the amount of the ordinary segment on this side.
   // Do not mislabel an endpoint amount or invent an EO target for that segment.
@@ -81,6 +85,6 @@ export function uniswapSource(input:CandidateStreamRequest, chain:CandidateChain
       if (['NoRouteFoundError', 'ResourceNotFound'].includes(body.errorCode)) return { pools: [], routes: [] };
       throw Error('UNISWAP_UPSTREAM_UNAVAILABLE');
     }
-    return parseUniswap(body, chain, Date.now());
+    return prepareTask(computer,{kind:'uniswap',input:{chainId:input.chainId,metric:!!chain.deployment.metric},body,at:Date.now()},signal);
   } };
 }

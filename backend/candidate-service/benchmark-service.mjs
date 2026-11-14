@@ -120,7 +120,7 @@ async function main(){
  wrap(state,'readBatch','state.batch',a=>({pools:a[0].length}),r=>({rows:r.filter(Boolean).length}));
  wrap(state.client,'readPoolsWithIdentity','state.pages',a=>({identities:a[0].length,pools:(a[1]??[]).reduce((s,j)=>s+j.ids.length,0)}));
  wrap(state.client,'call','rpc.contractPage',a=>({method:a[2],cursor:a[2]==='readPoolPage'?a[3].slice(2).map(String):[]}),r=>({snapshots:r?.snapshots?.values?.length??0,identities:r?.identities?.length??0}));
- const computer=new api.ComputePool(2,new URL('file://'+release+'/compute-worker.mjs'));
+ const computer=new api.ComputePool(2,pathToFileURL(release+'/compute-worker.mjs'),256,undefined,undefined,true);
  const cpuRows=new Map();
  for(const slot of computer.slots){
   const post=slot.worker.postMessage.bind(slot.worker);
@@ -142,9 +142,16 @@ async function main(){
   return scope(key,task,signal);
  },r=>({pools:r.known.length}));
  }
+ if(computer.prepare){
+ const prepare=computer.prepare.bind(computer);
+ computer.prepare=(key,task,signal)=>timed('compute.prepare',{stage:task.kind,pools:task.known?.length??task.rows?.length??0},row=>{
+  const active=ctx.getStore();if(row){cpuRows.set(computer.serial+1,{row,trace:active.trace});if(task.kind==='directory')active.trace.scopeTask=task;}
+  return prepare(key,task,signal);
+ });
+ }
  // Isolated storage validation must not launch production background indexing.
  const background=isolatedStorage?{trigger(){},async close(){}}:await api.configuredSubgraphs(report);
- const sources=(input,c)=>api.candidateSources(input,c).map(s=>({...s,run:(signal,context)=>timed('source.run',{source:s.id},()=>s.run(signal,context),r=>({pools:r.pools.length,routes:r.routes.length,complete:r.complete!==false}))}));
+ const sources=(input,c)=>api.candidateSources(input,c,computer).map(s=>({...s,run:(signal,context)=>timed('source.run',{source:s.id},()=>s.run(signal,context),r=>({pools:r.pools.length,routes:r.routes.length,complete:r.complete!==false}))}));
  const service=new api.CandidateService(chain,state,store,work,sources,report,input=>background.trigger(input,chain,state,rows=>service.learnIdentities(rows)),computer);
 
  const responseTrace=new WeakMap();let currentTrace;
@@ -154,7 +161,7 @@ async function main(){
  const app=api.candidateApp(()=>service,quotes?()=>quotes:undefined,true,report);
  app.addHook('onRequest',async(req,reply)=>{responseTrace.set(reply.raw,currentTrace);responseTrace.set(reply.raw.socket,currentTrace);currentTrace.receivedMs=ms(performance.now()-currentTrace.start);});
  const originalStream=service.stream.bind(service);
- service.stream=(input,send,signal)=>ctx.run({trace:currentTrace,id:0},()=>originalStream(input,send,signal));
+ service.stream=(input,send,...rest)=>ctx.run({trace:currentTrace,id:0},()=>originalStream(input,send,...rest));
  if(quotes){const original=quotes.stream.bind(quotes);quotes.stream=(input,send,signal)=>ctx.run({trace:currentTrace,id:0},()=>original(input,send,signal));}
  const send=api.CandidateStream.prototype.send;
  api.CandidateStream.prototype.send=function(event){
@@ -317,16 +324,16 @@ async function quoteLocal(){
  const modes=option('modes','').split(',').filter(Boolean);
  if(modes.some(mode=>!['quote','candidates'].includes(mode)))throw Error('INVALID_MODE');
  const report={at:new Date().toISOString(),scope:'Local loopback, live BSC RPC and sources; empty in-memory catalog; no SQL/Redis or CDN; candidate lane only (no separate frontend fast lane)',
-   amount:'10000000000000000000',cacheMs:5000,computeThreads:2,rows:[]};
+   amount:'10000000000000000000',cacheMs:5000,computeThreads:3,rows:[]};
  const output=option('output','.tmp/backend-candidates-validation/stream-quote-live.json');
  const fs=await import('node:fs/promises'),path=await import('node:path');
  if(!path.resolve(output).includes(`${path.sep}.tmp${path.sep}`))throw Error('REPORT_PATH_REQUIRED');
  await fs.mkdir(path.dirname(output),{recursive:true});
- const computer=new ComputePool(2,new URL('./dist/compute-worker.mjs',import.meta.url));
- for(const [method,kind] of [['compute','groups'],['scope','scope']]){
+ const computer=new ComputePool(2,new URL('./dist/compute-worker.mjs',import.meta.url),256,undefined,undefined,true);
+ for(const [method,kind] of [['compute','groups'],['scope','scope'],['prepare','prepare']]){
   const original=computer[method].bind(computer);
   computer[method]=async(...args)=>{
-   const owner=ctx.getStore()?.row,start=performance.now(),row={atMs:owner?ms(start-owner.start):0,kind};
+   const owner=ctx.getStore()?.row,start=performance.now(),row={atMs:owner?ms(start-owner.start):0,kind:kind==='prepare'?args[1].kind:kind};
    if(owner)(owner.computes??=[]).push(row);
    try{return await original(...args);}finally{row.ms=ms(performance.now()-start);}
   };
@@ -342,7 +349,7 @@ async function quoteLocal(){
     rpcs.push(row);try{return await ctx.run({...ctx.getStore(),rpc:row},()=>base.call(tx));}catch(e){row.error=safeError(e);throw e;}finally{row.ms=ms(performance.now()-start);}}});
   const rpc=metered(base),frontRpc=metered(candidateRpc(56,url,new SharedWork()));
   const state=new PoolState(chain,rpc),store=new MemoryPoolStore();
-  const sources=(input,chain)=>candidateSources(input,chain).map(source=>({...source,run:async(signal,context)=>{
+  const sources=(input,chain)=>candidateSources(input,chain,computer).map(source=>({...source,run:async(signal,context)=>{
    const owner=ctx.getStore()?.row,start=performance.now(),row={id:source.id,atMs:owner?ms(start-owner.start):0};
    if(owner)(owner.sources??=[]).push(row);
    const progress=result=>{if(result.pools.length)row.firstPoolsMs??=ms(performance.now()-start);context?.progress(result);};
@@ -712,31 +719,68 @@ async function historyReplay(api,release,source){
  const output=option('output','');if(!output)throw Error('OUTPUT_REQUIRED');
  const digest=value=>createHash('sha256').update(api.stringifyCandidates(value)).digest('hex');
  const report={at:new Date().toISOString(),bundleHash:createHash('sha256').update(source).digest('hex'),
-  scope:'Offline captured public pools; fresh fixture timestamps, history I/O 5ms and quote RPC 5ms stubs. Actual production service and two workers. No config, DB, RPC, HTTP or signing. This does not measure public/UI quote latency.',coverage:[],rows:[]};
- for(const trace of fixture.traces){
+  scope:'Offline captured public pools; fresh fixture timestamps, history I/O 5ms and quote RPC 5ms stubs. Actual production service and configured workers. No config, DB, RPC, HTTP or signing. This does not measure public/UI quote latency.',coverage:[],rows:[]};
+ const workerEntry=await realpath(option('worker-entry',release+'/compute-worker.mjs'));
+ const lifecycle=[];let unhealthy=false;
+ const computer=new api.ComputePool(2,pathToFileURL(workerEntry),256,()=>{unhealthy=true;},(code,details)=>lifecycle.push({code,...details}),true);
+ const expected=computer.activity().workers,boot=performance.now();
+ while(computer.activity().memory.length<expected){
+  if(unhealthy||performance.now()-boot>5000){await computer.close();throw Error('BENCHMARK_WORKER_BOOT_FAILED');}
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ report.workerBootMs=ms(performance.now()-boot);report.workers=expected;
+ try{for(const trace of fixture.traces){
   const {input,known,hints}=trace.scopeTask,chain=api.candidateChain(input.chainId),deployment=api.quoteDeployment(input.chainId);
-  const scoped=api.connectionScope(input,hints,known,chain),groups=api.computeGroups(trace.groupTask);
-  report.coverage.push({token:trace.token,directoryPools:known.length,selectedPools:scoped.known.length,
-   selectedHash:digest(scoped.known.map(api.recordId).sort()),hintsHash:digest(scoped.hints),
-   groups:groups.length,groupsHash:digest(groups.map(api.candidateGroupIdentity).sort())});
   const snapshots=new Map(trace.groupTask.candidates.pools.map((pool,i)=>[api.recordId(pool),trace.groupTask.candidates.snapshots[i]]));
   const local=new api.MemoryPoolStore(20000),state=new api.PoolState(chain,{call:async()=>{throw Error('OFFLINE_RPC_DISABLED');}});
   state.client.readPoolsWithIdentity=async(_identities,jobs)=>({identities:[],depths:jobs.map(j=>[0,0,j.ids.map(()=>undefined)])});
-  const computer=new api.ComputePool(2,pathToFileURL(release+'/compute-worker.mjs'));
-  const service=new api.CandidateService(chain,state,local,new api.SharedWork(),()=>[],()=>{},undefined,computer);
+  state.client.call=async(_address,_abi,method,[ids])=>{
+   if(method!=='readPools')throw Error('OFFLINE_RPC_DISABLED');
+   const zero='0x0000000000000000000000000000000000000000';
+   return ids.map(()=>({valid:false,token0:zero,token1:zero,balance0:0n,balance1:0n})); // Complete ABI shape; no captured inventory.
+  };
+  let stages=[];
+  const restore=[];
+  for(const method of ['compute','scope','prepare'])if(computer[method]){
+   const previous=computer[method],original=previous.bind(computer);restore.push(()=>computer[method]=previous);computer[method]=async(...args)=>{
+    const start=performance.now(),stage={kind:method==='prepare'?args[1].kind:method,items:args[1].known?.length??args[1].rows?.length??args[1].candidates?.pools.length};stages.push(stage);
+    try{return await original(...args);}finally{stage.ms=ms(performance.now()-start);}
+   };
+  }
+  let candidateLogs=[];
+  const service=new api.CandidateService(chain,state,local,new api.SharedWork(),()=>[],(code,details)=>candidateLogs.push({code,...details}),undefined,computer);
   try{for(const round of ['initial','warm','concurrent-3']){
    await local.put(input.chainId,known.map(pool=>({pool,observedAt:snapshots.has(api.recordId(pool))?Date.now():0,snapshot:snapshots.get(api.recordId(pool))})));
    const observedAt=Date.now(),route={legs:api.historyLegs(trace.quote.plan,deployment),observedAt,expiresAt:observedAt+7*86400000};
    const historyStore={historical:()=>new Promise(resolve=>setTimeout(()=>resolve([route,undefined]),5)),saveHistorical:async()=>{}};
    const logs=[],events=[],quotes=new api.QuoteService(service,new api.AggregatorClient(deployment,{}),undefined,false,(code,details)=>logs.push({code,...details}),historyStore);
    quotes.createClient=()=>({deployment,search:async()=>{await new Promise(resolve=>setTimeout(resolve,5));return {status:1,evaluationComplete:true,failures:[],prunedByK:false,liquidityFiltered:false,depthFiltered:false};}});
-   const start=performance.now(),count=round==='concurrent-3'?3:1;
-   await Promise.all(Array.from({length:count},(_,i)=>quotes.stream({...input,history:true,requestId:`offline-${round}-${i}`},e=>events.push({type:e.type,requestId:e.requestId,ms:ms(performance.now()-start)}),AbortSignal.timeout(10000))));
+   stages=[];candidateLogs=[];const start=performance.now(),count=round==='concurrent-3'?3:1;
+   const memory={rssStart:process.memoryUsage.rss(),rssPeak:0,heapPeak:0},sample=()=>{const m=process.memoryUsage();memory.rssPeak=Math.max(memory.rssPeak,m.rss);memory.heapPeak=Math.max(memory.heapPeak,m.heapUsed);};
+   sample();const sampling=setInterval(sample,10);
+   try{await Promise.all(Array.from({length:count},(_,i)=>quotes.stream({...input,history:true,requestId:`offline-${round}-${i}`},e=>events.push({type:e.type,requestId:e.requestId,ms:ms(performance.now()-start)}),AbortSignal.timeout(10000))));}
+   finally{sample();clearInterval(sampling);}
    await service.flush();
    report.rows.push({token:trace.token,round,count,historyMs:events.filter(e=>e.type==='history').map(e=>e.ms),
-    totalMs:ms(performance.now()-start),outcomes:logs.filter(r=>r.code==='HISTORY_READ'),activity:service.activity()});
-  }}finally{await computer.close();}
+    totalMs:ms(performance.now()-start),outcomes:logs.filter(r=>r.code==='HISTORY_READ'),errors:[...logs,...candidateLogs].filter(r=>/FAILED|UNAVAILABLE/.test(r.code)),memory,workers:computer.activity(),activity:service.activity(),stages});
+   if(unhealthy||computer.activity().workers!==expected)throw Error('BENCHMARK_WORKER_UNHEALTHY');
+  }}finally{restore.forEach(fn=>fn());}
  }
+ // Coverage calculation runs after timing, so it cannot warm main-thread-only
+ // identity caches before measuring either release. Workers live across pairs
+ // as in the deployed single-process service.
+ for(const trace of fixture.traces){
+  const {input,known,hints}=trace.scopeTask,scoped=api.connectionScope(input,hints,known,api.candidateChain(input.chainId)),groups=api.computeGroups(trace.groupTask);
+  const signal=AbortSignal.timeout(5000),task={input,hints,known};
+  const actualScope=computer.prepare?(await computer.prepare('coverage:'+trace.token,{kind:'directory',...task},signal)).value:
+   await computer.scope('coverage:'+trace.token,task,signal);
+  const actualGroups=await computer.compute('coverage:'+trace.token,trace.groupTask,signal);
+  if(digest(actualScope.known.map(api.recordId).sort())!==digest(scoped.known.map(api.recordId).sort())||
+   digest(actualScope.hints)!==digest(scoped.hints)||digest(actualGroups.map(api.candidateGroupIdentity).sort())!==digest(groups.map(api.candidateGroupIdentity).sort()))throw Error('BENCHMARK_WORKER_COVERAGE_MISMATCH');
+  report.coverage.push({token:trace.token,directoryPools:known.length,selectedPools:scoped.known.length,
+   selectedHash:digest(scoped.known.map(api.recordId).sort()),hintsHash:digest(scoped.hints),groups:groups.length,groupsHash:digest(groups.map(api.candidateGroupIdentity).sort()),workerVerified:true});
+ }
+ }finally{await computer.close();}
  await writeFile(output,JSON.stringify(report,null,2));
  console.log(JSON.stringify({check:'history-replay',rows:report.rows.length,coverage:report.coverage.map(({token,directoryPools,selectedPools,groups})=>({token,directoryPools,selectedPools,groups}))}));
 }

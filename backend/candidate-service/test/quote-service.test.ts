@@ -18,6 +18,8 @@ import { historyLegs,historyWrites,historyPairKey,historyScope } from '../../../
 import { encodeAbiParameters,parseAbiParameters } from 'viem';
 import type { FailureDetails } from '../diagnostics';
 import type { ProbeArtifacts } from '../probe-client';
+import {ComputePool} from '../compute-pool';
+import {workerGroupIdentity} from '../preparation';
 const chain=candidateChain(56),a=chain.source.common[1],b=chain.source.common[2],zero=EMPTY_BOUNDARY.adapter;
 const context={recipient:a,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0};
 const input:CandidateStreamRequest={version:1,requestId:'round',chainId:56,tokenIn:a,tokenOut:b,amount:'1000',exactOutput:false,maxHops:4,
@@ -461,6 +463,29 @@ test('batch out of gas splits the work, preserves every group and continues publ
   });
   await s.stream(input,async e=>{out.push(e);},new AbortController().signal);
   assert.deepEqual(seen.sort(),['1','2','3','4']);assert.equal((out.at(-1) as any).complete,true);
+});
+
+test('worker-hashed cached groups survive single-DAG OOG splitting and duplicate delivery without losing routes',async()=>{
+ const computer=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url),256,()=>{},()=>{},true);
+ const original=group(1);original.legs=[1,2,3,4].map(i=>group(i).legs[0]);
+ original.group={...original.group,roots:[0n,1n,2n,3n],nodes:original.legs.map((_,i)=>({leg:BigInt(i),next:[]}))};
+ const seen:string[]=[],out:QuoteStreamEvent[]=[],client=new AggregatorClient(chain.deployment);
+ client.search=async selection=>{
+  assert.ok('groups' in selection);
+  if(selection.groups.some(g=>g.group.roots.length>1))throw Error('out of gas');
+  for(const g of selection.groups)seen.push(g.legs[0].data);
+  return found();
+ };
+ class Q extends QuoteService{protected createClient(){return client;}}
+ try{
+  await new Q({groupIdentity:request=>workerGroupIdentity(computer,request),stream:async(_r,send)=>{
+   await send(event([structuredClone(original)]));await flushIO();await send(event([structuredClone(original)]));
+   await send({version:1,requestId:'round',sequence:3,type:'end',complete:true});
+  }},client,undefined,false).stream(input,async e=>{out.push(e);},AbortSignal.timeout(5000));
+  assert.deepEqual(seen.sort(),['0x01','0x02','0x03','0x04']);
+  assert.equal(out.at(-1)?.type,'end');assert.equal((out.at(-1) as any).evaluationComplete,true);
+  assert.equal(computer.activity().queued,0);assert.equal(computer.activity().running,0);
+ }finally{await computer.close();}
 });
 
 test('page completion is committed by the service before OOG recovery and duplicate source arrival',async()=>{

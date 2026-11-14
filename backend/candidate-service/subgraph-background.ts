@@ -21,7 +21,7 @@ export class SubgraphBackground {
   prune(now=Date.now()){for(const [key,until] of this.next)if(until<=now)this.next.delete(key);}
   constructor(private ids:ReadonlyMap<string,string>,private read:GraphRead,
     private report:Reporter,private refreshMs=CANDIDATE_CACHE_MS,private timeoutMs=10000){}
-  trigger(input:CandidateStreamRequest,chain:CandidateChain,state:Pick<PoolState,'identify'>,
+  trigger(input:CandidateStreamRequest,chain:CandidateChain,state:{identify:(...args:Parameters<PoolState['identify']>)=>ReturnType<PoolState['identify']>|Promise<ReturnType<PoolState['identify']>>},
     save:(rows:PoolRecord[])=>Promise<void>){
     if(this.stopped)return;
     const a=input.first.enabled?input.first.tokenOut:input.tokenIn,b=input.last.enabled?input.last.tokenIn:input.tokenOut;
@@ -43,7 +43,7 @@ export class SubgraphBackground {
         const data=await this.read(id,undefined,body,signal);
         const hints=parseSubgraphPools(JSON.stringify(data),request,chain.source,source,Date.now());
         // TVL/index timestamp is not a fresh price snapshot. No depth RPC here.
-        const rows=state.identify(hints).map(pool=>({pool,observedAt:0}));
+        const rows=(await state.identify(hints)).map(pool=>({pool,observedAt:0}));
         if(rows.length){await save(rows);this.report('SUBGRAPH_BACKGROUND_SAVED');}
       }});
     }

@@ -3,6 +3,9 @@ import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggre
 import type { CandidateComputer,ComputeTask,ScopeTask,ScopeResult,WorkerTask,WorkerResult } from './compute';
 import type {HeapSample} from './heap-monitor';
 import type {Reporter} from './diagnostics';
+import type {PreparationTask,PreparationResult} from './preparation';
+import {rememberGroupKeys} from './prepared-groups';
+import {CANDIDATE_CACHE_MS} from '../../src/ecosystems/evm/config/timing';
 
 interface Subscriber {resolve(value:WorkerResult):void;reject(error:Error):void;detach():void}
 interface Job {
@@ -10,7 +13,7 @@ interface Job {
   timer:ReturnType<typeof setTimeout>;startedAt?:number;cancelledAt?:number;settled?:boolean;
 }
 type Termination='CANCELLED'|'TIMEOUT'|'SHUTDOWN';
-interface Lane {failures:number;slot?:Slot}
+interface Lane {failures:number;slot?:Slot;preparation?:boolean}
 interface Slot {
   worker:Worker;threadId:number;job?:Job;failed:boolean;errorCode?:string;errorName?:string;termination?:Termination;
   cancelTimer?:ReturnType<typeof setTimeout>;memory?:HeapSample;
@@ -24,9 +27,11 @@ export class ComputePool implements CandidateComputer {
   private closed=false;
   private lanes:Lane[]=[];
   private closing?:Promise<void>;
+  private directories=new Map<string,{at:number;value:PreparationResult}>();
   constructor(private size=2,private entry=new URL('./compute-worker.mjs',import.meta.url),private maxQueued=256,
-    private fatal:()=>void=()=>{},private report:Reporter=()=>{}){
+    private fatal:()=>void=()=>{},private report:Reporter=()=>{},preparationLane=false){
     for(let i=0;i<size;i++){const lane:Lane={failures:0};this.lanes.push(lane);this.spawn(lane);}
+    if(preparationLane){const lane:Lane={failures:0,preparation:true};this.lanes.push(lane);this.spawn(lane);}
   }
   activity(){
     let oldestMs=0;for(const job of this.jobs.values())oldestMs=Math.max(oldestMs,Date.now()-job.at);
@@ -38,6 +43,20 @@ export class ComputePool implements CandidateComputer {
   }
   scope(key:string,task:ScopeTask,signal:AbortSignal):Promise<ScopeResult>{
     return this.submit(`scope:${key}`,{kind:'scope',value:task},signal) as Promise<ScopeResult>;
+  }
+  prepare(key:string,task:PreparationTask,signal:AbortSignal):Promise<PreparationResult>{
+    if(this.closed)return Promise.reject(Error('COMPUTE_POOL_CLOSED'));
+    if(task.kind==='directory'){
+      if(signal.aborted)return Promise.reject(Error('COMPUTE_CANCELLED'));
+      const now=Date.now(),saved=this.directories.get(key);
+      if(saved&&now>=saved.at&&now-saved.at<CANDIDATE_CACHE_MS)return Promise.resolve(saved.value);
+      for(const [id,row] of this.directories)if(now-row.at>=CANDIDATE_CACHE_MS)this.directories.delete(id);
+    }
+    const pending=this.submit(`prepare:${task.kind}:${key}`,{kind:'prepare',value:task},signal) as Promise<PreparationResult>;
+    return task.kind!=='directory'?pending:pending.then(value=>{
+      this.directories.set(key,{at:Date.now(),value});while(this.directories.size>128)this.directories.delete(this.directories.keys().next().value!);
+      return value;
+    });
   }
   private submit(key:string,task:WorkerTask,signal:AbortSignal):Promise<WorkerResult>{
     if(this.closed)return Promise.reject(Error('COMPUTE_POOL_CLOSED'));
@@ -86,11 +105,12 @@ export class ComputePool implements CandidateComputer {
     job.subscribers.clear();
   }
   private spawn(lane:Lane){
-    const worker=new Worker(this.entry,{env:{},execArgv:[],resourceLimits:{maxOldGenerationSizeMb:256}});
+    const worker=new Worker(this.entry,{env:{},execArgv:[],resourceLimits:lane.preparation?
+      {maxOldGenerationSizeMb:128,maxYoungGenerationSizeMb:16}:{maxOldGenerationSizeMb:256}});
     const slot:Slot={worker,threadId:worker.threadId,failed:false};
     lane.slot=slot;
     this.slots.push(slot);
-    slot.worker.on('message',(message:{id:number;result?:WorkerResult;error?:string}|{type:'memory';sample:HeapSample})=>{
+    slot.worker.on('message',(message:{id:number;result?:WorkerResult;error?:string;identities?:string[]}|{type:'memory';sample:HeapSample})=>{
       if('type' in message){
         if(!slot.memory)this.report('COMPUTE_WORKER_READY',{reason:'READY',threadId:slot.threadId,
           workerSlot:this.lanes.indexOf(lane)+1,consecutiveFailures:lane.failures});
@@ -101,6 +121,11 @@ export class ComputePool implements CandidateComputer {
       const job=slot.job;if(!job||message.id!==job.id)return;
       clearTimeout(slot.cancelTimer);slot.cancelTimer=undefined;
       slot.job=undefined;
+      if(message.identities){
+        const groups=job.task.kind==='groups'?message.result as CandidateGroup[]:
+          (message.result as {groups:CandidateGroup[]}).groups;
+        rememberGroupKeys(groups,message.identities);
+      }
       this.finish(job,message.error?Error(message.error):undefined,message.result);
       if(!message.error){
         lane.failures=0;
@@ -137,7 +162,8 @@ export class ComputePool implements CandidateComputer {
         ...(job?{taskId:job.id,stage:job.task.kind,chainId:job.task.value.input.chainId,elapsedMs:now-job.at,
           dispatchWaitMs:(job.startedAt??now)-job.at,runMs:job.startedAt===undefined?0:now-job.startedAt,
           cancelWaitMs:job.cancelledAt===undefined?undefined:now-job.cancelledAt,
-          pools:job.task.kind==='scope'?job.task.value.known.length:job.task.value.candidates.pools.length}:{}),
+          pools:job.task.kind==='scope'?job.task.value.known.length:job.task.kind==='groups'?job.task.value.candidates.pools.length:
+            'known' in job.task.value?job.task.value.known.length:undefined}:{}),
         ...(slot.memory?{heapUsedBytes:slot.memory.heapUsedBytes,heapLimitBytes:slot.memory.heapLimitBytes,memorySampleAgeMs:now-slot.memory.at}:{}),
       });
       if(!this.closed){
@@ -148,9 +174,16 @@ export class ComputePool implements CandidateComputer {
   }
   private pump(){
     if(this.closed)return;
-    for(const slot of this.slots){
+    // One existing bounded task queue. The additional lane reserves preparation
+    // capacity; ordinary lanes can help it when there is no route work.
+    const prep=(job:Job)=>job.task.kind==='prepare';
+    for(const slot of [...this.slots].sort((a,b)=>Number(!!this.lanes.find(l=>l.slot===b)?.preparation)-Number(!!this.lanes.find(l=>l.slot===a)?.preparation))){
       if(slot.job||slot.failed||slot.termination)continue;
-      const job=this.queued.shift();if(!job)break;
+      const preparation=!!this.lanes.find(l=>l.slot===slot)?.preparation;
+      let index=this.queued.findIndex(job=>prep(job)===preparation);
+      if(index<0&&(!preparation||!this.lanes.some(l=>!l.preparation&&l.slot&&!l.slot.failed)))index=0;
+      if(index<0)continue;
+      const job=this.queued.splice(index,1)[0];if(!job)continue;
       slot.job=job;job.startedAt=Date.now();
       try{slot.worker.postMessage({id:job.id,task:job.task,cancel:job.flag.buffer});}
       catch{slot.job=undefined;this.finish(job,Error('COMPUTE_INPUT_INVALID'));queueMicrotask(()=>this.pump());}
@@ -159,6 +192,7 @@ export class ComputePool implements CandidateComputer {
   close():Promise<void>{
     if(this.closing)return this.closing;
     this.closed=true;
+    this.directories.clear();
     for(const job of [...this.jobs.values()])this.finish(job,Error('COMPUTE_POOL_CLOSED'));
     this.closing=Promise.all(this.slots.map(slot=>{
       clearTimeout(slot.cancelTimer);slot.termination??='SHUTDOWN';return slot.worker.terminate();

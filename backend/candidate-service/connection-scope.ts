@@ -5,7 +5,7 @@ import { managerPoolId, isManagerPool } from '../../src/ecosystems/evm/domains/s
 import type { SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { CandidateChain } from './chains';
 import { connectedSequences } from './routes';
-import { addressIdentityHint } from './pool-state';
+import { addressIdentityHint } from './pool-identity';
 
 /** Known identities are resolved locally by PoolState; this scope never reads depth. */
 export function connectionScope(input:CandidateStreamRequest, hints:SourcePool[], known:Pool[], chain:CandidateChain,check:()=>void=()=>{}) {

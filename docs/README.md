@@ -23,7 +23,7 @@
 | 服务端池来源 | [逐链来源与接入契约](trading/swap-aggregator/backend-candidate-service-plan.md#来源与共享任务)：以服务端能力表为准；包含 Metric 三链及 X Layer DexPaprika。候选评估中的 API 不等于已启用来源 |
 | 后端 v3 | [流式报价与候选服务](trading/swap-aggregator/backend-candidate-service-plan.md)：`POST /v3/quote`、批量单腿探测、RPC 均衡及[七天历史路线](trading/swap-aggregator/backend-candidate-service-plan.md#七天历史报价)已部署；前端历史重报已接入，静态站点版本独立核验；该服务的 v2 与健康接口已移除 |
 | 独立快速报价 | [FastPathQuoter 与后端快报](trading/swap-aggregator/fast-path-quoter.md)：六链在后端 v3 内并行快报及完整寻优，快报池身份同轮复用；前端不另发快报 RPC |
-| 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压及两个计算线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒及来源规则；后端、Nginx 和静态站点分别发布核验 |
+| 后端首报与入口 | [首报、共享调度与入口规则](trading/swap-aggregator/backend-candidate-service-optimization.md)：`knownPools` 首报、共享发现、流式背压、两个路线线程和一个准备线程；[IP 限流与请求来源限制](trading/swap-aggregator/backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)明确每 IP 10 次/秒及来源规则；后端、Nginx 和静态站点分别发布核验 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则

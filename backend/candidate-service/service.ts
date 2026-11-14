@@ -13,7 +13,7 @@ import { fixedMarketsOnly,directoryPoolFilter } from './routes';
 import { connectionScope } from './connection-scope';
 import { type PoolStore,type PoolRecord,recordId,mergeRecord,MemoryPoolStore,CANDIDATE_CACHE_REVISION } from './storage';
 import { PoolState } from './pool-state';
-import { uniqueCandidateGroups,createCandidateGroupIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
+import { uniqueCandidateGroups } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
 import { SharedWork } from './work';
 import { sourceDiscovery,type SourceDiscovery } from './discovery';
 import { createHash } from 'node:crypto';
@@ -22,6 +22,7 @@ import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggre
 import type { ScopeResult,ScopeTask } from './compute';
 import { failureDetails,reportFailure,type Reporter } from './diagnostics';
 import { forEachSlice } from './cpu-slices';
+import {prepareTask,workerGroupIdentity,type GroupIdentity} from './preparation';
 const GROUP_FILTER_REVISION='nonzero-liquidity-first-1';
 const computationKey=(value:unknown)=>createHash('sha256').update(stringifyCandidates(value)).digest('hex');
 type Message=CandidateStreamEvent extends infer E?E extends CandidateStreamEvent?Omit<E,'version'|'requestId'|'sequence'>:never:never;
@@ -67,13 +68,19 @@ export class CandidateService {
   activity(){return {...this.memory.activity(),scopes:this.scopes.size,persisted:this.persisted.size,
     pendingWrites:this.pendingWrites.size,inFlightWrites:this.inFlightWrites.size,writing:Number(!!this.writing),cpuStages:Object.fromEntries(this.cpuStages)};}
   constructor(private chain:CandidateChain,private state:PoolState,private store:PoolStore,private work:SharedWork,
-    private sources:(r:CandidateStreamRequest,c:CandidateChain)=>Source[]=candidateSources,private report:Reporter=()=>{},
-    private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=sourceDiscovery(work);}
+    private sources:(r:CandidateStreamRequest,c:CandidateChain,computer?:CandidateComputer)=>Source[]=candidateSources,private report:Reporter=()=>{},
+    private background?:(input:CandidateStreamRequest)=>void,private computer?:CandidateComputer){this.discovery=sourceDiscovery(work);if(computer?.prepare)this.state.computer=computer;}
   private retainSource=async(result:SourceResult)=>{
     // Validate all identities, without new depth RPCs or fabricated fresh snapshots.
-    await forEachSlice(result.pools,async batch=>this.learnIdentities(this.state.identify(batch).map(pool=>({pool,observedAt:0}))));
+    const pools=await this.identify(result.pools,[],AbortSignal.timeout(5000));
+    await forEachSlice(pools,async batch=>this.learnIdentities(batch.map(pool=>({pool,observedAt:0}))));
   };
-  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>,identifyGroup=createCandidateGroupIdentity()){
+  groupIdentity(input:CandidateStreamRequest){return workerGroupIdentity(this.computer,{chainId:input.chainId,metric:!!this.chain.deployment.metric});}
+  private async identify(hints:readonly SourcePool[],known:readonly Pool[],signal:AbortSignal){
+    if(!this.computer?.prepare)return this.state.identify(hints,known);
+    return this.state.identifyAsync(hints,known,signal);
+  }
+  async stream(input:CandidateStreamRequest,send:((event:CandidateStreamEvent)=>void)|((event:CandidateStreamEvent)=>Promise<void>),signal:AbortSignal,retainAlternatives=false,supplement?:Promise<readonly Pool[]>,identifyGroup:GroupIdentity=this.groupIdentity(input)){
     if(signal.aborted)return;
     if(fixedMarketsOnly(input,this.chain.profile.wrappedNative)){
       // Fixed curves and optional native wrapping fully determine this graph.
@@ -112,6 +119,7 @@ export class CandidateService {
     const emit=(message:Message)=>sending=sending.then(async()=>{if(!signal.aborted&&!ended){
       let payload:Message=message;
       if(message.type==='candidates'){
+        await identifyGroup.prepare?.(message.groups,current);
         const groups:CandidateQuoteGroup[]=[];
         await forEachSlice(message.groups,batch=>{groups.push(...uniqueCandidateGroups(batch,delivered,identifyGroup));},current,8);
         payload={...message,groups:groups.map(({id,revision,legs,group})=>({id,revision,legs,group}))};
@@ -149,10 +157,7 @@ export class CandidateService {
       return changed;
     };
     const identify=async(hints:readonly SourcePool[],pools:readonly Pool[]=[])=>{
-      const found=new Map<string,Pool>();
-      await forEachSlice(pools,batch=>{for(const pool of this.state.identify([],batch))found.set(recordId(pool),pool);},current);
-      await forEachSlice(hints,batch=>{for(const pool of this.state.identify(batch))found.set(recordId(pool),pool);},current);
-      return [...found.values()];
+      return this.identify(hints,pools,current);
     };
     const requestScope=(urgent:boolean):Promise<void>=>{
       scopeDirty=true;scopeUrgent ||= urgent;
@@ -164,15 +169,17 @@ export class CandidateService {
         while(scopeDirty&&live()){
           scopeDirty=false;
           const urgent=scopeUrgent,cachedOnly=!rpcAllowed;scopeUrgent=false;
+          if(this.computer?.prepare&&!identities.size&&!hints.length)continue;
           // Keys are already owned by the directory; comparator calls must not
           // repeatedly hash or mutate the identity memo's LRU ordering.
-          if(sortedDirectory.length!==identities.size)sortedDirectory=[...identities].sort(([a],[b])=>a.localeCompare(b)).map(([,pool])=>pool);
+          if(sortedDirectory.length!==identities.size)sortedDirectory=this.computer?.prepare?[...identities.values()]:[...identities].sort(([a],[b])=>a.localeCompare(b)).map(([,pool])=>pool);
           const task:ScopeTask={input,hints,known:sortedDirectory};
-          const key=await this.scopeKey(task,current);
+          const prepared=this.computer?.prepare?await prepareTask(this.computer,{kind:'directory',input:{...input,metric:!!this.chain.deployment.metric},hints,known:task.known},current):undefined;
+          const key=prepared?.key??await this.scopeKey(task,current);
           const saved=this.scopes.get(key);
-          const scoped=saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
-            this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain);
-          if(!saved||scoped!==saved.value){
+          const scoped=prepared?.value??(saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
+            this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain));
+          if(!prepared&&(!saved||scoped!==saved.value)){
             this.scopes.set(key,{at:Date.now(),value:scoped});
             while(this.scopes.size>128)this.scopes.delete(this.scopes.keys().next().value!);
           }
@@ -180,14 +187,14 @@ export class CandidateService {
           // Depth I/O never holds the structural merge loop. PoolState merges
           // in-flight reads, while ready individual states publish immediately.
           const readDepth=(pools:readonly Pool[],sourceHints:SourcePool[]=[])=>{
-            const reading=this.state.read(sourceHints,pools,{urgent,cachedOnly,onReady:accept})
+            const reading=this.state.read(sourceHints,pools,{urgent,cachedOnly,onReady:accept,signal:current})
               .then(accept).catch(error=>problem('POOL_STATE_UNAVAILABLE',error))
               .finally(()=>progress.delete(reading));
             progress.add(reading);return reading;
           };
           // Deliver fresh memory/source states immediately. Redis/SQL only
           // reads identities proven to participate in a legal connection.
-          const immediate=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly:true,onReady:accept})
+          const immediate=this.state.read(scoped.hints,scoped.known,{urgent,cachedOnly:true,onReady:accept,signal:current})
             .then(accept).catch(error=>problem('POOL_STATE_UNAVAILABLE',error)).finally(()=>progress.delete(immediate));
           progress.add(immediate);
           // Fresh source hints own their existing independent depth work. A
@@ -217,7 +224,7 @@ export class CandidateService {
       // Shared storage can already contain Metric pools from newer clients.
       // An older client must not receive a route using an unknown adapter.
       records=records.filter(r=>(r.pool.protocol!==3||!!this.chain.deployment.metric)&&(!directoryFilter||directoryFilter(r.pool)));
-      const upstream=upstreamGroups(input,result.routes,this.state);
+      const upstream=result.routes.length?await prepareTask(this.computer,{kind:'upstream',input:{...input,metric:!!this.chain.deployment.metric},routes:result.routes},current):{groups:[],pools:[]};
       const routeUpdates=upstream.groups.filter(g=>sent.get(g.id)!==g.revision);
       if(routeUpdates.length){
         for(const g of routeUpdates)sent.set(g.id,g.revision);
@@ -246,7 +253,9 @@ export class CandidateService {
     };
     const publishGroups=async()=>{
       const revision=version;
-      const rows=[...known].sort(([a],[b])=>a.localeCompare(b)).map(([,r])=>r)
+      const ordered=this.computer?.prepare?await prepareTask(this.computer,{kind:'records',input:{chainId:input.chainId},rows:[...known.values()]},current):[...known].sort(([a],[b])=>a.localeCompare(b)).map(([,r])=>r);
+      // Retain original row references for the later stale-state guard.
+      const rows=ordered.map(r=>known.get(recordId(r.pool))!)
         .map(r=>Date.now()<r.observedAt||Date.now()-r.observedAt>=timing.depthMs?{...r,snapshot:undefined}:r);const active=rows.filter(r=>eligible(r,input));
       const c:Candidates={tokenIn:input.tokenIn,tokenOut:input.tokenOut,wrappedNative:this.chain.profile.wrappedNative,maxHops:BigInt(input.maxHops),
         first:input.first,last:input.last,pools:active.map(r=>r.pool),snapshots:active.map(r=>r.snapshot!),depths:active.map(r=>r.snapshot?.depth??0n),depthStates:active.map(r=>r.snapshot?.state??3),
@@ -315,7 +324,7 @@ export class CandidateService {
       try{
         const memory=await readStore(()=>this.memory.adjacent(input.chainId,tokens,undefined,directoryFilter));
         const first=consume(memory,true);
-        const knownPools=this.state.identify([],input.knownPools).filter(p=>!directoryFilter||directoryFilter(p));
+        const knownPools=(await identify([],input.knownPools)).filter(p=>!directoryFilter||directoryFilter(p));
         await Promise.all([first,
           knownPools.length?readStore(()=>this.store.byIdentity(input.chainId,knownPools,consumeReady)).then(rows=>consume(rows)):Promise.resolve(),
           readStore(()=>this.store.adjacent(input.chainId,tokens,consumeReady,directoryFilter,true)).then(rows=>consume(rows))]);
@@ -324,7 +333,7 @@ export class CandidateService {
     // The fast producer belongs to this same round. Learn identities without
     // inventing a depth timestamp, then reuse PoolState's in-flight/fresh reads.
     if(supplement)jobs.push(supplement.then(pools=>consume(pools.map(pool=>({pool,observedAt:0})))).catch(error=>problem('POOL_INTEGRATION_FAILED',error)));
-    const sources=this.sources(input,this.chain);
+    const sources=this.sources(input,this.chain,this.computer);
     const pairKey=stableHash([input.chainId,endpoints.map(t=>t.toLowerCase()),this.chain.profile.sources,this.chain.deployment]);
     const pairSources=new Set(['pancake','transit','tokenpocket','uniswap','metric-route']);
     for(const id of pairSources){

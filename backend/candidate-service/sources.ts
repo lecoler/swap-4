@@ -14,6 +14,7 @@ import { uniswapSource } from './uniswap';
 import { metricSources } from './metric';
 import { parseDexPaprika } from './dexpaprika';
 import type { FailureDetails } from './diagnostics';
+import type {CandidateComputer} from './compute';
 // v2 has no source concurrency queue, including the HTTP connection pool.
 // Legacy proxy callers keep their existing transport defaults.
 const sourceAgent = new Agent({ keepAlive: true, maxSockets: Infinity, maxTotalSockets: Infinity, maxFreeSockets: 4 });
@@ -75,12 +76,12 @@ function validateGoPlus(body:any,token:string){
   else if(providerCode!==1)sourceReason=Number.isSafeInteger(providerCode)?'UPSTREAM_API_ERROR':'INVALID_RESPONSE';
   if(sourceReason)throw Object.assign(Error(`GOPLUS_${sourceReason}`),{status:200,sourceReason,...(Number.isSafeInteger(providerCode)?{providerCode}:{})});
 }
-export function candidateSources(input:CandidateStreamRequest, chain:CandidateChain):Source[] {
+export function candidateSources(input:CandidateStreamRequest, chain:CandidateChain,computer?:CandidateComputer):Source[] {
   const { source: p } = chain;
   const tokenIn = input.first.enabled ? input.first.tokenOut : input.tokenIn, tokenOut = input.last.enabled ? input.last.tokenIn : input.tokenOut;
   if (tokenIn.toLowerCase() === tokenOut.toLowerCase()) return [];
   const r:PoolSourceRequest = { chainId: input.chainId, tokenIn, tokenOut, tokenDecimals: input.tokenDecimals }, sources:Source[] = [];
-  const uniswap = uniswapSource(input, chain, process.env.CANDIDATE_UNISWAP_API_KEY);if (uniswap)sources.push(uniswap);
+  const uniswap = uniswapSource(input, chain, process.env.CANDIDATE_UNISWAP_API_KEY,computer);if (uniswap)sources.push(uniswap);
   sources.push(...metricSources(input,chain));
   const add = (id:string, quota:string, key:string, timeoutMs:number, run:Source['run']) => sources.push({ id, quota, key, timeoutMs, run });
   const sample = transitSample(r, p);

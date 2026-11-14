@@ -39,7 +39,7 @@
 | BSC 迁移 | [BSC 新模式](trading/swap-aggregator/bsc.md) 覆盖普通协议、内盘及子母币；前端消费 v3 并保留固定刷新和编码。QuoteFacade 在后端用于并行路线发现，返回路线按当前合约重报 |
 | 独立快报 | [后端快报](trading/swap-aggregator/fast-path-quoter.md)：BSC 使用旧 QuoteFacade，其余五链使用已部署 FastPathQuoter；池身份同轮补充且持久复用，PGP 本地流程不变 |
 | 后端多链 | [报价服务](trading/swap-aggregator/backend-candidate-service-plan.md) 与 Uniswap 来源已上线；Ethereum、Base、Arbitrum、X Layer、Robinhood 查询合约已部署核验，服务支持六链；主入口/授权地址不变，PGP 保持本地 V2，子图仅后台补池 |
-| 后端 v3 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)规定 5 秒缓存、两计算线程及每 IP 10 次/秒和来源规则；报价、页面配置与两个 Solana 代理共用入口额度，其他服务不变；CDN 信任名单边界见服务器说明 |
+| 后端 v3 首报与入口 | [首报与共享调度](trading/swap-aggregator/backend-candidate-service-optimization.md)规定 5 秒缓存、两个路线线程和一个准备线程及每 IP 10 次/秒和来源规则；报价、页面配置与两个 Solana 代理共用入口额度，其他服务不变；CDN 信任名单边界见服务器说明 |
 | 后端 v3 流式报价 | [流程与接入边界](trading/swap-aggregator/backend-candidate-service-plan.md#后端流式寻优与前端固定路线刷新)已部署 `/v3/quote`、批量单腿探测及 RPC 均衡；该服务的 v2 和健康入口已移除。前端继续固定刷新/编码；systemd 非 root 保活 |
 | 第三方来源 | [服务端逐链来源表](trading/swap-aggregator/backend-candidate-service-plan.md#其他-evm-链的来源复用边界)为统一入口；Metric 已覆盖 BSC/Ethereum/Robinhood，DexPaprika 已在 X Layer 部署启用。子图仅后台补池；LVSwap 评估结果不构成接入 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：七条 EVM 链均已迁移，注册器只保留新聚合和 Native Wrap；协议范围与验证边界见各链文档及 [验证约定](trading/swap-aggregator/validation.md) |

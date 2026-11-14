@@ -46,7 +46,7 @@ for line in raw.splitlines():
    'reason':'CANCELLED TIMEOUT SHUTDOWN OUT_OF_MEMORY BOOT_FAILED UNCAUGHT_EXCEPTION UNEXPECTED_EXIT READY ALL_WORKERS_UNRECOVERABLE',
    'errorCode':'ERR_WORKER_OUT_OF_MEMORY ERR_MODULE_NOT_FOUND MODULE_NOT_FOUND ERR_WORKER_UNSUPPORTED_OPERATION WORKER_ERROR',
    'errorName':'Error TypeError RangeError ReferenceError SyntaxError URIError EvalError',
-   'recovery':'NONE REPLACE_WORKER ISOLATE_SLOT CLOSE_POOL','stage':'scope groups'}
+   'recovery':'NONE REPLACE_WORKER ISOLATE_SLOT CLOSE_POOL','stage':'scope groups prepare'}
   for key,values in allowed.items():
    if e.get(key) in values.split():row[key]=e[key]
   worker_lifecycle['exits' if code=='COMPUTE_WORKER_EXIT' else 'ready' if code=='COMPUTE_WORKER_READY' else 'poolFailures'].append(row)

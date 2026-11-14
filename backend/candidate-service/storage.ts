@@ -4,8 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { parseCandidates, stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { Pool, PoolSnapshot } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
-import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import { createStaticDiscoveryCache } from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 import { CANDIDATE_CACHE_MS } from '../../src/ecosystems/evm/config/timing';
 import type { CandidateGroup } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { HistoryRoute, HistoryWrite, HistoryStore } from '../../src/ecosystems/evm/domains/swap-aggregator/history-route';
@@ -14,7 +12,8 @@ import { StorageOperations,MYSQL_STATEMENT_LIMIT } from './storage-io';
 import { RedisChannel,SharedReads,StorageProcessing,type RedisClient } from './redis-io';
 import { failureDetails, type Reporter } from './diagnostics';
 
-export interface PoolRecord { pool: Pool; observedAt: number; snapshot?: PoolSnapshot }
+import {recordId,type PoolRecord} from './pool-record';
+export {recordId,type PoolRecord} from './pool-record';
 export type ReadyRows=(rows:PoolRecord[])=>void|Promise<void>;
 export type PoolFilter=(pool:Pool)=>boolean;
 type StoredState=Pick<PoolRecord,'snapshot'|'observedAt'>;
@@ -25,15 +24,6 @@ export interface PoolStore {
   candidates(key:string):Promise<CandidateGroup[]|undefined>;
   saveCandidates(key:string,groups:CandidateGroup[],ttlMs:number):Promise<void>;
 }
-// Memoize deterministic identity hashing, never depth or a quote. Key by values,
-// not object reference: an edited PoolKey must not reuse the previous identity.
-const recordIds=createStaticDiscoveryCache<string>(20000);
-export const recordId=(p:Pool)=>{
-  const prefix=`${p.protocol}:${p.source.toLowerCase()}:`;
-  const identity=p.protocol===2?JSON.stringify(p.key):
-    p.protocol===4||p.protocol===5?JSON.stringify(p.infinityKey):p.pool;
-  return recordIds(prefix+identity,()=>prefix+poolIdentity(p).toLowerCase());
-};
 export const CANDIDATE_CACHE_REVISION='candidate:v2:native-bridge-1:cache-5s';
 const BATCH_SIZE=256, CACHE_SECONDS=CANDIDATE_CACHE_MS/1000;
 const chunks=<T>(rows:readonly T[])=>Array.from({length:Math.ceil(rows.length/BATCH_SIZE)},(_,i)=>rows.slice(i*BATCH_SIZE,(i+1)*BATCH_SIZE));

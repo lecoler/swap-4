@@ -6,7 +6,7 @@
 
 ## 首报、并发与入口的发布边界
 
-[首报、共享调度与入口规则](backend-candidate-service-optimization.md)的后端和 Nginx 已部署核验，包括 `knownPools` 首批候选、共享发现与独立刷新、流式背压及两个计算线程。入口规则见 [IP 限流与请求来源限制](backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，只作用于 v3 报价接口；CDN 信任名单边界见服务器说明。后端上线不代表静态站点已更新。
+[首报、共享调度与入口规则](backend-candidate-service-optimization.md)的后端和 Nginx 已部署核验，包括 `knownPools` 首批候选、共享发现与独立刷新、流式背压及两个路线计算线程和一个准备线程。入口规则见 [IP 限流与请求来源限制](backend-candidate-service-optimization.md#v3-ip-限流与请求来源限制)，只作用于 v3 报价接口；CDN 信任名单边界见服务器说明。后端上线不代表静态站点已更新。
 
 ## 后端流式寻优与前端固定路线刷新
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ### 增量寻优、缓存与前后端竞态
 
-1. `quote-service.ts` 消费 `service.ts` 的就绪候选，直接复用 `layered-client.ts` 的组报价、游标及整路复核；`probe-client.ts` 为查询 RPC 添加只读执行探测。前端 UI、钱包及浏览器状态不搬入服务端。沿用两个计算线程处理连接/公式工作，不按用户创建线程。首个有效报价前，报价 RPC 使用现有首报优先槽，避免被后台深度读取占满后台槽位而阻塞；后续改善报价恢复普通优先级。
+1. `quote-service.ts` 消费 `service.ts` 的就绪候选，直接复用 `layered-client.ts` 的组报价、游标及整路复核；`probe-client.ts` 为查询 RPC 添加只读执行探测。前端 UI、钱包及浏览器状态不搬入服务端。沿用两个路线计算线程和一个准备线程处理连接/公式工作，不按用户创建线程。首个有效报价前，报价 RPC 使用现有首报优先槽，避免被后台深度读取占满后台槽位而阻塞；后续改善报价恢复普通优先级。
 2. 候选生产与报价消费并行。报价期间继续接收新池和独有候选，去重但不覆盖掉尚未评估的分支；已有首报不等待慢源，来源结束后排空剩余报价任务才发送 `end`。预算不足时保留已得报价并标记评估未完成，不能静默截断后声称完整。
 3. 沿用既有 EI/EO 比较、费用和固定边界语义。服务端每次发布前完成获选整路报价复核，区别于新增的单腿执行探测；不同批次的单腿 memo 只在合约允许的同区块、金额、方向及执行上下文内复用，不能成为跨金额或跨用户的泛用报价缓存。
 4. 池状态、来源及候选缓存继续统一 5 秒；新报价 `expiresAt=quotedAt+5000`。本轮 memo 按同区块复用，保留最初观测时间，过期重新读取；不为重发续期。池身份持久化与报价有效期分开，不恢复金额容差。
@@ -392,7 +392,8 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 | 后端 sources.ts / discovery.ts / work.ts | 来源、公共发现缓存、共享任务、期限和冷却 |
 | pool-state.ts / connection-scope.ts / formula.ts / routes.ts | 身份/深度、连接、单腿公式和方向树 |
 | storage.ts / service.ts / app.ts / candidate-stream.ts | 缓存、增量编排、流契约和背压 |
-| compute-pool.ts / compute-worker.ts | 常驻线程、计算合并和取消 |
+| compute-pool.ts / compute-worker.ts / preparation.ts | 两个路线线程和一个准备线程、同键合并、取消和独立恢复 |
+| pool-identity.ts / pool-record.ts / prepared-groups.ts | 纯身份规则、静态 PoolId 备忘及内部候选哈希登记；不读取配置或访问网络 |
 | 前端 backend-quotes.ts / quote-source.ts | v3 读流校验、立即发布、固定刷新及取消 |
 | 领域 layered-client.ts、后端 probe-client.ts / quote-queue.ts | 本链适配器绑定、只读执行探测、队列去重、游标及完成状态 |
 | [验证约定](validation.md#后端-v3-与逐腿报价验证) | EVM 回归、真实链同块对照及报告 |
@@ -416,7 +417,7 @@ v3 在只读 eth_call 中使用执行探测代码覆盖，不修改正式链上�
 - 单个 RPC 含排队和切换共用 15 秒截止时间，单节点 HTTP 最长 10 秒；取消移除尚未执行的私有报价并中止正在发送的私有请求。共享池读取不因单个用户退出而取消。
 - 合约明确回退和无效调用参数不进行节点轮换、不污染节点健康。节点明确拒绝状态覆盖后，仅停止向它派发覆盖调用；同一调用的金额、区块、账户、calldata、覆盖数据原样接续，不降级到 `latest` 或无检测报价。
 - 全部节点不可用或预算耗尽时按现有流错误/未完成语义结束，不伪装成空池成功；保留已发布的报价。相同服务商账户的共享额度仍可能导致多个节点同时限流。
-- 发布前 `dist/verify-service.mjs --rpc-check` 逐节点验证链 ID 与真实代码覆盖；仅输出链、序号及结果。进程内均衡不等同于多进程协调，继续单 Node 实例加两个计算线程。
+- 发布前 `dist/verify-service.mjs --rpc-check` 逐节点验证链 ID 与真实代码覆盖；仅输出链、序号及结果。进程内均衡不等同于多进程协调，继续单 Node 实例加两个路线计算线程和一个准备线程。
 - 日志区分 `RPC_REQUEST_FAILED`（业务实际请求）、`RPC_NODE_ISOLATED`、`RPC_NODE_PROBE_STARTED/FAILED`、`RPC_NODE_PROBATION/RECOVERED` 和 `RPC_NODE_RESTORED`；只输出链、节点序号、固定原因及冷却时长。恢复探测失败不计作用户报价失败，不输出服务商原始报错、URL 或调用体。
 
 ### 前端切换与发布
