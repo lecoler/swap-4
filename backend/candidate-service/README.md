@@ -99,6 +99,7 @@ Redis 独立维护使用 [prepare-redis.sh](deploy/prepare-redis.sh)，与 [redi
 
 ## 本地验证
 
+- 公网验收与服务日志关联：`node deploy/inspect-memory.mjs --since=<带时区 ISO 时间> --quote-report=.tmp/<verify-service 报告>.json --output=.tmp/<检查报告>.json`，路径相对仓库根目录。只读输出这些请求的 history、首报、结束及分类诊断，结合内存/线程状态核验；不输出原始日志或私密配置。RPC 次数用 `benchmark-service.mjs --quote-local` 的 `rpcs`（逻辑调用）及各调用 `nodes`（实际节点任务尝试）核对，不能用报价批次数冒充全部 RPC。
 - npm test：无外网的来源隔离、状态/缓存、公式、线程一致性/取消、流背压/游标和接口校验。
 - `npm run test:edge -- <nginx可执行文件绝对路径>`：隔离运行真实 Nginx，验证实际回环源 IP 限频、跨端口共享额度、可信代理内的不同客户端、转发头伪造、来源/CORS、超过 32 条流，以及后台 100 MiB/报价 256 KiB 请求体边界；不操作线上配置。可信代理只在隔离副本替换为测试回环地址，生产名单不含回环地址。
 - `node deploy/verify-edge.mjs --public`：部署验收，向公网发送少量无效候选 POST，核验 TLS、来源、429/CORS、恢复及其他站点，不触发来源/RPC；`--local-tls` 只在应用服务器运行，补验真实不同回环 IP 和 443/9999 共用额度。CDN 拓扑变化时还须核对候选访问日志的客户端与 `peer`，不能仅凭收到 429 判定真实 IP 正确。

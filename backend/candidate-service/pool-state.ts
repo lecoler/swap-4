@@ -7,7 +7,7 @@ import { candidateTiming } from '../../src/ecosystems/evm/config/timing';
 import { type PoolRecord, recordId, mergeRecord } from './storage';
 import { WorkPriority, rpcPriority } from './work';
 import type { CandidateChain } from './chains';
-import { stringifyCandidates } from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import {poolEncoding} from './pool-record';
 import { METRIC_READER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/metric';
 import type {CandidateComputer} from './compute';
 import {prepareTask} from './preparation';
@@ -54,9 +54,16 @@ export class PoolState extends PoolIdentity {
     // identity history is optional and may disappear on thread replacement.
     const ready:Pool[]=[],missing:Pool[]=[],unresolved:SourcePool[]=[];
     await forEachSlice(hints,batch=>{for(const hint of batch){const pool=this.identities.get(hintId(hint));if(pool)ready.push(pool);else unresolved.push(hint);}},signal);
-    await forEachSlice(known,batch=>{for(const pool of batch){const saved=this.prepared.get(stringifyCandidates(pool));if(saved)ready.push(pool);else missing.push(pool);}},signal);
+    await forEachSlice(known,batch=>{for(const pool of batch){
+      if(this.verified.has(pool)){ready.push(pool);continue;}
+      const saved=this.prepared.get(poolEncoding(pool));
+      if(saved){this.acceptIdentity(pool);ready.push(saved);}else missing.push(pool);
+    }},signal);
     const pools=missing.length||unresolved.length?await prepareTask(this.computer,{kind:'identity',input:{chainId:this.chain.profile.chainId,metric:!!this.chain.deployment.metric},hints:unresolved,known:missing},signal):[];
-    await forEachSlice(pools,batch=>{for(const pool of batch)this.prepared.set(stringifyCandidates(pool),pool);},signal);
+    await forEachSlice(pools,batch=>{for(const pool of batch)this.prepared.set(poolEncoding(pool),this.acceptIdentity(pool));},signal);
+    // Worker clones have new references. Mark the matching original inputs as
+    // verified too, so their next internal use needs neither encoding nor IPC.
+    await forEachSlice(missing,batch=>{for(const pool of batch)if(this.prepared.has(poolEncoding(pool)))this.acceptIdentity(pool);},signal);
     while(this.prepared.size>20000)this.prepared.delete(this.prepared.keys().next().value!);
     const all=new Map<string,Pool>();
     await forEachSlice([...ready,...pools],batch=>{for(const pool of batch)all.set(recordId(pool),pool);this.seed(batch.map(pool=>({pool,observedAt:0})));},signal);

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {PoolIdentity} from './pool-identity';
 import {candidateChain} from './chains';
-import {recordId,type PoolRecord} from './pool-record';
+import {recordId,poolEncoding,type PoolRecord} from './pool-record';
 import {upstreamGroups} from './upstream-routes';
 import {parseUniswap} from './uniswap';
 import {connectionScope} from './connection-scope';
@@ -24,10 +24,9 @@ export type PreparationTask=
  |{kind:'records';input:ChainInput;rows:PoolRecord[]};
 export interface PreparationResults {
  identity:Pool[];hash:string[];upstream:ReturnType<typeof upstreamGroups>;uniswap:SourceResult;
- directory:{key:string;value:ReturnType<typeof connectionScope>};records:PoolRecord[];
+ directory:{value:ReturnType<typeof connectionScope>};records:PoolRecord[];
 }
 export type PreparationResult=PreparationResults[keyof PreparationResults];
-const hash=(value:unknown)=>createHash('sha256').update(stringifyCandidates(value)).digest('hex');
 // No sockets, credentials or state snapshots are held by an identity validator.
 const validators=new Map<string,PoolIdentity>();
 function validator(input:ChainInput){
@@ -47,9 +46,8 @@ export function computePreparation(task:PreparationTask,check:()=>void=()=>{}):P
   case 'directory':{
    const rows=new Map<string,Pool>();for(const pool of task.known){check();rows.set(recordId(pool),pool);}
    const known=[...rows].sort(([a],[b])=>a.localeCompare(b)).map(([,pool])=>pool),i=task.input;
-   const key=hash([i.chainId,i.tokenIn,i.tokenOut,i.amount,i.exactOutput,i.maxHops,i.first,i.last,i.context,i.children,task.hints,known]);
    check();const value=connectionScope(i,task.hints,known,candidateChain(i.chainId,i.metric!==false),check);
-   return {key,value};
+   return {value};
   }
  }
 }
@@ -72,12 +70,14 @@ export async function prepareTask<K extends PreparationTask['kind']>(computer:Ca
  for(const [name,value] of Object.entries(prepared)){
   digest.update(name+':');
   if(prepared.kind==='directory'&&name==='known'){
-   // Arrival order varies across SQL pages and simultaneous requests. Sort
-   // compact native hashes for admission only; pool sorting/binding remains
-   // in the worker. All fields participate, including reader and PoolKey.
+   // One admission digest is enough. Reuse immutable identity encodings rather
+   // than serializing and SHA-hashing every pool on every directory pass.
+   // Sorting retains sharing across users and SQL/source arrival order.
    const fingerprints:string[]=[];
-   await forEachSlice(prepared.known,batch=>{for(const row of batch)fingerprints.push(hash(row));},signal);
-   digest.update(fingerprints.sort().join('\n'));
+   await forEachSlice(prepared.known,batch=>{for(const row of batch)fingerprints.push(poolEncoding(row));},signal);
+   await forEachSlice(fingerprints.sort(),batch=>{for(const encoded of batch)digest.update(encoded+'\n');},signal);
+  }else if(prepared.kind==='identity'&&name==='known'){
+   await forEachSlice(prepared.known,batch=>{for(const row of batch)digest.update(poolEncoding(row)+'\n');},signal);
   }else if(Array.isArray(value))await forEachSlice(value,batch=>{for(const row of batch)digest.update(stringifyCandidates(row)+'\n');},signal);
   else digest.update(stringifyCandidates(value));
   digest.update('\0');

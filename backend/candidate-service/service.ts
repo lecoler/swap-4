@@ -174,14 +174,19 @@ export class CandidateService {
           // repeatedly hash or mutate the identity memo's LRU ordering.
           if(sortedDirectory.length!==identities.size)sortedDirectory=this.computer?.prepare?[...identities.values()]:[...identities].sort(([a],[b])=>a.localeCompare(b)).map(([,pool])=>pool);
           const task:ScopeTask={input,hints,known:sortedDirectory};
-          const prepared=this.computer?.prepare?await prepareTask(this.computer,{kind:'directory',input:{...input,metric:!!this.chain.deployment.metric},hints,known:task.known},current):undefined;
-          const key=prepared?.key??await this.scopeKey(task,current);
-          const saved=this.scopes.get(key);
-          const scoped=prepared?.value??(saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
-            this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain));
-          if(!prepared&&(!saved||scoped!==saved.value)){
-            this.scopes.set(key,{at:Date.now(),value:scoped});
-            while(this.scopes.size>128)this.scopes.delete(this.scopes.keys().next().value!);
+          let scoped:ScopeResult;
+          if(this.computer?.prepare){
+            // ComputePool owns the shared five-second directory cache. There
+            // is no second service cache or second directory digest here.
+            scoped=(await prepareTask(this.computer,{kind:'directory',input:{...input,metric:!!this.chain.deployment.metric},hints,known:task.known},current)).value;
+          }else{
+            const key=await this.scopeKey(task,current),saved=this.scopes.get(key);
+            scoped=saved&&Date.now()-saved.at<timing.cacheMs?saved.value:
+              this.computer?.scope?await this.computer.scope(key,task,current):connectionScope(input,task.hints,task.known,this.chain);
+            if(!saved||scoped!==saved.value){
+              this.scopes.set(key,{at:Date.now(),value:scoped});
+              while(this.scopes.size>128)this.scopes.delete(this.scopes.keys().next().value!);
+            }
           }
           if(!live())return;
           // Depth I/O never holds the structural merge loop. PoolState merges

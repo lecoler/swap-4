@@ -1,6 +1,7 @@
 // Read-only operational audit. Never read environment/configuration contents or dump raw logs.
 import {ssh} from './deploy-service.mjs';
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync} from 'node:zlib';
@@ -11,10 +12,22 @@ const since=option('since'),output=option('output');
 if(!since||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(since))throw Error('需要 --since=<带时区的 ISO 时间>');
 const destination=output?path.resolve(root,output):undefined;
 if(destination&&(!destination.startsWith(path.join(root,'.tmp')+path.sep)||!destination.endsWith('.json')))throw Error('报告仅写入项目 .tmp 下的 JSON 文件');
+const quoteReport=option('quote-report'),requestIds=[];
+if(quoteReport){
+ const file=path.resolve(root,quoteReport);
+ if(!file.startsWith(path.join(root,'.tmp')+path.sep)||!file.endsWith('.json')||path.basename(file).toLowerCase().includes('.env'))throw Error('仅接受 .tmp 下的公开报价验收 JSON 报告');
+ const report=JSON.parse(await readFile(file,'utf8'));
+ for(const row of report.results??[]){
+  const id=row.requestId;if(typeof id!=='string')continue;
+  requestIds.push(/^(?:0x[\da-f]{64}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i.test(id)?id:'hash:'+createHash('sha256').update(id).digest('hex').slice(0,24));
+ }
+}
 
 const app=String.raw`
-import json,subprocess,datetime,collections,gzip,base64
+import json,subprocess,datetime,collections,gzip,base64,re
 since=${JSON.stringify(since)}
+request_ids=set(json.loads(${JSON.stringify(JSON.stringify(requestIds))}))
+request_events=[]
 now=datetime.datetime.now(datetime.timezone.utc)
 local_since=datetime.datetime.fromisoformat(since.replace('Z','+00:00')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
 raw=subprocess.check_output(['journalctl','-u','muskswap-candidate','--since',local_since,'--no-pager','--all','-o','json','--output-fields=MESSAGE,__REALTIME_TIMESTAMP'],text=True)
@@ -40,6 +53,13 @@ for line in raw.splitlines():
   continue
  if not isinstance(e,dict):continue
  code=e.get('code','');at=int(j['__REALTIME_TIMESTAMP'])/1e6
+ if e.get('requestId') in request_ids and isinstance(code,str) and re.fullmatch(r'[A-Za-z0-9_:.-]{1,100}',code):
+  row={'code':code,'requestId':e['requestId'],**numbers(e,'elapsedMs firstQuoteMs rpcMs preparationMs batchId attempt groups nodes probes cacheHits fullChecks'.split())}
+  for key in ['reason','recovery']:
+   if isinstance(e.get(key),str) and re.fullmatch(r'[A-Z0-9_:-]{1,80}',e[key]):row[key]=e[key]
+  for key in ['hasQuote','sourcesComplete','evaluationComplete']:
+   if isinstance(e.get(key),bool):row[key]=e[key]
+  request_events.append(row)
  if code in ['COMPUTE_WORKER_EXIT','COMPUTE_WORKER_READY','COMPUTE_POOL_FAILED']:
   row={'at':datetime.datetime.fromtimestamp(at,datetime.timezone.utc).isoformat(),**numbers(e,'exitCode threadId workerSlot consecutiveFailures workers running queued taskId chainId elapsedMs dispatchWaitMs runMs cancelWaitMs pools heapUsedBytes heapLimitBytes memorySampleAgeMs'.split())}
   allowed={
@@ -78,6 +98,7 @@ for line in subprocess.check_output(['systemctl','show','muskswap-candidate','--
  k,_,v=line.partition('=');state[k]=int(v) if v.isdigit() else v
 first.sort()
 result={'since':since,'at':now.isoformat(),'service':state,'samples':samples,'storageErrors':errors,'quotes':quotes,'workerLifecycle':worker_lifecycle,
+ 'requestEvents':request_events,
  'firstQuoteMs':{'count':len(first),'p50':first[(len(first)-1)//2],'p95':first[int((len(first)-1)*.95)]} if first else {},
  'sourceOverlaps':overlaps,'unfinishedSources':len(pending),'oldestSourceMs':max([0]+[round((now.timestamp()-t)*1000) for t in pending.values()])}
 print(base64.b64encode(gzip.compress(json.dumps(result).encode())).decode())

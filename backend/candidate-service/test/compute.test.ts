@@ -10,7 +10,7 @@ import type { Candidates,Pool } from '../../../src/ecosystems/evm/domains/swap-a
 import type { CandidateStreamRequest } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import type { FailureDetails } from '../diagnostics';
 import { setTimeout as delay } from 'node:timers/promises';
-import {prepareTask,workerGroupIdentity} from '../preparation';
+import {prepareTask,workerGroupIdentity,computePreparation} from '../preparation';
 import {preparedGroupKey} from '../prepared-groups';
 import {PoolState} from '../pool-state';
 import {candidateGroupIdentity} from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-group-identity';
@@ -73,6 +73,28 @@ test('bundled workers preserve six-chain EI/EO results and share work across sub
  await assert.rejects(pool.compute('closed',fixture(56),new AbortController().signal),/CLOSED/);
 });
 
+test('verified identities reuse internal references; cloned or changed input cannot inherit verification',async()=>{
+ const input=fixture(56),known=structuredClone(input.candidates.pools),signal=new AbortController().signal;
+ let checks=0;
+ const computer={compute:async()=>[],prepare:async(_key:string,task:any)=>{
+   checks++;return structuredClone(computePreparation(task));
+ }};
+ const state=new PoolState(candidateChain(56),{} as never,computer);
+ const first=await state.identifyAsync([],known,signal);assert.equal(checks,1);
+ assert.deepEqual(await state.identifyAsync([],known,signal),first);
+ assert.deepEqual(await state.identifyAsync([],first,signal),first);assert.equal(checks,1);
+ assert.throws(()=>{known[0].key.fee=123;},TypeError);
+ assert.throws(()=>{first[0].reader=first[0].pool;},TypeError);
+ const clone=structuredClone(known[0]);
+ assert.deepEqual(await state.identifyAsync([],[clone],signal),first);assert.equal(checks,1);
+ const forged=structuredClone(known[0]);forged.source='0x1111111111111111111111111111111111111111';
+ Object.freeze(forged.key);Object.freeze(forged);
+ assert.deepEqual(await state.identifyAsync([],[forged],signal),[]);assert.equal(checks,2);
+ // The verification marker belongs to this chain/configuration instance only.
+ assert.deepEqual(await new PoolState(candidateChain(1),{} as never,computer).identifyAsync([],known,signal),[]);
+ assert.equal(checks,3);
+});
+
 test('directory preparation shares reordered inputs across users and expires at five seconds',async t=>{
  const computer=new ComputePool(2,new URL('../dist/compute-worker.mjs',import.meta.url),256,()=>{},()=>{},true);
  const original=fixture(56),pool=original.candidates.pools[0],chain=candidateChain(56);
@@ -88,6 +110,13 @@ test('directory preparation shares reordered inputs across users and expires at 
   const b={...a,input:{...input,requestId:'another-user'},known:[other,pool]};
   const [first,joined]=await Promise.all([prepareTask(computer,a,signal),prepareTask(computer,b,signal)]);
   assert.strictEqual(first,joined);
+  const copied={...b,known:structuredClone(b.known)};
+  assert.strictEqual(await prepareTask(computer,copied,signal),first);
+  // Same pool address is insufficient when reader/PoolKey/fee changes.
+  for(const edit of [p=>p.reader=p.pool,p=>p.key.fee=123,p=>p.sourceIndex=1n] as ((p:Pool)=>void)[]){
+   const changed={...a,known:structuredClone(a.known)};edit(changed.known[0]);
+   assert.notStrictEqual(await prepareTask(computer,changed,signal),first);
+  }
   t.mock.timers.tick(4999);assert.strictEqual(await prepareTask(computer,b,signal),first);
   t.mock.timers.tick(1);assert.notStrictEqual(await prepareTask(computer,a,signal),first);
  }finally{await computer.close();t.mock.timers.reset();}

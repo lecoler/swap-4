@@ -3,16 +3,17 @@ import {bindCandidatePools} from '../../src/ecosystems/evm/domains/swap-aggregat
 import {computeV2PoolAddress,computeV3PoolAddress,managerPoolId,orderedTokens} from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type {Pool} from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type {SourcePool} from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
-import {stringifyCandidates} from '../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 import {createStaticDiscoveryCache} from '../../src/ecosystems/evm/domains/swap-aggregator/static-discovery-cache';
 import type {CandidateChain} from './chains';
-import {recordId} from './pool-record';
+import {recordId,poolEncoding,immutablePool} from './pool-record';
 const ZERO='0x0000000000000000000000000000000000000000';
 const rawId=(p:Pool)=>p.protocol===2||p.protocol===4||p.protocol===5?managerPoolId(p):p.pool;
 export const addressIdentityHint=(h:SourcePool)=>h.sources.includes('goplus')&&(h.protocol===0||h.protocol===1)&&/^0x[\da-f]{40}$/i.test(h.id)&&h.queriedTokens.length>0;
 /** Pure deterministic validation; no state snapshots, RPC or storage clients. */
 export class PoolIdentity {
  private validation=createStaticDiscoveryCache<boolean>(20000);
+ protected verified=new WeakSet<Pool>();
+ protected acceptIdentity(pool:Pool){this.verified.add(immutablePool(pool));return pool;}
  constructor(readonly chain:CandidateChain){}
  identify(hints:readonly SourcePool[],known:readonly Pool[]=[],check:()=>void=()=>{}):Pool[]{
   const pools=new Map<string,Pool>();
@@ -52,7 +53,10 @@ export class PoolIdentity {
     }
   }
   valid(pool:Pool) {
-    return this.validation(stringifyCandidates(pool),()=>this.validateIdentity(pool));
+    if(this.verified.has(pool))return true;
+    const valid=this.validation(poolEncoding(pool),()=>this.validateIdentity(pool));
+    if(valid)this.acceptIdentity(pool);
+    return valid;
   }
   private validateIdentity(pool:Pool) {
     try {

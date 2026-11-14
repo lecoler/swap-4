@@ -393,7 +393,7 @@ MySQL 8 连接、等待队列 128；进程状态/身份各最多 20000、内部�
 | pool-state.ts / connection-scope.ts / formula.ts / routes.ts | 身份/深度、连接、单腿公式和方向树 |
 | storage.ts / service.ts / app.ts / candidate-stream.ts | 缓存、增量编排、流契约和背压 |
 | compute-pool.ts / compute-worker.ts / preparation.ts | 两个路线线程和一个准备线程、同键合并、取消和独立恢复 |
-| pool-identity.ts / pool-record.ts / prepared-groups.ts | 纯身份规则、静态 PoolId 备忘及内部候选哈希登记；不读取配置或访问网络 |
+| pool-identity.ts / pool-record.ts / prepared-groups.ts | 纯身份规则、已验证不可变池的弱引用复用、静态编码/PoolId 备忘及内部候选哈希登记；不读取私密配置或访问网络 |
 | 前端 backend-quotes.ts / quote-source.ts | v3 读流校验、立即发布、固定刷新及取消 |
 | 领域 layered-client.ts、后端 probe-client.ts / quote-queue.ts | 本链适配器绑定、只读执行探测、队列去重、游标及完成状态 |
 | [验证约定](validation.md#后端-v3-与逐腿报价验证) | EVM 回归、真实链同块对照及报告 |
