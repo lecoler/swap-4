@@ -36,7 +36,7 @@ function streamFixture(exactOutput = false) {
  const quoteContext: QuoteRequestContext = { chainId: 56, account: a,
   inputToken: { address: a, chainId: 56, decimals: 0, symbol: 'USDT' }, outputToken: { address: b, chainId: 56, decimals: 0, symbol: 'TOKEN' },
   payAmount: exactOutput ? '' : '10', receiveAmount: exactOutput ? '10' : '', quoteSide: exactOutput ? 'exactOut' : 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT' };
- const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: (unknownAdapter?: boolean) => void; emitHistory: () => void; end: () => void }[] = [];
+ const streams: { input: CandidateStreamRequest; signal: AbortSignal; emitQuote: (unknownAdapter?: boolean) => void; emitHistory: (ageMs?: number) => void; end: (hasQuote?: boolean) => void }[] = [];
  const fetcher = vi.fn(async (_url, init) => {
   const input = parseCandidates(String(init?.body)) as CandidateStreamRequest;
   return new Response(new ReadableStream<Uint8Array>({
@@ -45,8 +45,8 @@ function streamFixture(exactOutput = false) {
     const emit = (event: Omit<QuoteStreamEvent, 'version' | 'requestId' | 'sequence'>) =>
      controller.enqueue(new TextEncoder().encode(JSON.stringify({ ...event, version: 1, requestId: input.requestId, sequence: ++sequence }) + '\n'));
     streams.push({ input, signal: init!.signal as AbortSignal,
-     emitHistory() {
-      const legs = historyLegs(q.plan, deployment), observedAt = Date.now() - 1000;
+     emitHistory(ageMs = 1000) {
+      const legs = historyLegs(q.plan, deployment), observedAt = Date.now() - ageMs;
       emit({ type: 'history', routeId: historyRouteId(legs), route: { legs, observedAt, expiresAt: observedAt + HISTORY_ROUTE_MS } } as QuoteStreamEvent);
      },
      emitQuote(unknownAdapter = false) {
@@ -55,7 +55,7 @@ function streamFixture(exactOutput = false) {
       if (unknownAdapter) quote.plan = { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s, segment: { ...s.segment, adapter: '0x1111111111111111111111111111111111111111' } })) };
       emit({ type: 'quote', quote: encodeQuote(quote), routeId: stableHash(planStructure(quote.plan)), quotedAt: at, expiresAt: at + 5000 } as QuoteStreamEvent);
      },
-     end() { emit({ type: 'end', complete: true, sourcesComplete: true, evaluationComplete: true, hasQuote: true } as QuoteStreamEvent);controller.close(); },
+     end(hasQuote = true) { emit({ type: 'end', complete: true, sourcesComplete: true, evaluationComplete: true, hasQuote } as QuoteStreamEvent);controller.close(); },
     });
    },
   }));
@@ -99,6 +99,45 @@ it.each([false, true])('prices one historical path with the current amount, in p
  const result = await running;
  expect(result.inputAmount).toBe(eo ? '5' : '10');expect(result.outputAmount).toBe(eo ? '10' : '20');
  expect(f.fetcher).toHaveBeenCalledOnce();expect(f.rpc).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])('publishes an executable quote from six-day history before any live quote or end, without cached pools (EO=%s)', async (eo) => {
+ const f = streamFixture(eo), progress = vi.fn();let release!:(r:unknown) => void, settled = false;
+ f.rpc.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+ const running = f.source.quote(f.quoteContext, { requestKey: 'aged-history', onProgress: progress }).then((r) => { settled = true;return r; });
+ await vi.waitFor(() => expect(f.streams).toHaveLength(1));
+ expect(f.streams[0].input.knownPools).toEqual([]);
+ f.streams[0].emitHistory(6 * 24 * 60 * 60 * 1000);
+ await vi.waitFor(() => expect(f.rpc).toHaveBeenCalledOnce());
+ const [, , method, args, account] = f.rpc.mock.calls[0], [payload] = args as [RoutesRequest];
+ expect(method).toBe(eo ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput');
+ expect(payload.routes).toHaveLength(1);expect(payload.amount).toBe(10n);expect(account).toBe(a);
+ expect(progress).not.toHaveBeenCalled();
+ const quote = { ...q, amountIn: eo ? 5n : 10n, amountOut: eo ? 10n : 20n };
+ release({ result: { status: 0, quote }, evaluated: 1n, done: true, retryRequired: false });
+ await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+ const first = progress.mock.calls[0][0];
+ expect(first.amountQuoteConfirmed).toBe(true);
+ expect(first.raw.request.plan).toEqual(quote.plan);
+ expect(first.raw.request.amount).toBe(10n);
+ expect(first.raw.request.limit).toBe(eo ? 6n : 19n);
+ expect(first.raw.evaluationComplete).toBe(false);
+ expect(settled).toBe(false);expect(f.streams[0].signal.aborted).toBe(false);
+ // Empty live discovery must not erase a successful historical-route quote.
+ f.streams[0].end(false);
+ expect((await running).outputAmount).toBe(eo ? '10' : '20');
+ expect(f.rpc).toHaveBeenCalledOnce();expect(f.fetcher).toHaveBeenCalledOnce();
+});
+
+it('cancelling while historical pricing is pending prevents a late quote from becoming executable', async () => {
+ const f = streamFixture(), progress = vi.fn(), controller = new AbortController();let release!:(r:unknown) => void;
+ f.rpc.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
+ const running = f.source.quote(f.quoteContext, { requestKey: 'cancel-history', onProgress: progress, signal: controller.signal });
+ const cancelled = expect(running).rejects.toMatchObject({ name: 'AbortError' });
+ await vi.waitFor(() => expect(f.streams).toHaveLength(1));f.streams[0].emitHistory();
+ await vi.waitFor(() => expect(f.rpc).toHaveBeenCalledOnce());controller.abort();
+ release({ result: { status: 0, quote: q }, evaluated: 1n, done: true, retryRequired: false });
+ await cancelled;expect(progress).not.toHaveBeenCalled();expect(f.streams[0].signal.aborted).toBe(true);
 });
 
 it('a failed historical route leaves live quotes available; later history of an already priced path adds no RPC', async () => {
