@@ -1,0 +1,64 @@
+{
+  "purpose": "Offline expired-order hash vector. No private key or signature.",
+  "typedData": {
+    "domain": {
+      "name": "MuskLimitOrder",
+      "version": "2",
+      "chainId": 56,
+      "verifyingContract": "0x439a77db47f97de596d5bbc3bc6495dbc957e825"
+    },
+    "primaryType": "Order",
+    "types": {
+      "Order": [
+        {
+          "name": "maker",
+          "type": "address"
+        },
+        {
+          "name": "tokenIn",
+          "type": "address"
+        },
+        {
+          "name": "tokenOut",
+          "type": "address"
+        },
+        {
+          "name": "amountIn",
+          "type": "uint256"
+        },
+        {
+          "name": "minAmountOut",
+          "type": "uint256"
+        },
+        {
+          "name": "createdAt",
+          "type": "uint64"
+        },
+        {
+          "name": "expiresAt",
+          "type": "uint64"
+        },
+        {
+          "name": "salt",
+          "type": "uint256"
+        },
+        {
+          "name": "nonce",
+          "type": "uint256"
+        }
+      ]
+    },
+    "message": {
+      "maker": "0x1111111111111111111111111111111111111111",
+      "tokenIn": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+      "tokenOut": "0x55d398326f99059ff775485246999027b3197955",
+      "amountIn": "1000000000000000",
+      "minAmountOut": "1000000000000000000",
+      "createdAt": "1700000000",
+      "expiresAt": "1700086400",
+      "salt": "123456789012345678901234567890",
+      "nonce": "0"
+    }
+  },
+  "orderHash": "0x7f395ddd4143764d68e1828122a78e33e39727724cb325da77e383e284f90388"
+}

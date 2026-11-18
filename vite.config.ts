@@ -286,6 +286,7 @@ export default defineConfig(async ({ command, mode }) => {
       host: '0.0.0.0',
       port: 3000,
       strictPort: true,
+      proxy: { '/api/v1': { target: 'http://192.168.31.63:8080', changeOrigin: true } },
     },
     build: {
       target: 'es2020',

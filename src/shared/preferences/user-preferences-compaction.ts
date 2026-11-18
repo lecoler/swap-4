@@ -11,7 +11,7 @@ const EMPTY_PREFERENCES = {
 const STORED_FIELDS = new Set([
   'schemaVersion', 'appearance', 'theme', 'locale', 'navigation', 'networkKind', 'selectedEvmChainId',
   'swap', 'slippageBps', 'autoSlippageEnabled', 'gasSavingBatchEnabled', 'expertModeEnabled',
-  'approvalMode', 'ui', 'tokenRankingVisible', 'announcementLatestReadId', 'chainSettings', 'gasSpeed',
+  'approvalMode', 'limitScanEnabled', 'ui', 'tokenRankingVisible', 'announcementLatestReadId', 'chainSettings', 'gasSpeed',
   'walletHints', 'lastEvmWalletId', 'lastSolanaWalletId',
 ]);
 

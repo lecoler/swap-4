@@ -18,6 +18,8 @@
 Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不归属某个聚合引擎；
 [流动性](../liquidity/README.md) 是另一项功能，Swap 引擎迁移不自动意味着替换 V2/V3 Liquidity。
 
+BSC 另有独立的[限价挂单](bsc-limit-orders.md)，使用 MuskLimitOrder V2 签名订单、撤单及私有订单查询。
+
 ## 公共发行详情
 
 [公共数据契约](evm-trade-mode-contract.md#发行详情与税率接口) 提供多链 Provider、详情控制器、独立税率策略及 BSC 映射。新聚合 [市场辅助合约契约](swap-aggregator/market-lens.md) 分离 Reader/详情调度、批量识别与普通币/内盘统一市价；Robinhood/BSC 接入各自发行平台，Ethereum/Base 使用普通币市价及空发行来源配置。

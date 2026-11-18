@@ -1,0 +1,34 @@
+.limit-panel[hidden], .market-panel[hidden] { display: none; }
+.limit-row { display: flex; align-items: center; justify-content: space-between; --legacy-flex-row-gap: 10px; --legacy-flex-column-gap: 10px; gap: 10px; }
+.limit-note { font-size: 12px; line-height: 1.6; opacity: .75; }
+.limit-orders { padding: 18px; border: 1px solid rgba(128,128,128,.2); border-radius: 18px; margin-top: 16px; font-size: 13px; }
+.limit-orders h3 { margin: 6px 0 14px; font-size: 16px; }
+.limit-orders-list { height: 520px; overflow-y: auto; }
+@media (max-width: 640px) { .limit-orders-list { height: 420px; } }
+.limit-order { padding: 12px; background: var(--control-bg); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow-wrap: break-word; word-break: break-word; }
+.limit-order-heading { align-items: flex-start; flex-wrap: wrap; }
+.limit-order-heading strong { flex: 1; min-width: 180px; }
+.limit-status { display: inline-block; flex: 0 0 auto; border: 1px solid currentColor; border-radius: 999px; padding: 3px 8px; font-size: 11px; line-height: 1.4; white-space: nowrap; }
+.limit-status-waiting { color: var(--accent); }
+.limit-status-filled { color: var(--success); }
+.limit-status-cancelled { color: var(--muted); }
+.limit-status-expired { color: var(--danger); }
+.limit-status-executing, .limit-status-cancel_pending, .limit-status-auto_paused { color: var(--warn); }
+.limit-expiry-row { margin: 14px 0; }
+.limit-expiry-row .select-control { min-width: 130px; }
+.limit-price-box { margin-top: 14px; }
+.limit-price-meta { flex-wrap: wrap; --w-gap: 6px; }
+.limit-price-meta .amount-label-line { display: inline-flex; align-items: center; --legacy-flex-row-gap: 5px; --legacy-flex-column-gap: 5px; gap: 5px; }
+.limit-market-price { margin-left: auto; font-size: 11px; overflow-wrap: break-word; word-break: break-word; }
+.limit-usd-sign { color: var(--muted); font-size: 14px; }
+.limit-price-box .amount-row { display: flex; align-items: baseline; --w-gap: 6px; }
+.limit-price-box .amount-input { flex: 1; width: 0; }
+.limit-price-invert { align-self: center; flex: 0 0 32px; height: 32px; width: 32px; }
+.limit-price-invert svg, .limit-refresh svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.limit-price-quick { --w-gap: 6px; flex-wrap: wrap; }
+.limit-price-quick button { white-space: nowrap; }
+.limit-custom-percent { display: inline-flex; align-items: center; min-width: 0; max-width: 125px; background: var(--control-bg); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
+.limit-custom-percent input { background: transparent; color: inherit; border: 0; outline: none; width: 95px; min-width: 0; font: inherit; }
+.limit-custom-percent:focus-within { border-color: var(--accent); }
+.limit-expiry-row .select-control-trigger { width: 100%; min-height: 43px; justify-content: space-between; }
+.limit-note a { overflow-wrap: break-word; word-break: break-word; }

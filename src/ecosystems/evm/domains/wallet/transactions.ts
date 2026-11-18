@@ -19,7 +19,7 @@ interface SubmitTxOptions {
   onWalletRequest?: () => void;
 }
 
-async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitTxOptions = {}): Promise<`0x${string}`> {
+export async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitTxOptions = {}): Promise<`0x${string}`> {
   const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
   const transactionType = getChain(state.chainId).transactionType;
   if (transactionType === 'legacy') {

@@ -13,6 +13,7 @@ interface SelectControlProps<T extends string> {
   value: T;
   options: readonly SelectControlOption<T>[];
   ariaLabel: string;
+  disabled?: boolean;
   onChange: (value: T) => void;
 }
 
@@ -51,6 +52,7 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
         class="select-control-trigger w-row"
         type="button"
         aria-label={props.ariaLabel}
+        disabled={props.disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
@@ -60,7 +62,7 @@ export function SelectControl<T extends string>(props: SelectControlProps<T>) {
         <span class="select-control-label-short">{selected?.shortLabel ?? selected?.label ?? props.value}</span>
         <span class="chevron-icon" aria-hidden="true" />
       </button>
-      {open ? (
+      {open && !props.disabled ? (
         <div class="select-control-menu" role="listbox" aria-label={props.ariaLabel}>
           {props.options.map((option) => (
             <button

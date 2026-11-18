@@ -9,6 +9,7 @@ export interface UserPreferences {
     autoSlippageEnabled?: boolean;
     gasSavingBatchEnabled?: boolean;
     expertModeEnabled?: boolean;
+    limitScanEnabled?: boolean;
     approvalMode?: 'exact' | 'unlimited';
   };
   ui: { tokenRankingVisible?: boolean; announcementLatestReadId?: string };

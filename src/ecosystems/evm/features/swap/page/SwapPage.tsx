@@ -1,3 +1,5 @@
+import { LazyContentFallback } from '../../../../../shared/components/LazyContentFallback';
+import '../../limit-orders/limit-tabs.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type StateUpdater } from 'preact/hooks';
 import { readSwapSharePair, swapNetworkFromPath } from '../../../../../app/swap-share-url';
 import { useSwapShareNavigation } from '../../../../../app/use-swap-share-navigation';
@@ -126,8 +128,17 @@ function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
 }
 
+const loadLimitPanel = () => import('../../limit-orders/LimitPanel').then((m) => m.LimitPanel);
+const loadLimitScan = () => import('../../limit-orders/LimitScanHost').then((m) => m.LimitScanHost);
+
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
+  const [limitChain, setLimitChain] = useState<number>();
+  const limitActive = chainId === 56 && limitChain === chainId;
+  const [limitBusy, setLimitBusy] = useState(false);
+  useEffect(() => { setLimitChain(undefined); setLimitBusy(false); }, [chainId]);
+  const limitResource = useLazyComponentResource(limitActive, loadLimitPanel);
+  const LimitPanel = limitResource.Component;
   const walletWatchAsset = useWalletWatchAsset({ chainId, wallet });
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
@@ -336,6 +347,7 @@ export function SwapPage(props: SwapPageProps) {
     if ((!klineEnabled && chartOpen) || (!riskDetectionEnabled && riskDialogSide)) dialogs.close();
   }, [klineEnabled, chartOpen, riskDetectionEnabled, riskDialogSide, dialogs.close]);
   const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
+  const LimitScan = useLazyComponent(chainId === 56 && (tokenListRevalidateReady || limitActive), loadLimitScan);
   const tokenBalancePrefetchReady = useFirstScreenIdleReady(
     primaryStaticContentReady && !quoteCriticalWindowActive,
     2_400,
@@ -1603,7 +1615,19 @@ export function SwapPage(props: SwapPageProps) {
             )
             : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
-            <SwapPanel
+            {chainId === 56 && <div class="limit-tabs" role="tablist" aria-label={t('Order type')}>
+              {(['Market', 'Limit'] as const).map((label) => <button type="button" role="tab" key={label}
+                aria-selected={limitActive === (label === 'Limit')} disabled={limitBusy || isSubmitAttemptLoading(submitAttempt.state.phase)}
+                onClick={() => {
+                  if (limitActive === (label === 'Limit')) return;
+                  resetQuoteAfterTokenChange(); amounts.clear(); setLimitChain(label === 'Limit' ? chainId : undefined);
+                }}>{label === 'Limit' ? t('Limit') : t('Market')}</button>)}
+            </div>}
+            {limitActive ? LimitPanel ? <LimitPanel key={wallet ? wallet.walletId + ':' + wallet.chainId + ':' + wallet.account : 'guest'}
+              wallet={wallet} onWalletChange={props.onWalletChange} connectWallet={props.connectWallet} tokens={tokens}
+              tokenIn={tokenIn} tokenOut={tokenOut} payBalance={payBalance} receiveBalance={receiveBalance}
+              onSelect={(side) => dialogs.open({ kind: 'select', side })} onSwitch={switchTokens} onBusy={setLimitBusy} />
+              : <LazyContentFallback failed={limitResource.status === 'error'} onRetry={limitResource.retry} /> : <SwapPanel
               sourceId={quoteResult?.sourceId}
               modeKey={activeSwapMode}
               chainId={chainId}
@@ -1756,7 +1780,8 @@ export function SwapPage(props: SwapPageProps) {
                   />
                 ) : null
               }
-            />
+            />}
+            {chainId === 56 && LimitScan && <LimitScan showControl={limitActive} />}
           </div>
         </div>
         {rankingVisible ? TokenRankingPanel ? (

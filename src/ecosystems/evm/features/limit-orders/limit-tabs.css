@@ -1,0 +1,3 @@
+.limit-tabs { display: flex; --legacy-flex-row-gap: 6px; --legacy-flex-column-gap: 6px; gap: 6px; padding: 6px; margin-bottom: 12px; border-radius: 14px; background: var(--surface-secondary, rgba(128,128,128,.08)); }
+.limit-tabs button { flex: 1; padding: 10px 6px; border: 0; border-radius: 10px; color: inherit; background: transparent; cursor: pointer; }
+.limit-tabs button[aria-selected="true"], .limit-tabs button[aria-pressed="true"] { background: var(--surface, rgba(128,128,128,.18)); font-weight: 600; }

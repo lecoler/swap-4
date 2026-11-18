@@ -3,6 +3,9 @@
  * 容器中的 --legacy-flex-*-gap 会继续跟随媒体查询覆盖。
  */
 
+html.no-flex-gap .limit-row > * + *,
+html.no-flex-gap .limit-price-meta .amount-label-line > * + *,
+html.no-flex-gap .limit-tabs > * + *,
 html.no-flex-gap .amount-balance > * + *,
 html.no-flex-gap .amount-balance-tools > * + *,
 html.no-flex-gap .amount-label-line > * + *,

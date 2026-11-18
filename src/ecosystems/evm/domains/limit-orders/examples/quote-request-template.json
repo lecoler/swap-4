@@ -1,0 +1,75 @@
+{
+  "quoteRequest": {
+    "version": 1,
+    "requestId": "handoff-example-ei",
+    "chainId": 56,
+    "tokenIn": "0x55d398326f99059ff775485246999027b3197955",
+    "tokenOut": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+    "amount": "20000000000000000000",
+    "exactOutput": false,
+    "maxHops": 4,
+    "context": {
+      "recipient": "0x5a550d7f1506fe7f826dbc77a5697f88410c567e",
+      "finalTransferBps": 0,
+      "feeCollectionBps": 0,
+      "feePayoutBps": 0
+    },
+    "account": "0x1000000000000000000000000000000000000056",
+    "first": {
+      "enabled": false,
+      "internalMarket": false,
+      "tokenIn": "0x0000000000000000000000000000000000000000",
+      "tokenOut": "0x0000000000000000000000000000000000000000",
+      "pool": {
+        "protocol": 0,
+        "source": "0x0000000000000000000000000000000000000000",
+        "reader": "0x0000000000000000000000000000000000000000",
+        "pool": "0x0000000000000000000000000000000000000000",
+        "key": {
+          "currency0": "0x0000000000000000000000000000000000000000",
+          "currency1": "0x0000000000000000000000000000000000000000",
+          "fee": 0,
+          "tickSpacing": 0,
+          "hooks": "0x0000000000000000000000000000000000000000"
+        },
+        "sourceIndex": {
+          "$uint": "0"
+        }
+      },
+      "adapter": "0x0000000000000000000000000000000000000000",
+      "data": "0x"
+    },
+    "last": {
+      "enabled": false,
+      "internalMarket": false,
+      "tokenIn": "0x0000000000000000000000000000000000000000",
+      "tokenOut": "0x0000000000000000000000000000000000000000",
+      "pool": {
+        "protocol": 0,
+        "source": "0x0000000000000000000000000000000000000000",
+        "reader": "0x0000000000000000000000000000000000000000",
+        "pool": "0x0000000000000000000000000000000000000000",
+        "key": {
+          "currency0": "0x0000000000000000000000000000000000000000",
+          "currency1": "0x0000000000000000000000000000000000000000",
+          "fee": 0,
+          "tickSpacing": 0,
+          "hooks": "0x0000000000000000000000000000000000000000"
+        },
+        "sourceIndex": {
+          "$uint": "0"
+        }
+      },
+      "adapter": "0x0000000000000000000000000000000000000000",
+      "data": "0x"
+    },
+    "knownPools": [],
+    "tokenDecimals": {
+      "0x55d398326f99059ff775485246999027b3197955": 18,
+      "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": 18
+    },
+    "children": [],
+    "history": false,
+    "metric": false
+  }
+}
