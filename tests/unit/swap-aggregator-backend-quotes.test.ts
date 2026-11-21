@@ -137,7 +137,10 @@ it('cancelling while historical pricing is pending prevents a late quote from be
  await vi.waitFor(() => expect(f.streams).toHaveLength(1));f.streams[0].emitHistory();
  await vi.waitFor(() => expect(f.rpc).toHaveBeenCalledOnce());controller.abort();
  release({ result: { status: 0, quote: q }, evaluated: 1n, done: true, retryRequired: false });
- await cancelled;expect(progress).not.toHaveBeenCalled();expect(f.streams[0].signal.aborted).toBe(true);
+ await cancelled;
+ // The shared stream stays available briefly for a replacement subscriber.
+ await vi.waitFor(() => expect(f.streams[0].signal.aborted).toBe(true));
+ expect(progress).not.toHaveBeenCalled();
 });
 
 it('a failed historical route leaves live quotes available; later history of an already priced path adds no RPC', async () => {

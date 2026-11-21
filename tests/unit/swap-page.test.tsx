@@ -280,7 +280,9 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect(layout?.children[0]).toBe(mainColumn);
     expect(mainColumn?.children[0]).toBe(banner);
     expect(mainColumn?.children[1]).toBe(slot);
-    expect(slot?.firstElementChild).toBe(panel);
+    const orderTabs = screen.getByRole('tablist');
+    expect(slot?.firstElementChild).toBe(orderTabs);
+    expect(orderTabs.nextElementSibling).toBe(panel);
     expect(banner?.getAttribute('aria-hidden')).toBe('true');
 
     await advanceTimersAndFlush(1_200);
