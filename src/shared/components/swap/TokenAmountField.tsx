@@ -83,6 +83,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
               setInputIssueText,
               t,
               props.onIssue,
+              props.maxSignificantFractionDigits,
             );
             if (amountInputRuntime) {
               pendingInput.current = undefined;

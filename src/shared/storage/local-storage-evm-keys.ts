@@ -3,6 +3,7 @@ export const SUPPORTED_EVM_STORAGE_CHAIN_IDS = [56, 8453, 1, 42161, 860621, 196,
 export const EVM_LOCAL_STORAGE_PREFIXES = {
   swapTokenSelection: 'w.swapTokens.v1:',
   tradeHistory: 'w:tx-history:',
+  bscLimitTargetPrice: 'w.bscLimitTargetPrice.v1:',
   pendingApprovalRevocations: 'w.pendingApprovalRevocations.v1:',
   swapApprovalSubmission: 'w.swapApprovalSubmission.v1:',
   routefiSubmission: 'w.routefiSubmission.v1:',
@@ -17,6 +18,10 @@ export function evmSwapTokenSelectionKey(chainId: number): string {
 
 export function evmTradeHistoryKey(chainId: number, account: string): string {
   return `${EVM_LOCAL_STORAGE_PREFIXES.tradeHistory}${chainId}:${account.toLowerCase()}`;
+}
+
+export function bscLimitTargetPriceKey(maker: string, orderHash: string): string {
+  return EVM_LOCAL_STORAGE_PREFIXES.bscLimitTargetPrice + maker.toLowerCase() + ':' + orderHash.toLowerCase();
 }
 
 export function pendingApprovalRevocationsKey(chainId: number, account: string): string {

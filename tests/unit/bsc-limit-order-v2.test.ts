@@ -4,6 +4,8 @@ import vector from '../fixtures/limit-orders-v2/signing-vector.json';
 import abi from '../../src/ecosystems/evm/domains/limit-orders/abi/MuskLimitOrder.frontend.json';
 import { ApiError, createClient, LIMIT_CONTRACT, orderDigest, type Order, type OrderView, type Prepared } from '../../src/ecosystems/evm/domains/limit-orders/client';
 import { deliverSignedOrder, prepareAttempt, type OrderAttempt } from '../../src/ecosystems/evm/domains/limit-orders/workflow';
+import { LimitWalletSession } from '../../src/ecosystems/evm/domains/limit-orders/wallet-session';
+import { emptyLimitDraft, limitAmounts } from '../../src/ecosystems/evm/domains/limit-orders/model';
 
 const order = vector.typedData.message as Order;
 const request = { tokenIn: order.tokenIn, tokenOut: order.tokenOut, amountIn: order.amountIn, minAmountOut: order.minAmountOut, lifetimeDays: 1 as const };
@@ -26,6 +28,89 @@ function setup() {
 }
 
 describe('BSC v2 order protocol', () => {
+  it('restores the original expiry on refresh and requires login at the exact server deadline', () => {
+    const owner = '56:injected:' + order.maker.toLowerCase();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const issued = new LimitWalletSession('', owner);
+    const restored = new LimitWalletSession('', owner);
+    const credentials = { token: 'mock-session', expiresAt: 1800000600 };
+    try {
+      issued.accept(credentials);
+      now.mockReturnValue(credentials.expiresAt * 1000 - 1);
+      restored.restore();
+      expect(restored.current?.expiresAt).toBe(credentials.expiresAt);
+      now.mockReturnValue(credentials.expiresAt * 1000);
+      const refreshed = new LimitWalletSession('', owner);
+      refreshed.restore();
+      expect(refreshed.current).toBeUndefined();
+      expect(restored.current).toBeUndefined();
+    } finally { issued.clear(); now.mockRestore(); }
+  });
+
+  it.each(['401', 'different wallet'])('discards a cached login after %s, including on a subsequent refresh', async (reason) => {
+    const owner = '56:injected:' + order.maker.toLowerCase();
+    const issued = new LimitWalletSession('', owner);
+    const http = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: reason === '401' ? 401 : 204 }));
+    try {
+      issued.accept({ token: 'mock-session', expiresAt: Date.now() / 1000 + 3600 });
+      const session = new LimitWalletSession('', reason === '401' ? owner : '56:injected:' + order.tokenIn.toLowerCase());
+      session.restore();
+      if (reason === '401') {
+        const client = createClient({ request: vi.fn() }, vi.fn(), () => true, '', session);
+        await expect(client.list()).rejects.toMatchObject({ status: 401 });
+      } else {
+        expect(http).toHaveBeenCalledWith('/api/v1/auth/session', expect.objectContaining({ method: 'DELETE' }));
+      }
+      expect(session.current).toBeUndefined();
+      const refreshed = new LimitWalletSession('', owner);
+      refreshed.restore();
+      expect(refreshed.current).toBeUndefined();
+    } finally { issued.clear(); http.mockRestore(); }
+  });
+
+  it('rounds the slippage-adjusted price only once, in favor of the maker on either input side', () => {
+    const input = { chainId: 56, symbol: 'USD', address: order.tokenIn, decimals: 6 };
+    const output = { chainId: 56, symbol: 'LOT', address: order.tokenOut, decimals: 0 };
+    const draft = { ...emptyLimitDraft(), price: '1', quantity: '1' };
+    const reverse = { ...draft, kind: 'EXACT_OUTPUT' as const };
+    expect(limitAmounts(reverse, input, output, 100)).toEqual({ pay: 1010101n, receive: 1n });
+    expect(limitAmounts({ ...draft, quantity: '1.010101' }, input, output, 100)).toEqual({ pay: 1010101n, receive: 1n });
+    expect(limitAmounts({ ...draft, quantity: '1.010102' }, input, output, 100).receive).toBe(2n);
+    expect(() => limitAmounts(reverse, input, output, 10000)).toThrow();
+  });
+  it('revokes a login response that arrives after the global wallet changed', async () => {
+    const session = new LimitWalletSession();
+    const provider = { request: async ({ method }: { method: string }) => {
+      if (method === 'eth_accounts') return [order.maker];
+      if (method === 'eth_chainId') return '0x38';
+      if (method === 'personal_sign') return longSignature;
+      throw Error(method);
+    } };
+    const client = createClient(provider, vi.fn(), () => true, '', session);
+    const expiresAt = Math.floor(Date.now() / 1000) + 60;
+    let finishExchange!: (response: Response) => void;
+    const exchange = new Promise<Response>((resolve) => { finishExchange = resolve; });
+    const http = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (url === '/api/v1/auth/challenges') return Response.json({ id: 'c', maker: order.maker, message: 'test challenge', expiresAt });
+      if (url === '/api/v1/auth/sessions') return exchange;
+      if (url === '/api/v1/auth/session' && init?.method === 'DELETE') return new Response(null, { status: 204 });
+      throw Error('Unexpected request');
+    });
+    try {
+      const login = client.login(order.maker);
+      await vi.waitFor(() => expect(http).toHaveBeenCalledWith('/api/v1/auth/sessions', expect.anything()));
+      session.close();
+      finishExchange(Response.json({ maker: order.maker, token: 'late-test-session', expiresAt }));
+      await expect(login).rejects.toThrow('WALLET_CHANGED');
+      expect(session.current).toBeUndefined();
+      expect(http).toHaveBeenCalledWith('/api/v1/auth/session', expect.objectContaining({
+        method: 'DELETE', headers: { Authorization: 'Bearer late-test-session' },
+      }));
+      await expect(client.list()).rejects.toThrow('WALLET_CHANGED');
+      expect(http).toHaveBeenCalledTimes(3);
+    } finally { http.mockRestore(); }
+  });
+
   it('matches the independent contract vector and preserves variable length wallet signatures', async () => {
     const { client, rpc, send } = setup();
     expect(orderDigest(order)).toBe(vector.orderHash);
@@ -52,9 +137,15 @@ describe('BSC v2 order protocol', () => {
 
   it('retries a lost prepare response with the original key and suppresses stale wallet prompts', async () => {
     const { client, rpc } = setup();
-    const attempt: OrderAttempt = { request, key: 'one-logical-attempt' };
+    const originalKey = 'expired-attempt';
+    const expired = { ...prepared(), prepareExpiresAt: '1' };
+    const attempt: OrderAttempt = { request, key: originalKey, prepared: expired };
     const prepare = vi.spyOn(client, 'prepare').mockRejectedValueOnce(Error('timeout')).mockResolvedValueOnce(prepared());
-    await expect(prepareAttempt(client, order.maker, attempt)).rejects.toThrow('timeout');
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      await expect(prepareAttempt(client, order.maker, attempt)).rejects.toThrow('timeout');
+      expect(attempt.key).not.toBe(originalKey);
+    } finally { vi.unstubAllGlobals(); }
     const result = await prepareAttempt(client, order.maker, attempt);
     expect(prepare.mock.calls).toEqual([[request, attempt.key], [request, attempt.key]]);
     client.dispose();

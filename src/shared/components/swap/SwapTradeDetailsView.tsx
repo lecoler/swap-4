@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { t } from '../../i18n';
 
 export interface SwapTradeDetailsRowView {
@@ -22,7 +22,8 @@ export interface SwapTradeDetailsRouteView {
 }
 
 export interface SwapTradeDetailsViewProps {
-  priceText: ComponentChildren;
+  embedded?: boolean;
+  priceText?: ComponentChildren;
   priceRefresh?: ComponentChildren;
   slippageText: string;
   showSlippage?: boolean;
@@ -46,12 +47,16 @@ function RouteDetailsIcon() {
   );
 }
 
+export function SwapTradeDetailsCard({ children }: { children: ComponentChildren }) {
+  return <section class="quote-details"><div class="detail-list">{children}</div></section>;
+}
+
 export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
   const expanded = Boolean(props.expanded);
+  const Container = props.embedded ? Fragment : SwapTradeDetailsCard;
   return (
-    <section class="quote-details">
-      <div class="detail-list">
-        <div class="detail-row">
+    <Container>
+        {props.priceText !== undefined && <div class="detail-row">
           <span>{t('Price')}</span>
           <strong class="detail-price-value">
             <button
@@ -64,7 +69,7 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             </button>
             {props.priceRefresh}
           </strong>
-        </div>
+        </div>}
         {props.showSlippage !== false ? (
           <div class="detail-row">
             <span>{t('Slippage')}</span>
@@ -129,7 +134,6 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             ) : null}
           </div>
         </div>
-      </div>
-    </section>
+    </Container>
   );
 }

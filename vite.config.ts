@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
-import type { Plugin } from 'vite';
+import type { Plugin, ProxyOptions } from 'vite';
 import { createCompactLocalesPlugin } from './scripts/build/compact-locales';
+import { LIMIT_ORDER_ORIGIN } from './src/ecosystems/evm/domains/limit-orders/api-endpoint';
 
 type EvmChunkStrategy = 'auto' | 'codec-client' | 'unified';
 
@@ -264,6 +265,7 @@ export default defineConfig(async ({ command, mode }) => {
     ],
     define: {
       __DEV_EVENT_LOG__: JSON.stringify(devEventLogEnabled),
+      __BSC_LIMIT_ORDER_MIN_USD__: command === 'serve' && mode === 'development' ? 1 : 20,
       'import.meta.env.VITE_STATIC_DATA_BASE_URL': JSON.stringify(developmentStaticDataBaseUrl ?? ''),
     },
     resolve: {
@@ -286,7 +288,19 @@ export default defineConfig(async ({ command, mode }) => {
       host: '0.0.0.0',
       port: 3000,
       strictPort: true,
-      proxy: { '/api/v1': { target: 'http://192.168.31.63:8080', changeOrigin: true } },
+      proxy: {
+        '/api/v1/': {
+          target: LIMIT_ORDER_ORIGIN,
+          changeOrigin: true,
+          configure(proxy) {
+            proxy.on('proxyReq', (upstream, req) => {
+              if (req.headers.origin === 'http://' + req.headers.host) {
+                upstream.removeHeader('Origin');
+              }
+            });
+          },
+        } satisfies ProxyOptions,
+      },
     },
     build: {
       target: 'es2020',

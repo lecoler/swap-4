@@ -2,6 +2,8 @@ import { encodeFunctionData, hashTypedData, toHex, type Abi, type Address, type 
 import limitAbi from './abi/MuskLimitOrder.frontend.json';
 import { erc20Abi } from 'viem';
 import { LIMIT_CONTRACT } from './contract';
+import { LimitWalletSession, revokeLimitSession } from './wallet-session';
+import { limitOrderApi } from './api-endpoint';
 export { LIMIT_CONTRACT } from './contract';
 
 export interface WalletProvider {
@@ -48,13 +50,14 @@ export class ApiError extends Error {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** All wallet writes are explicit calls. This module never auto-approves or auto-retries a transaction. */
-export function createClient(wallet: WalletProvider, sendTransaction: (to: Address, data: Hex, check: () => void) => Promise<Hex>, current: () => boolean, base = '') {
-  let token = '';
+export function createClient(wallet: WalletProvider, sendTransaction: (to: Address, data: Hex, check: () => void) => Promise<Hex>, current: () => boolean, base?: string, walletSession?: LimitWalletSession) {
+  const session = walletSession ?? new LimitWalletSession(base);
   let disposed = false;
-  const isCurrent = () => !disposed && current();
-  async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
+  const isCurrent = () => !disposed && !session.closed && current();
+  async function request<T>(path: string, method: string, body?: unknown, key?: string): Promise<T> {
+    const credential = session.current;
     const headers: Record<string, string> = {};
-    if (token) headers.Authorization = 'Bearer ' + token;
+    if (credential) headers.Authorization = 'Bearer ' + credential.token;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (key) headers['Idempotency-Key'] = key;
     if (!isCurrent()) throw Error('WALLET_CHANGED');
@@ -62,18 +65,22 @@ export function createClient(wallet: WalletProvider, sendTransaction: (to: Addre
     const timeout = setTimeout(() => controller.abort(), 15000);
     let response: Response, text: string;
     try {
-      response = await fetch(base + '/api/v1' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      response = await fetch(limitOrderApi(path, base), { method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         credentials: 'omit', redirect: 'error', cache: 'no-store', signal: controller.signal });
       text = await response.text();
     } finally { clearTimeout(timeout); }
-    if (!isCurrent()) throw Error('WALLET_CHANGED');
+    if (response.status === 401 && session.current === credential) session.clear();
     let value: Record<string, unknown>;
     try { value = JSON.parse(text); } catch { throw new ApiError(response.status, 'NON_JSON_RESPONSE', response.headers.get('X-Correlation-ID') ?? '', false, null); }
     if (!response.ok) {
-      if (response.status === 401) token = '';
       throw new ApiError(response.status, String(value.code ?? 'HTTP_ERROR'), String(value.requestId ?? ''), value.retryable === true, response.headers.get('Retry-After'));
     }
     return value as T;
+  }
+  async function api<T>(path: string, method = 'GET', body?: unknown, key?: string): Promise<T> {
+    const result = await request<T>(path, method, body, key);
+    if (!isCurrent()) throw Error('WALLET_CHANGED');
+    return result;
   }
   async function assertWallet(maker: Address) {
     const chain = await wallet.request({ method: 'eth_chainId' });
@@ -99,8 +106,10 @@ export function createClient(wallet: WalletProvider, sendTransaction: (to: Addre
   }
   return {
     api, assertWallet, validatePrepared,
-    dispose() { disposed = true; token = ''; },
-    clearSession() { token = ''; }, // Also discard prepared orders on accountsChanged/chainChanged.
+    dispose() {
+      disposed = true;
+      if (!walletSession) session.close();
+    },
     async login(maker: Address) {
       await assertWallet(maker);
       const c = await api<{ id: string; maker: Address; message: string; expiresAt: number }>('/auth/challenges', 'POST', { maker });
@@ -109,12 +118,14 @@ export function createClient(wallet: WalletProvider, sendTransaction: (to: Addre
       if (Date.now() >= c.expiresAt * 1000) throw Error('CHALLENGE_EXPIRED');
       const signature = await wallet.request({ method: 'personal_sign', params: [toHex(c.message), maker] });
       await assertWallet(maker);
-      const s = await api<{ token: string; maker: Address; expiresAt: number }>('/auth/sessions', 'POST', { challengeId: c.id, signature });
-      if (!isCurrent() || !same(s.maker, maker)) throw Error('MAKER_MISMATCH');
-      token = s.token;
+      const s = await request<{ token: string; maker: Address; expiresAt: number }>('/auth/sessions', 'POST', { challengeId: c.id, signature });
+      if (!isCurrent() || !same(s.maker, maker)) {
+        void revokeLimitSession(s.token, base);
+        throw Error(isCurrent() ? 'MAKER_MISMATCH' : 'WALLET_CHANGED');
+      }
+      session.accept({ token: s.token, expiresAt: s.expiresAt });
       return { maker: s.maker, expiresAt: s.expiresAt };
     },
-    async logout() { try { await api('/auth/session', 'DELETE'); } finally { token = ''; } },
     prepare(body: PrepareRequest, idempotencyKey: string) { return api<Prepared>('/orders/prepare', 'POST', body, idempotencyKey); },
     async signOrder(p: Prepared, request: PrepareRequest, maker: Address, checkIntent?: () => void): Promise<Hex> {
       await assertWallet(maker);

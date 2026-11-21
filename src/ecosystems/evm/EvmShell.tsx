@@ -20,6 +20,7 @@ import {
 } from './domains/wallet/wallet-persistence';
 import type { WalletId, WalletState, WalletTarget } from './domains/wallet/wallet-types';
 import { readWalletChainId } from './domains/wallet/wallet-network';
+import { discardCachedLimitSession, useLimitWalletSession } from './domains/limit-orders/wallet-session';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { BrandLoader } from '../../shared/components/BrandLoader';
 import type { SiteFooterNodeStatus } from '../../shared/components/SiteFooter';
@@ -156,6 +157,7 @@ export function EvmShell(props: EvmShellProps) {
   const [chainId, setChainId] = useState(() => resolveInitialChainId(props.initialChainId));
   const [wallets, setWallets] = useState<WalletTarget[]>([]);
   const [wallet, setWallet] = useState<WalletState>();
+  const limitSession = useLimitWalletSession(wallet);
   const [detectedWalletNetwork, setDetectedWalletNetwork] = useState<Pick<WalletState, 'chainId' | 'provider'>>();
   const [walletOpen, setWalletOpen] = useState(false);
   const [connectingWalletId, setConnectingWalletId] = useState<WalletId>();
@@ -293,6 +295,10 @@ export function EvmShell(props: EvmShellProps) {
     const initialLocale = initLocale();
     const connectionRevision = walletConnectionRevisionRef.current;
     const canRestore = () => active && connectionRevision === walletConnectionRevisionRef.current;
+    const forgetConnection = () => {
+      clearStoredWalletId();
+      discardCachedLimitSession();
+    };
     setLocaleState(initialLocale);
     const storedWalletId = getStoredWalletId();
     if (storedWalletId) {
@@ -309,7 +315,7 @@ export function EvmShell(props: EvmShellProps) {
             target = detected.find((item) => item.id === storedWalletId);
           }
           if (!target) {
-            clearStoredWalletId();
+            forgetConnection();
             return;
           }
           let nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
@@ -317,7 +323,7 @@ export function EvmShell(props: EvmShellProps) {
           });
           if (!canRestore()) return;
           if (!nextWallet) {
-            clearStoredWalletId();
+            forgetConnection();
             return;
           }
           if (manualChainSelectionRef.current) {
@@ -340,8 +346,10 @@ export function EvmShell(props: EvmShellProps) {
           }
         })
         .catch(() => {
-          if (canRestore()) clearStoredWalletId();
+          if (canRestore()) forgetConnection();
         });
+    } else {
+      discardCachedLimitSession();
     }
     return () => {
       active = false;
@@ -744,6 +752,7 @@ export function EvmShell(props: EvmShellProps) {
           chainId={chainId}
           locale={locale}
           wallet={wallet}
+          limitSession={limitSession}
           onWalletChange={setWallet}
           connectWallet={connectWallet}
           themeMode={themeMode}

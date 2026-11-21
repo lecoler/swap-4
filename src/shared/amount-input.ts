@@ -113,8 +113,9 @@ export function applyDecimalInputDraft(
   onFeedback: (text: string) => void,
   translate: AmountInputTranslate,
   onIssue?: (invalid: boolean) => void,
+  maxSignificantDigits = MAX_SIGNIFICANT_FRACTION_DIGITS,
 ): void {
-  const result = validateDecimalInputDraft(attemptedValue, tokenDecimals);
+  const result = validateDecimalInputDraft(attemptedValue, tokenDecimals, maxSignificantDigits);
   if (!result.ok) {
     onFeedback(getAmountInputIssueText(result.issue, translate));
     if (onIssue) {

@@ -2,13 +2,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/preact';
 import { setLocale } from '../../src/shared/i18n';
 import { LimitPanel } from '../../src/ecosystems/evm/features/limit-orders/LimitPanel';
+import { LimitOrderForm } from '../../src/ecosystems/evm/features/limit-orders/LimitOrderForm';
+import { getTokenPrices } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { LIMIT_CONTRACT, orderDigest, orderFields, type OrderView, type PrepareRequest } from '../../src/ecosystems/evm/domains/limit-orders/client';
 import { sendTxPayload, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { readFunding } from '../../src/ecosystems/evm/domains/limit-orders/workflow';
+import { TxToast } from '../../src/ecosystems/evm/components/TxToast';
+import { clearTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 
 vi.mock('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices', () => ({
-  getTokenPrices: async (_chain: number, tokens: { address: string }[]) => Object.fromEntries(tokens.map((t) => [t.address, 1])),
+  getTokenPrices: vi.fn(async (_chain: number, tokens: { address: string }[]) => Object.fromEntries(tokens.map((t) => [t.address, 1]))),
 }));
 vi.mock('../../src/ecosystems/evm/domains/limit-orders/workflow', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/ecosystems/evm/domains/limit-orders/workflow')>(), readFunding: vi.fn(),
@@ -16,13 +20,73 @@ vi.mock('../../src/ecosystems/evm/domains/limit-orders/workflow', async (importO
 vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   sendTxPayload: vi.fn(), waitForSubmittedTxReceipt: vi.fn(),
 }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); setLocale('zh-CN'); });
+afterEach(() => { cleanup(); clearTxNotifications(); vi.unstubAllGlobals(); vi.clearAllMocks(); setLocale('zh-CN'); });
+
+it('uses the selected quote for market prices and preserves manual precision when prices arrive', async () => {
+  setLocale('en-US');
+  const tokenIn = { chainId: 56, address: '0x1111111111111111111111111111111111111111' as const, symbol: 'USD', decimals: 6 };
+  const tokenOut = { chainId: 56, address: '0x5f9dd0474eaa64eea2eeb70580ac1ea77df67777' as const, symbol: 'FUTURE', decimals: 18 };
+  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(),
+    slippageBps: 0, protectionDetails: null, onQuoteAmount: vi.fn(), onBusy: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn() };
+  vi.mocked(getTokenPrices).mockResolvedValueOnce({});
+  const form = render(<LimitOrderForm {...props} />);
+  const target = form.getByLabelText('FUTURE target price') as HTMLInputElement;
+  const pay = form.getByLabelText('Pay') as HTMLInputElement;
+  const receive = form.getByLabelText('Minimum received') as HTMLInputElement;
+  const payBox = within(pay.closest('section')!);
+  const receiveBox = within(receive.closest('section')!);
+  expect(form.container.querySelector('.amount-usd')).toBeNull();
+  fireEvent.input(target, { target: { value: '0.' } });
+  expect(target.value).toBe('0.');
+  fireEvent.input(target, { target: { value: '0.00050' } });
+  fireEvent.input(pay, { target: { value: '25.123456' } });
+  expect(receive.value).toBe('');
+  expect(payBox.getByText('--', { selector: '.amount-usd' })).toBeTruthy();
+  const priceQuote = { sourceId: 'external:swap-aggregator' as const, requestKey: 'selection', routeLabel: '', routeTokens: [], raw: {} };
+  vi.mocked(getTokenPrices).mockResolvedValueOnce({ [tokenIn.address]: 1, [tokenOut.address]: 0.00048 });
+  form.rerender(<LimitOrderForm {...props} priceQuote={priceQuote} />);
+  await form.findByText('1 FUTURE = $0.00048');
+  expect(getTokenPrices).toHaveBeenLastCalledWith(56, [tokenIn, tokenOut], { quoteResult: priceQuote });
+  expect(target.value).toBe('0.00050');
+  await waitFor(() => expect(receive.value).toBe('50246.912'));
+  expect(payBox.getByText('$25.123456')).toBeTruthy();
+  expect(receiveBox.getByText('$24.118518')).toBeTruthy();
+  form.rerender(<LimitOrderForm {...props} priceQuote={priceQuote} slippageBps={100} />);
+  expect(receive.value).toBe('49744.44288');
+  fireEvent.input(receive, { target: { value: '40000' } });
+  expect(pay.value).toBe('20.20202');
+  expect(receive.value).toBe('40000');
+  form.rerender(<LimitOrderForm {...props} priceQuote={priceQuote} />);
+  expect(receiveBox.getByText('$19.2')).toBeTruthy();
+  expect(payBox.getByText('$20')).toBeTruthy();
+  expect(form.queryByText('Minimum order value is $20.')).toBeNull();
+  fireEvent.input(receive, { target: { value: '39999' } });
+  expect(form.getByText('Minimum order value is $20.')).toBeTruthy();
+  for (const field of [target, receive]) {
+    fireEvent.input(field, { target: { value: '0.123456789012345678' } });
+    fireEvent.input(field, { target: { value: '0.1234567890123456789' } });
+    expect(field.value).toBe('0.123456789012345678');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  }
+  fireEvent.click(form.getByRole('button', { name: 'Switch price token' }));
+  const inverted = form.getByLabelText('USD target price') as HTMLInputElement;
+  for (const field of [inverted, pay]) {
+    fireEvent.input(field, { target: { value: '1.123456' } });
+    fireEvent.input(field, { target: { value: '1.1234567' } });
+    expect(field.value).toBe('1.123456');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+  }
+});
 
 it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconciles a reported cancellation with final state %s', async (finalState) => {
   setLocale('en-US');
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
   const maker = '0x1111111111111111111111111111111111111111' as const;
   const tokenIn = { chainId: 56, address: '0x2222222222222222222222222222222222222222' as const, symbol: 'AAA', decimals: 6 };
   const tokenOut = { chainId: 56, address: '0x3333333333333333333333333333333333333333' as const, symbol: 'BBB', decimals: 18 };
+  const targetSymbol = finalState === 'FILLED' ? 'BBB' : 'AAA';
+  const targetUsd = finalState === 'FILLED' ? '0.800000000000000001' : '0.800000';
+  const minAmountOut = finalState === 'FILLED' ? '30937499999999999962' : '19800000000000000000';
   let approved = false, listed: OrderView | undefined, prepared: OrderView | undefined;
   vi.mocked(readFunding).mockImplementation(async () => ({ needsApproval: !approved, allowance: 0n }));
   const tx = ('0x' + '22'.repeat(32)) as `0x${string}`;
@@ -42,9 +106,10 @@ it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconcil
     if (path === '/auth/challenges') return Response.json({ maker, message: 'Login challenge', id: 'challenge', expiresAt: Date.now() / 1000 + 300 });
     if (path === '/auth/sessions') return Response.json({ maker, token: 'test-session', expiresAt: Date.now() / 1000 + 3600 });
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer test-session');
+    if (path === '/auth/session' && init.method === 'DELETE') return new Response(null, { status: 204 });
     if (path === '/orders/prepare') {
-      expect(body).toMatchObject({ tokenIn: tokenIn.address, tokenOut: tokenOut.address, amountIn: '25000000', minAmountOut: '25000000000000000000', lifetimeDays: 1 } satisfies PrepareRequest);
-      expect(new Headers(init.headers).get('Idempotency-Key')).toBeTruthy();
+      expect(body).toEqual({ tokenIn: tokenIn.address, tokenOut: tokenOut.address, amountIn: '25000000', minAmountOut, lifetimeDays: 1 } satisfies PrepareRequest);
+      expect(new Headers(init.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       const order = { maker, tokenIn: tokenIn.address, tokenOut: tokenOut.address, amountIn: body.amountIn, minAmountOut: body.minAmountOut,
         createdAt: '1800000000', expiresAt: '1800086400', salt: '1', nonce: '0' };
       prepared = { order, orderHash: orderDigest(order), status: 'WAITING', chainStatus: 0, reason: null, updatedAt: Date.now(), lastServerCheckedAt: 0, transactions: [] };
@@ -53,43 +118,90 @@ it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconcil
         typedData: { primaryType: 'Order', domain: { name: 'MuskLimitOrder', version: '2', chainId: 56, verifyingContract: LIMIT_CONTRACT }, types: { Order: orderFields }, message: order } });
     }
     if (path === '/orders' && init.method === 'POST') {
-      expect(body).toEqual({ prepareId: 'p1', signature: '0xaabb' }); listed = prepared; return Response.json(listed);
+      expect(body).toEqual({ prepareId: 'p1', signature: '0xaabb' }); listed = prepared;
+      if (finalState === 'FILLED') throw Error('Lost submit response');
+      return Response.json(listed);
     }
-    if (path === '/orders') return Response.json({ items: listed ? [listed] : [], nextCursor: '' });
+    if (path === '/orders') {
+      const status = new URL(url, 'https://local.test').searchParams.get('status');
+      return Response.json({ items: listed && listed.status === status ? [listed] : [], nextCursor: '' });
+    }
     if (listed && path === '/orders/' + listed.orderHash) return Response.json(listed);
     if (path === '/cancellation-reports' && listed) {
-      expect(body).toEqual({ orderHash: listed.orderHash, transactionHash: tx });
+      expect(body).toEqual(finalState === 'CANCELLED' ? { transactionHash: tx } : { orderHash: listed.orderHash, transactionHash: tx });
       listed.status = 'CANCEL_PENDING'; return Response.json({ recorded: true, final: false });
     }
     throw Error(path);
   });
   vi.stubGlobal('fetch', http);
-  const screen = render(<LimitPanel wallet={wallet} tokens={[tokenIn, tokenOut]} tokenIn={tokenIn} tokenOut={tokenOut}
-    onWalletChange={vi.fn()} connectWallet={vi.fn()} onSelect={vi.fn()} onSwitch={vi.fn()} onBusy={vi.fn()} />);
-  await screen.findByText('Automatic execution enabled');
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in with wallet' }));
-  await screen.findByRole('heading', { name: 'My orders' });
+  const panelProps = { tokens: [tokenIn, tokenOut], tokenIn, tokenOut, onWalletChange: vi.fn(),
+    slippageBps: 100, protectionDetails: null, onQuoteAmount: vi.fn(),
+    connectWallet: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn(), onBusy: vi.fn() };
+  const screen = render(<LimitPanel {...panelProps} wallet={wallet} />);
+  render(<TxToast />);
+  const login = screen.getByRole('button', { name: 'Sign in with wallet' }) as HTMLButtonElement;
+  await waitFor(() => expect(login.disabled).toBe(false));
+  fireEvent.click(login);
+  await screen.findByRole('button', { name: 'Create limit order' });
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  if (targetSymbol === 'AAA') fireEvent.click(screen.getByRole('button', { name: 'Switch price token' }));
+  fireEvent.input(screen.getByLabelText(targetSymbol + ' target price'), { target: { value: targetUsd } });
+  fireEvent.click(screen.getByRole('button', { name: 'Switch price token' }));
   fireEvent.input(screen.getByLabelText('Pay'), { target: { value: '25' } });
   const create = screen.getByRole('button', { name: 'Create limit order' }) as HTMLButtonElement;
   await waitFor(() => expect(create.disabled).toBe(false)); fireEvent.click(create);
-  const dialog = await screen.findByRole('dialog', { name: 'Approve token' });
+  const dialog = await screen.findByRole('dialog', { name: 'Confirm limit order' });
+  const expectedMinimum = (screen.getByLabelText('Minimum received') as HTMLInputElement).value;
+  expect(within(dialog).getByText(expectedMinimum + ' BBB')).toBeTruthy();
+  expect(within(dialog).getByText('1%')).toBeTruthy();
+  screen.rerender(<LimitPanel {...panelProps} slippageBps={200} wallet={wallet} />);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Approve token' }));
   const sign = await screen.findByRole('button', { name: 'Sign and submit order' });
+  expect(dialog.contains(sign)).toBe(true);
+  expect(within(dialog).getByText('Allowance sufficient', { exact: false })).toBeTruthy();
+  expect(within(dialog).getByText(expectedMinimum + ' BBB')).toBeTruthy();
   expect(methods).not.toContain('eth_signTypedData_v4'); fireEvent.click(sign);
-  await screen.findByText('Order accepted');
+  if (finalState === 'FILLED') fireEvent.click(await screen.findByRole('button', { name: 'Check submitted order' }));
+  const notifications = within(await screen.findByRole('region', { name: 'On-chain transaction notifications' }));
+  const accepted = await notifications.findByText('Order accepted');
+  expect(accepted.closest('article')?.querySelector('a')).toBeNull();
+  expect(screen.getAllByText('Order accepted')).toHaveLength(1);
+  expect(notifications.getByText('Approval Transaction').closest('article')?.textContent).toContain('Success');
   expect(methods.filter((m) => m === 'eth_signTypedData_v4')).toHaveLength(1);
-  fireEvent.click(await screen.findByRole('button', { name: 'Order details' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel limit order' }));
+  if (finalState === 'CANCELLED') {
+    const bulk = await screen.findByRole('button', { name: 'Cancel all orders' });
+    expect(bulk.closest('header')).toBeTruthy();
+    fireEvent.click(bulk);
+  } else {
+    fireEvent.click(await screen.findByRole('button', { name: /^Order details/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel limit order' }));
+  }
+  expect(sendTxPayload).toHaveBeenCalledTimes(1);
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm cancellation' }));
   await screen.findByText('Cancellation pending');
+  const submitted = notifications.getByText('Cancellation transaction submitted').closest('article')!;
+  expect(submitted.querySelector('a')?.href).toContain(tx);
+  expect(submitted.textContent).toContain('Submitted');
   expect(sendTxPayload).toHaveBeenCalledTimes(2);
-  expect(screen.queryByText('Cancelled')).toBeNull();
+  expect(within(screen.getByRole('tabpanel')).queryByText('Cancelled')).toBeNull();
   listed!.status = finalState;
-  if (finalState === 'FILLED') listed!.settlement = { inputDebited: '25000000', outputReceived: '27000000000000000000' };
-  fireEvent.click(screen.getByRole('button', { name: 'Order details' }));
-  await screen.findByText(finalState === 'CANCELLED' ? 'Cancelled' : 'Filled');
+  if (finalState === 'FILLED') listed!.settlement = { inputDebited: '25000000', outputReceived: '32000000000000000000' };
+  fireEvent.click(screen.getByRole('tab', { name: finalState === 'FILLED' ? 'Completed' : 'Cancelled' }));
+  await within(screen.getByRole('tabpanel')).findByText(finalState === 'CANCELLED' ? 'Cancelled' : 'Filled');
+  expect(within(screen.getByRole('tabpanel')).getByText(finalState === 'FILLED' ? '100%' : '0%')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Order details/ }));
+  const detail = within(await screen.findByRole('region', { name: 'Order details' }));
+  expect(detail.getByText('Target price').nextElementSibling?.textContent).toBe('$' + targetUsd + ' / ' + targetSymbol);
   if (finalState === 'FILLED') {
-    fireEvent.click(screen.getByRole('button', { name: 'Order details' }));
-    await screen.findByText(/Net received.*27 BBB/);
+    await detail.findByText('32 BBB');
+    expect(detail.getByText('Net received').nextElementSibling?.textContent).toContain('32 BBB');
   }
+  const switchedWallet = finalState === 'FILLED' ? { ...wallet, account: tokenIn.address } : { ...wallet, provider: { ...wallet.provider } };
+  screen.rerender(<LimitPanel {...panelProps} wallet={switchedWallet} />);
+  await screen.findByRole('button', { name: 'Sign in with wallet' });
+  expect(screen.queryByRole('button', { name: /^Order details/ })).toBeNull();
+  expect(http.mock.calls.filter(([url, init]) => url.endsWith('/auth/session') && init?.method === 'DELETE')).toHaveLength(1);
+  screen.rerender(<LimitPanel {...panelProps} wallet={wallet} />);
+  await screen.findByRole('button', { name: 'Sign in with wallet' });
+  expect(methods.filter((m) => m === 'personal_sign')).toHaveLength(1);
 });

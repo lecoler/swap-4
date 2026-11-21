@@ -17,7 +17,7 @@ export interface UseHandlerTaxEffectInput {
   tokenIn?: Token;
   tokenOut?: Token;
   wallet?: WalletState;
-  setHandlerTaxDetails: Dispatch<StateUpdater<HandlerTaxResult | null>>;
+  setHandlerTaxDetails: (result: HandlerTaxResult | null) => void;
   setHandlerTaxLoading: Dispatch<StateUpdater<boolean>>;
 }
 

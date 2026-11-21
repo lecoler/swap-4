@@ -36,6 +36,7 @@ export interface TokenAmountFieldViewProps {
   label: string;
   name: string;
   amount: string;
+  maxSignificantFractionDigits?: number;
   token?: SwapTokenView;
   balance?: string;
   hint?: string;

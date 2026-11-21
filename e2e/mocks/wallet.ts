@@ -30,7 +30,8 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
     connectChainId?: number;
     rejectSwitchChain: boolean;
   }) => {
-    const account = '0x1111111111111111111111111111111111111111';
+    let account = '0x1111111111111111111111111111111111111111';
+    const accountListeners = new Set<(accounts: string[]) => void>();
     const mockBalanceHex = '0x3635c9adc5dea00000';
     const mockBalanceWord = `0x${mockBalanceHex.slice(2).padStart(64, '0')}`;
     const inlineRpcResult = (method: string) => {
@@ -106,8 +107,17 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
         if (method === 'wallet_addEthereumChain') return null;
         return null;
       },
-      on: () => undefined,
-      removeListener: () => undefined,
+      on(event: string, listener: (accounts: string[]) => void) {
+        if (event === 'accountsChanged') accountListeners.add(listener);
+      },
+      removeListener(event: string, listener: (accounts: string[]) => void) {
+        if (event === 'accountsChanged') accountListeners.delete(listener);
+      },
+      selectMockAccount(next: string) {
+        account = next;
+        provider.selectedAddress = next;
+        for (const listener of accountListeners) listener([next]);
+      },
     };
     Object.defineProperty(window, 'ethereum', {
       value: provider,
@@ -152,6 +162,13 @@ export async function connectMockWallet(page: Page) {
     .getByRole('dialog', { name: '连接钱包' })
     .getByRole('button', { name: /MetaMask/ })
     .click();
+}
+
+export async function switchMockWalletAccount(page: Page, account: string) {
+  await page.evaluate((next) => {
+    const { ethereum } = window as unknown as { ethereum: { selectMockAccount: (address: string) => void } };
+    ethereum.selectMockAccount(next);
+  }, account);
 }
 
 export async function installMultiWallet(page: Page) {

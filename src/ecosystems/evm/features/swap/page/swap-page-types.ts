@@ -5,6 +5,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import type { LimitWalletSession } from '../../../domains/limit-orders/wallet-session';
 
 export interface SwapAsyncContext {
   quoteKey: string;
@@ -17,6 +18,7 @@ export interface SwapPageProps {
   chainId: number;
   locale?: Locale;
   wallet?: WalletState;
+  limitSession?: LimitWalletSession;
   onWalletChange: (wallet: WalletState) => void;
   connectWallet: () => Promise<WalletState>;
   themeMode?: ThemeMode;

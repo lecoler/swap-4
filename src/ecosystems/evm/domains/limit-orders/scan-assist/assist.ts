@@ -1,7 +1,6 @@
 import { tasks, uint, type Config, type Task } from './protocol';
 import { createQuoter } from './quote';
-
-export type ScanState = 'off' | 'idle' | 'scanning' | 'backoff';
+import { limitOrderApi } from '../api-endpoint';
 
 class ScanHttpError extends Error {
   constructor(readonly status: number, readonly retryMs: number) { super('SCAN_HTTP_' + status); }
@@ -17,7 +16,7 @@ function delay(ms: number, signal: AbortSignal) {
 }
 
 async function api(path: string, signal: AbortSignal, body?: unknown) {
-  const response = await fetch('/api/v1/' + path, {
+  const response = await fetch(limitOrderApi('/' + path), {
     method: body === undefined ? 'GET' : 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -28,7 +27,7 @@ async function api(path: string, signal: AbortSignal, body?: unknown) {
 }
 
 type Lease = { task: Task; lastProbe: number; round: number };
-async function scan(signal: AbortSignal, state: (s: ScanState) => void) {
+async function scan(signal: AbortSignal) {
   const config: Config = await api('config', signal);
   const quote = createQuoter(config);
   let leases: Lease[] = [], renewAt = 0;
@@ -46,7 +45,6 @@ async function scan(signal: AbortSignal, state: (s: ScanState) => void) {
       for (const lease of leases) {
         const { task, round } = lease;
         if (signal.aborted || task.expiresAt <= Date.now() || round > 60 || Date.now() - lease.lastProbe < task.scanIntervalMs) continue;
-        state('scanning');
         lease.lastProbe = Date.now();
         let observed: string | undefined;
         try {
@@ -57,19 +55,17 @@ async function scan(signal: AbortSignal, state: (s: ScanState) => void) {
         await api('scan/reports', signal, { taskId: task.taskId, revision: task.revision, round, outcome, observedAmountOut: observed });
         lease.round++;
       }
-      state('idle');
       await delay(1000, signal);
     } catch (error) {
       if (signal.aborted) return;
       leases = []; renewAt = 0;
       const stale = error instanceof ScanHttpError && (error.status === 409 || error.status === 410);
-      state('backoff');
       await delay(stale ? 1000 : Math.max(15000, error instanceof ScanHttpError ? error.retryMs : 0) + Math.random() * 5000, signal);
     }
   }
 }
 
-export function createScanAssist(state: (s: ScanState) => void = () => {}) {
+export function createScanAssist() {
   let stopped = true, running = false, retryAt = 0;
   let controller: AbortController | undefined, timer: ReturnType<typeof setInterval> | undefined;
   const eligible = () => !stopped && !document.hidden && navigator.onLine
@@ -81,9 +77,9 @@ export function createScanAssist(state: (s: ScanState) => void = () => {}) {
     controller = new AbortController();
     const { signal } = controller;
     void navigator.locks.request('mlo:anonymous-scan', { ifAvailable: true }, async (lock) => {
-      if (lock && eligible() && !signal.aborted) await scan(signal, state);
+      if (lock && eligible() && !signal.aborted) await scan(signal);
     }).catch(() => {
-      if (!signal.aborted) { retryAt = Date.now() + 15000; state('backoff'); }
+      if (!signal.aborted) retryAt = Date.now() + 15000;
     }).finally(() => { running = false; });
   }
   return {
@@ -98,7 +94,6 @@ export function createScanAssist(state: (s: ScanState) => void = () => {}) {
       stopped = true; controller?.abort(); clearInterval(timer);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake); window.removeEventListener('offline', wake);
-      state('off');
     },
   };
 }

@@ -54,6 +54,11 @@ export function classifyProjectLocalStorageKey(key: string): ProjectLocalStorage
     return { retention: 'reclaimable', reclaimPriority: 4 };
   }
 
+  const targetPricePrefix = EVM_LOCAL_STORAGE_PREFIXES.bscLimitTargetPrice;
+  if (key.startsWith(targetPricePrefix) && /^0x[\da-f]{40}:0x[\da-f]{64}$/i.test(key.slice(targetPricePrefix.length))) {
+    return { retention: 'protected' };
+  }
+
   const solanaSelectionPrefix = `${SOLANA_LOCAL_STORAGE_PREFIXES.swapTokenSelection}${SOLANA_STORAGE_CHAIN_ID}`;
   if (key === solanaSelectionPrefix) return { retention: 'reclaimable', reclaimPriority: 4 };
   if (key.startsWith(`${solanaSelectionPrefix}:`)

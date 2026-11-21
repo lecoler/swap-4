@@ -35,6 +35,7 @@ import { getChainRefreshIntervalMs } from '../config/chains';
 import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 
 interface QuoteDetailsProps {
+  protectionOnly?: boolean;
   chainId?: number;
   preview?: PreviewQuote;
   tokenIn?: Token;
@@ -344,27 +345,27 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   }, [tokenIn?.address, tokenOut?.address]);
 
   return (
-    <SwapTradeDetailsView
-      priceText={priceToken ? <>1 {formatTokenSymbol(priceToken.symbol)} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
+    <SwapTradeDetailsView embedded={props.protectionOnly}
+      priceText={props.protectionOnly ? undefined : priceToken ? <>1 {formatTokenSymbol(priceToken.symbol)} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
       priceRefresh={
         priceRefreshIntervalMs && priceToken ? (
           <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={priceRefreshIntervalMs} />
         ) : undefined
       }
       slippageText={formatPercentFromBps(props.slippageBps)}
-      showSlippage={!isNativeWrapQuote}
+      showSlippage={props.protectionOnly || !isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
       slippageAutoFailed={props.slippageAutoFailed}
       expanded={hasExpandedDetails}
       taxRows={taxRows}
       progress={
-        progressPercent !== undefined
+        !props.protectionOnly && progressPercent !== undefined
           ? { label: t('Progress'), text: `${formatDisplayNumber(progressPercent, 2)}%`, percent: progressPercent }
           : undefined
       }
-      rows={detailRows}
+      rows={props.protectionOnly ? undefined : detailRows}
       route={
-        onchain || hasTradeDetails
+        !props.protectionOnly && (onchain || hasTradeDetails)
           ? {
               label: t('Swap path'),
               content: hasRoutePath || !onchain
@@ -386,7 +387,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           : undefined
       }
       onSwitchPrice={() => setPriceSide((side) => (side === 'out' ? 'in' : 'out'))}
-      onEditSlippage={isNativeWrapQuote ? undefined : props.onEditSlippage}
+      onEditSlippage={isNativeWrapQuote && !props.protectionOnly ? undefined : props.onEditSlippage}
     />
   );
 }

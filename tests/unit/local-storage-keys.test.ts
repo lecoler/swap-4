@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EVM_CHAIN_DESCRIPTORS } from '../../src/config/evm-chains';
-import { SUPPORTED_EVM_STORAGE_CHAIN_IDS } from '../../src/shared/storage/local-storage-evm-keys';
+import { bscLimitTargetPriceKey, SUPPORTED_EVM_STORAGE_CHAIN_IDS } from '../../src/shared/storage/local-storage-evm-keys';
 import {
   classifyProjectLocalStorageKey,
   isProjectLocalStorageKey,
@@ -37,6 +37,8 @@ describe('localStorage key registry', () => {
   });
 
   it('marks only disposable data as reclaimable', () => {
+    expect(classifyProjectLocalStorageKey(bscLimitTargetPriceKey(EVM_ACCOUNT, '0x' + 'ab'.repeat(32)))?.retention).toBe('protected');
+    expect(classifyProjectLocalStorageKey(bscLimitTargetPriceKey(EVM_ACCOUNT, 'other'))).toBeUndefined();
     expect(classifyProjectLocalStorageKey(LOCAL_STORAGE_KEYS.evmCustomTokens)?.retention).toBe('protected');
     expect(classifyProjectLocalStorageKey(`w:tx-history:56:${EVM_ACCOUNT}`)?.retention).toBe('protected');
     expect(classifyProjectLocalStorageKey('w.staticData.tokenList.v2:56')).toBeUndefined();

@@ -1,5 +1,5 @@
 import { t } from '../../../../shared/i18n';
-import { erc20Abi, type Address, type Hex } from 'viem';
+import { bytesToHex, erc20Abi, type Address, type Hex } from 'viem';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { ApiError, LIMIT_CONTRACT, type createClient, type Prepared, type PrepareRequest } from './client';
 
@@ -10,6 +10,16 @@ export type OrderAttempt = {
   prepared?: Prepared;
   signature?: Hex;
 };
+
+export function createPrepareKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // Set the UUID version and variant bits in the random bytes.
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytesToHex(bytes).slice(2);
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 
 export async function readFunding(maker: Address, token: Address, amount: string) {
   const rpc = createPublicReadClient(56);
@@ -24,7 +34,7 @@ export async function readFunding(maker: Address, token: Address, amount: string
 export async function prepareAttempt(client: LimitClient, maker: Address, attempt: OrderAttempt) {
   if (attempt.prepared && Date.now() >= Number(attempt.prepared.prepareExpiresAt) * 1000) {
     if (attempt.signature) throw Error('CHECK_SUBMISSION');
-    attempt.key = crypto.randomUUID();
+    attempt.key = createPrepareKey();
     attempt.prepared = undefined;
   }
   const result = attempt.prepared ?? await client.prepare(attempt.request, attempt.key);

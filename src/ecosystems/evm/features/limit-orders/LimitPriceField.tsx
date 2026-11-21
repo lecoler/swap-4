@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { t } from '../../../../shared/i18n';
 import { applyDecimalInputDraft } from '../../../../shared/amount-input';
-import { limitDecimalPlaces, limitSignificantFractionDigits } from '../../../../shared/amount';
+import { limitDecimalPlaces } from '../../../../shared/amount';
 import { Tooltip } from '../../../../shared/components/Tooltip';
 import { PriceSwitchIcon } from '../../../../shared/components/PriceSwitchIcon';
 import { formatUsdAmount } from '../../../../shared/format/number';
@@ -25,7 +25,7 @@ export function LimitPriceField(props: {
     try {
       const raw = limitPriceAtPercent(props.marketUsd, percent);
       const negative = raw.startsWith('-');
-      const magnitude = limitSignificantFractionDigits(limitDecimalPlaces(negative ? raw.slice(1) : raw, props.decimals));
+      const magnitude = limitDecimalPlaces(negative ? raw.slice(1) : raw, props.decimals);
       const price = `${negative && magnitude !== '0' ? '-' : ''}${magnitude}`;
       setInputIssue(''); props.onIssue(false); props.onPrice(price);
       return price;
@@ -38,7 +38,7 @@ export function LimitPriceField(props: {
   return <section class="amount-box limit-price-box">
     <div class="amount-meta w-row-between limit-price-meta">
       <span class="amount-label-line"><label class="amount-label" for="limit-target-price">{label}</label>
-        <Tooltip label={t('Target price help')} content={t('The target price sets the minimum net amount you agree to receive.', { symbol: props.symbol ?? '—' })} />
+        <Tooltip label={t('Target price help')} content={t('This is the after-tax target price. The minimum received includes your slippage tolerance.')} />
       </span>
       <span class="muted limit-market-price">1 {props.symbol ?? '—'} = {formatUsdAmount(props.marketUsd ? Number(props.marketUsd) : undefined)}</span>
     </div>
@@ -50,7 +50,7 @@ export function LimitPriceField(props: {
         onInput={(event) => {
           if (props.disabled) return;
           applyDecimalInputDraft(event.currentTarget, event.currentTarget.value, props.value, props.decimals,
-            (price) => { setCustom(undefined); props.onPrice(price); }, setInputIssue, t, props.onIssue);
+            (price) => { setCustom(undefined); props.onPrice(price); }, setInputIssue, t, props.onIssue, props.decimals);
         }} />
       <button type="button" class="icon-button limit-price-invert" aria-label={t('Switch price token')} disabled={props.disabled} onClick={() => { setCustom(undefined); props.onInvert(); }}>
         <PriceSwitchIcon />

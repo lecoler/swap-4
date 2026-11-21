@@ -7,7 +7,7 @@ export const LIMIT_DURATIONS = [1, 3, 7, 30] as const;
 /** 复用表单行情估值作前端门槛，不使用已经格式化的展示文本。 */
 export function limitValueStatus(value: number | undefined): 'unknown' | 'below-minimum' | 'ready' {
   if (value === undefined || !Number.isFinite(value) || value <= 0) return 'unknown';
-  return value < 20 ? 'below-minimum' : 'ready';
+  return value < __BSC_LIMIT_ORDER_MIN_USD__ ? 'below-minimum' : 'ready';
 }
 export type LimitDuration = typeof LIMIT_DURATIONS[number];
 export interface LimitDraft {
@@ -41,17 +41,23 @@ export function limitPriceRatio(draft: LimitDraft): [bigint, bigint] {
   return draft.priceInverted ? [denominator, numerator] : [numerator, denominator];
 }
 
-export function limitAmounts(draft: LimitDraft, tokenIn: Token, tokenOut: Token) {
+export function limitAmounts(draft: LimitDraft, tokenIn: Token, tokenOut: Token, slippageBps: number) {
   const [p, q] = limitPriceRatio(draft);
   const fixed = BigInt(decimalToUnits(draft.quantity, draft.kind === 'EXACT_INPUT' ? tokenIn.decimals : tokenOut.decimals));
   if (fixed <= 0n || fixed > maxUint256) throw new Error('INVALID_LIMIT_AMOUNT');
   const baseIn = 10n ** BigInt(tokenIn.decimals), baseOut = 10n ** BigInt(tokenOut.decimals);
-  const top = draft.kind === 'EXACT_INPUT' ? fixed * p * baseOut : fixed * q * baseIn;
-  const bottom = draft.kind === 'EXACT_INPUT' ? q * baseIn : p * baseOut;
-  const bound = draft.kind === 'EXACT_INPUT' ? (top + bottom - 1n) / bottom : top / bottom;
-  if (bound <= 0n || bound > maxUint256) throw new Error('INVALID_LIMIT_AMOUNT');
-  return { fixed, bound, pay: draft.kind === 'EXACT_INPUT' ? fixed : bound,
-    receive: draft.kind === 'EXACT_INPUT' ? bound : fixed };
+  if (!Number.isSafeInteger(slippageBps) || slippageBps < 0 || slippageBps >= 10000) throw new Error('INVALID_LIMIT_AMOUNT');
+  // 先在精确的币对比例上应用滑点，最后才按代币精度取整，避免低精度币中间取整放大支付额。
+  const outScale = p * baseOut * (10000n - BigInt(slippageBps));
+  const inScale = q * baseIn * 10000n;
+  if (draft.kind === 'EXACT_INPUT') {
+    const receive = (fixed * outScale + inScale - 1n) / inScale;
+    if (receive > maxUint256) throw new Error('INVALID_LIMIT_AMOUNT');
+    return { pay: fixed, receive };
+  }
+  const pay = fixed * inScale / outScale;
+  if (pay <= 0n || pay > maxUint256) throw new Error('INVALID_LIMIT_AMOUNT');
+  return { pay, receive: fixed };
 }
 
 export function reverseLimitPrice(draft: LimitDraft): LimitDraft {

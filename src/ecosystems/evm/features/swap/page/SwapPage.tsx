@@ -135,6 +135,7 @@ export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const [limitChain, setLimitChain] = useState<number>();
   const limitActive = chainId === 56 && limitChain === chainId;
+  const [limitOrdersSlot, setLimitOrdersSlot] = useState<HTMLDivElement | null>(null);
   const [limitBusy, setLimitBusy] = useState(false);
   useEffect(() => { setLimitChain(undefined); setLimitBusy(false); }, [chainId]);
   const limitResource = useLazyComponentResource(limitActive, loadLimitPanel);
@@ -152,9 +153,7 @@ export function SwapPage(props: SwapPageProps) {
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
   const amounts = useSwapAmounts();
   const {
-    payAmount,
     receiveAmount,
-    editedSide,
     invalidInput,
     setPayAmount,
     setReceiveAmount,
@@ -162,6 +161,13 @@ export function SwapPage(props: SwapPageProps) {
     setPayInputIssue: setPayAmountInputIssue,
     setReceiveInputIssue: setReceiveAmountInputIssue,
   } = amounts;
+  const limitQuoteScope = [chainId, tokenIn?.address, tokenOut?.address, wallet?.account].join(':');
+  const [limitQuote, setLimitQuote] = useState<{ scope: string; amount: string }>();
+  const updateLimitQuote = useCallback((amount: string) => {
+    setLimitQuote({ scope: limitQuoteScope, amount });
+  }, [limitQuoteScope]);
+  const payAmount = limitActive ? (limitQuote?.scope === limitQuoteScope ? limitQuote.amount : '') : amounts.payAmount;
+  const editedSide = limitActive ? 'pay' : amounts.editedSide;
   const [manualSlippageBps, setManualSlippageBps] = useState(getStoredSlippageBps);
   const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(getStoredAutoSlippageEnabled);
   const {
@@ -204,7 +210,7 @@ export function SwapPage(props: SwapPageProps) {
   const [recipientPolicy, setRecipientPolicy] = useState<'custom' | 'payer'>('custom');
   const recipientRequestIdRef = useRef(0);
   const nativeWrapSelection = tokenIn && tokenOut ? getNativeWrapPair(chainId, tokenIn, tokenOut) : undefined;
-  const expertRecipientActive = expertModeEnabled
+  const expertRecipientActive = !limitActive && expertModeEnabled
     && recipientPolicy === 'custom'
     && isStandardOnchainSwapMode(activeSwapMode)
     && !nativeWrapSelection;
@@ -231,7 +237,12 @@ export function SwapPage(props: SwapPageProps) {
   const [marketDetailsSnapshot, setMarketDetailsSnapshot] = useState<MarketDetailsSnapshot>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
-  const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
+  const handlerTaxScope = [limitQuoteScope, activeSwapMode, editedSide].join(':');
+  const [handlerTax, setHandlerTax] = useState<{ scope: string; result: HandlerTaxResult }>();
+  const handlerTaxDetails = handlerTax?.scope === handlerTaxScope ? handlerTax.result : null;
+  const setHandlerTaxDetails = useCallback((result: HandlerTaxResult | null) => {
+    setHandlerTax(result ? { scope: handlerTaxScope, result } : undefined);
+  }, [handlerTaxScope]);
   const [handlerTaxLoading, setHandlerTaxLoading] = useState(false);
   const goPlusPromiseRef = useRef<Promise<GoPlusClient>>();
   const honeypotPromiseRef = useRef<Promise<HoneypotClient>>();
@@ -479,7 +490,7 @@ export function SwapPage(props: SwapPageProps) {
   const taxSessionParts = [chainId, marketTaxes.policy.id, wallet?.chainId ?? '', wallet?.account?.toLowerCase() ?? '',
     effectiveRecipient?.toLowerCase() ?? ''];
   const taxContextKey = tokenIn && tokenOut && tradeTaxMode
-    ? [...taxSessionParts, activeSwapMode, editedSide,
+    ? [...taxSessionParts, limitActive ? 'limit' : activeSwapMode, editedSide,
       tokenIn.address.toLowerCase(), tokenOut.address.toLowerCase()].join(':')
     : '';
   // 买/卖/转是代币属性；上下互换不改变它们的归属，总税率和账户模拟仍使用上面的方向上下文。
@@ -487,7 +498,8 @@ export function SwapPage(props: SwapPageProps) {
     ? [...taxSessionParts, ...[tokenIn.address.toLowerCase(), tokenOut.address.toLowerCase()].sort()].join(':')
     : '';
   const tradeMode = useTradeMode(taxContextKey, quoteResult?.sourceId);
-  const protection = useTradeProtection(tradeMode.mode?.protection, {
+  // 挂单可参考市价路线的公开测税，账户模拟只适用于 Swap 自己的执行合约。
+  const protection = useTradeProtection(limitActive ? undefined : tradeMode.mode?.protection, {
     enabled: Boolean(wallet),
     chainId,
     walletChainId: wallet?.chainId,
@@ -638,6 +650,7 @@ export function SwapPage(props: SwapPageProps) {
   ]);
   const quotePollingSubmitting = shouldPauseQuotePolling(submitAttempt.state.phase);
   const readinessPrecheckKey = useMemo(() => {
+    if (limitActive) return '';
     // A not-yet-loaded mode has no protection policy; it is not an ineligible policy.
     // Wait for this first load to avoid building a disposable precheck with incomplete facts.
     if (tradeMode.status !== 'ready') return '';
@@ -671,6 +684,7 @@ export function SwapPage(props: SwapPageProps) {
     chainId,
     approvalMode,
     accountAwareOutputKey,
+    limitActive,
     tradeMode.status,
     allowanceSnapshotRevision,
     currentQuoteKey,
@@ -727,7 +741,7 @@ export function SwapPage(props: SwapPageProps) {
     Boolean(wallet),
     loadSwapAllowanceLifecycleHost,
   );
-  const QuoteDetails = useLazyComponent(hasActiveAmount, loadQuoteDetails);
+  const QuoteDetails = useLazyComponent(limitActive || hasActiveAmount, loadQuoteDetails);
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetails = displayQuoteResult?.preview?.route?.advancedDetails;
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
@@ -921,7 +935,7 @@ export function SwapPage(props: SwapPageProps) {
     setShareUrlHydrated(false);
     setTokenSelectionReady(false);
     if (shareNavigationRevision > 0) {
-      resetQuoteAfterTokenChange();
+      resetSwapQuote();
       amounts.clear();
     }
     const initialTokens = initialTokenList(chainId);
@@ -1271,7 +1285,7 @@ export function SwapPage(props: SwapPageProps) {
     if (settingsOpen && wallet) void gasSettings.refreshDefaultGasPrice();
   }, [gasSettings.refreshDefaultGasPrice, settingsOpen, wallet]);
 
-  function resetQuoteAfterTokenChange() {
+  function resetSwapQuote(reason: 'pair' | 'amount' = 'pair') {
     // Preact 可能在本次事件状态批处理提交前先完成旧报价 Promise；同步失效旧上下文，禁止迟到结果回填新币对。
     latestSwapAsyncContextRef.current = buildSwapAsyncContext({
       quoteKey: '',
@@ -1280,7 +1294,7 @@ export function SwapPage(props: SwapPageProps) {
       account: wallet?.account,
     });
     clearQuoteBlockingMessage();
-    quoteActions.clear('pair');
+    quoteActions.clear(reason);
     setError('');
     if (editedSide === 'pay') setReceiveAmount('');
     else setPayAmount('');
@@ -1349,7 +1363,7 @@ export function SwapPage(props: SwapPageProps) {
     }
     tokenSelectionTouchedRef.current = true;
     pendingHistoryPairRef.current = null;
-    resetQuoteAfterTokenChange();
+    resetSwapQuote();
     setTokenIn(pair.tokenIn);
     setTokenOut(pair.tokenOut);
     amounts.clear();
@@ -1385,7 +1399,7 @@ export function SwapPage(props: SwapPageProps) {
       dialogs.close();
       return;
     }
-    resetQuoteAfterTokenChange();
+    resetSwapQuote();
     if (wallet && selectedBalance !== undefined && sameTokenAddress(effectiveToken.address, token.address)) {
       const selectedBalanceKey = `${wallet.account.toLowerCase()}:${balanceTokenKey(effectiveToken)}`;
       setBalancesByToken((current) => ({ ...current, [selectedBalanceKey]: selectedBalance }));
@@ -1438,7 +1452,7 @@ export function SwapPage(props: SwapPageProps) {
     pendingHistoryPairRef.current = null;
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
-    resetQuoteAfterTokenChange();
+    resetSwapQuote();
     setTokenIn(previousTokenOut);
     setTokenOut(previousTokenIn);
     // 100% 复用快捷金额的统一可编辑精度规则，避免旧被动报价带着完整精度进入主动输入框。
@@ -1539,6 +1553,41 @@ export function SwapPage(props: SwapPageProps) {
     }
   }, [chainId, quoteRate, tokenIn, tokenOut]);
 
+  const tradeDetails = QuoteDetails ? (
+    <QuoteDetails protectionOnly={limitActive}
+      preview={hasActiveAmount ? preview : undefined}
+      tokenIn={tokenIn}
+      tokenOut={tokenOut}
+      tokens={tokens}
+      chainId={chainId}
+      prices={prices}
+      quoteResult={displayQuoteResult}
+      priceRefreshKey={priceRefreshKey}
+      slippageBps={effectiveSlippageBps}
+      slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
+      slippageAutoFailed={autoSlippageFailed}
+      tradeState={tradeTaxMode
+        ? {
+          contextKey: taxContextKey,
+          tokenTaxContextKey,
+          exactInput: editedSide === 'pay',
+          loading: status === 'previewLoading',
+          baseTax: legacyAutoSlippageState,
+          accountOutput: dynamicSlippageResolution,
+          account: wallet?.account,
+          tokenInRisk: tokenInRisk,
+          tokenOutRisk: tokenOutRisk,
+        }
+        : undefined}
+      marketDetails={selectMarketDetails(currentMarketDetails, tokenIn, tokenOut)}
+      taxes={marketTaxes}
+      taxDetails={onchainTaxMode ? handlerTaxDetails : undefined}
+      taxLoading={onchainTaxMode && handlerTaxLoading}
+      onEditSlippage={() => dialogs.open({ kind: 'settings' })}
+      onOpenRouteDetails={routeDetails ? () => dialogs.open({ kind: 'route' }) : undefined}
+    />
+  ) : null;
+
   return (
     <>
       {SelectionOrchestratorEffectHost ? <SelectionOrchestratorEffectHost {...selectionEffect} /> : null}
@@ -1571,7 +1620,7 @@ export function SwapPage(props: SwapPageProps) {
       {SwapAllowanceLifecycleHost ? (
         <SwapAllowanceLifecycleHost
           context={allowanceContext}
-          enabled={hasActiveAmount && Boolean(wallet)}
+          enabled={!limitActive && hasActiveAmount && Boolean(wallet)}
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           wallet={wallet}
           onSnapshot={(snapshot) => {
@@ -1594,7 +1643,7 @@ export function SwapPage(props: SwapPageProps) {
         />
       ) : null}
       <section
-        class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
+        class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}${limitActive ? ' has-limit-orders' : ''}`}
         data-first-screen-state="swap-core-ready"
         data-swap-mode={activeSwapMode}
         data-swap-status={status}
@@ -1620,12 +1669,14 @@ export function SwapPage(props: SwapPageProps) {
                 aria-selected={limitActive === (label === 'Limit')} disabled={limitBusy || isSubmitAttemptLoading(submitAttempt.state.phase)}
                 onClick={() => {
                   if (limitActive === (label === 'Limit')) return;
-                  resetQuoteAfterTokenChange(); amounts.clear(); setLimitChain(label === 'Limit' ? chainId : undefined);
+                  resetSwapQuote('amount'); amounts.clear(); setLimitQuote(undefined); setLimitChain(label === 'Limit' ? chainId : undefined);
                 }}>{label === 'Limit' ? t('Limit') : t('Market')}</button>)}
             </div>}
-            {limitActive ? LimitPanel ? <LimitPanel key={wallet ? wallet.walletId + ':' + wallet.chainId + ':' + wallet.account : 'guest'}
-              wallet={wallet} onWalletChange={props.onWalletChange} connectWallet={props.connectWallet} tokens={tokens}
-              tokenIn={tokenIn} tokenOut={tokenOut} payBalance={payBalance} receiveBalance={receiveBalance}
+            {limitActive ? LimitPanel ? <LimitPanel session={props.limitSession}
+              wallet={wallet} onWalletChange={props.onWalletChange} connectWallet={props.connectWallet} tokens={tokens} ordersSlot={limitOrdersSlot}
+              tokenIn={tokenIn} tokenOut={tokenOut} priceQuote={priceQuoteResult} payBalance={payBalance} receiveBalance={receiveBalance}
+              protectionDetails={tradeDetails} slippageBps={effectiveSlippageBps} protectionError={accountProtectionBlockedMessage}
+              onQuoteAmount={updateLimitQuote}
               onSelect={(side) => dialogs.open({ kind: 'select', side })} onSwitch={switchTokens} onBusy={setLimitBusy} />
               : <LazyContentFallback failed={limitResource.status === 'error'} onRetry={limitResource.retry} /> : <SwapPanel
               sourceId={quoteResult?.sourceId}
@@ -1744,46 +1795,12 @@ export function SwapPage(props: SwapPageProps) {
               onResetApproval={() => void submit('resetApproval')}
               onApprove={() => void submit('approve')}
               showDetails={hasActiveAmount}
-              details={
-                QuoteDetails ? (
-                  <QuoteDetails
-                    preview={hasActiveAmount ? preview : undefined}
-                    tokenIn={tokenIn}
-                    tokenOut={tokenOut}
-                    tokens={tokens}
-                    chainId={chainId}
-                    prices={prices}
-                    quoteResult={displayQuoteResult}
-                    priceRefreshKey={priceRefreshKey}
-                    slippageBps={effectiveSlippageBps}
-                    slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
-                    slippageAutoFailed={autoSlippageFailed}
-                    tradeState={tradeTaxMode
-                      ? {
-                        contextKey: taxContextKey,
-                        tokenTaxContextKey,
-                        exactInput: editedSide === 'pay',
-                        loading: status === 'previewLoading',
-                        baseTax: legacyAutoSlippageState,
-                        accountOutput: dynamicSlippageResolution,
-                        account: wallet?.account,
-                        tokenInRisk: tokenInRisk,
-                        tokenOutRisk: tokenOutRisk,
-                      }
-                      : undefined}
-                    marketDetails={selectMarketDetails(currentMarketDetails, tokenIn, tokenOut)}
-                    taxes={marketTaxes}
-                    taxDetails={onchainTaxMode ? handlerTaxDetails : undefined}
-                    taxLoading={onchainTaxMode && handlerTaxLoading}
-                    onEditSlippage={() => dialogs.open({ kind: 'settings' })}
-                    onOpenRouteDetails={routeDetails ? () => dialogs.open({ kind: 'route' }) : undefined}
-                  />
-                ) : null
-              }
+              details={tradeDetails}
             />}
-            {chainId === 56 && LimitScan && <LimitScan showControl={limitActive} />}
+            {chainId === 56 && LimitScan && <LimitScan />}
           </div>
         </div>
+        {limitActive && <div class="limit-orders-slot" ref={setLimitOrdersSlot} />}
         {rankingVisible ? TokenRankingPanel ? (
           <TokenRankingPanel
             key={chainId}

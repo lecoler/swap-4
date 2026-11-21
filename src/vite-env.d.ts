@@ -9,3 +9,4 @@ interface ImportMeta {
 }
 
 declare const __DEV_EVENT_LOG__: boolean;
+declare const __BSC_LIMIT_ORDER_MIN_USD__: number;
