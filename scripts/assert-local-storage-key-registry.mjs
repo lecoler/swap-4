@@ -10,6 +10,7 @@ const REGISTRY_FILES = new Set([
   'src/shared/storage/local-storage-solana-keys.ts',
 ]);
 const ALLOWED_NON_LOCAL_STORAGE_LITERALS = new Map([
+  ['src/ecosystems/evm/domains/limit-orders/wallet-session.ts', new Set(['w.bscLimitSession.v1'])],
   ['src/shared/storage/local-storage-startup.ts', new Set(['w.storageProbe.v1'])],
   ['src/shared/static-data/persistent-cache.ts', new Set(['w.staticDataCache.v1'])],
   ['src/ecosystems/evm/features/approval-management/approval-cache.ts', new Set(['w.approvalManagement.v1'])],
