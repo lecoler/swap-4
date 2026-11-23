@@ -1675,6 +1675,7 @@ export function SwapPage(props: SwapPageProps) {
             {limitActive ? LimitPanel ? <LimitPanel session={props.limitSession}
               wallet={wallet} onWalletChange={props.onWalletChange} connectWallet={props.connectWallet} tokens={tokens} ordersSlot={limitOrdersSlot}
               tokenIn={tokenIn} tokenOut={tokenOut} priceQuote={priceQuoteResult} payBalance={payBalance} receiveBalance={receiveBalance}
+              currentQuote={isPreviewFresh && quoteResult?.requestKey === currentQuoteKey ? quoteResult : undefined}
               protectionDetails={tradeDetails} slippageBps={effectiveSlippageBps} protectionError={accountProtectionBlockedMessage}
               onQuoteAmount={updateLimitQuote}
               onSelect={(side) => dialogs.open({ kind: 'select', side })} onSwitch={switchTokens} onBusy={setLimitBusy} />

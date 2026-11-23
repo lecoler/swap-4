@@ -11,6 +11,8 @@ import { SwapTradeDetailsCard } from '../../../../shared/components/swap/SwapTra
 import '../../../../shared/components/swap/swap-trade-details.css';
 import { toSwapTokenView } from '../../components/evm-token-view';
 import { getTokenPrices } from '../swap/modes/swap-aggregator/market-prices';
+import { isCurrentQuoteAmount } from '../swap/quote/quote-display';
+import { BSC_TOKEN_PROFILE } from '../../config/profiles/bsc/tokens';
 import { safeDecimalToUnits } from '../swap/page/swap-display-helpers';
 import { calculateUsdValuation } from '../../domains/market/usd-valuation';
 import type { QuoteResult } from '../../domains/quotes/quote-source';
@@ -28,6 +30,7 @@ import { LimitOrderConfirmation, type ConfirmationStep } from './LimitOrderConfi
 export interface PairProps {
   tokenIn?: Token; tokenOut?: Token; payBalance?: string; receiveBalance?: string;
   priceQuote?: QuoteResult;
+  currentQuote?: QuoteResult;
   slippageBps: number; protectionDetails: ComponentChildren; protectionError?: string;
   onQuoteAmount: (pay: string) => void;
   onSelect: (side: 'pay' | 'receive') => void; onSwitch: () => void;
@@ -41,6 +44,10 @@ type Props = PairProps & {
 // Keep the original signature in memory until delivery is resolved, even if the form is reopened.
 const unresolved = new Map<string, OrderAttempt>();
 const pendingApprovals = new Map<string, Hex>();
+const priceReviewChanged = new Error('The quote became marketable before signing');
+const usdTokenAddresses = new Set<string>(BSC_TOKEN_PROFILE.commonTokens
+  .filter((token) => ['USDT', 'USDC', 'USD1'].includes(token.symbol))
+  .map((token) => token.address.toLowerCase()));
 
 function marketDecimal(value?: number) {
   if (!value || !Number.isFinite(value) || value <= 0) return '';
@@ -49,7 +56,12 @@ function marketDecimal(value?: number) {
 
 export function LimitOrderForm(props: Props) {
   const { wallet, client, tokenIn, tokenOut, priceQuote } = props;
-  const [draft, setDraft] = useState(() => ({ ...emptyLimitDraft(), inverted: true, priceInverted: true }));
+  const [draft, setDraft] = useState(() => {
+    const priceBuyToken = !usdTokenAddresses.has(tokenOut?.address.toLowerCase() ?? '')
+      || usdTokenAddresses.has(tokenIn?.address.toLowerCase() ?? '');
+    return { ...emptyLimitDraft(), inverted: priceBuyToken, priceInverted: priceBuyToken };
+  });
+  const priceInput = useRef<HTMLInputElement>(null);
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceIssue, setPriceIssue] = useState(false);
   const [payIssue, setPayIssue] = useState(false);
@@ -94,22 +106,18 @@ export function LimitOrderForm(props: Props) {
   const oppositeMarket = marketDecimal(opposite && prices[opposite.address.toLowerCase()]);
   const priceDecimals = targetToken?.decimals ?? 18;
   const referenceMarket = draft.priceInverted === draft.inverted ? oppositeMarket : market;
-  const touched = useRef(false);
   useEffect(() => {
-    if (touched.current) {
-      if (draft.price && !draft.priceQuoteUsd && referenceMarket) {
-        setDraft((d) => ({ ...d, priceQuoteUsd: referenceMarket }));
-      }
-    } else if (market && oppositeMarket) {
-      touched.current = true;
-      const price = limitDecimalPlaces(market, priceDecimals);
-      setDraft((d) => ({ ...d, price, priceQuoteUsd: oppositeMarket, priceInverted: d.inverted }));
+    if (draft.price && !draft.priceQuoteUsd && referenceMarket) {
+      setDraft((d) => ({ ...d, priceQuoteUsd: referenceMarket }));
     }
-  }, [market, oppositeMarket, referenceMarket, priceDecimals, draft.price, draft.priceQuoteUsd]);
+  }, [referenceMarket, draft.price, draft.priceQuoteUsd]);
 
   let amounts, price = draft.price;
   try {
-    if (draft.inverted !== draft.priceInverted) price = oppositeMarket ? limitDecimalPlaces(displayLimitUsdPrice(draft, oppositeMarket), priceDecimals) : '';
+    if (draft.inverted !== draft.priceInverted) {
+      price = '';
+      if (oppositeMarket && draft.price) price = limitDecimalPlaces(displayLimitUsdPrice(draft, oppositeMarket), priceDecimals);
+    }
     if (tokenIn && tokenOut && draft.priceQuoteUsd) amounts = limitAmounts(draft, tokenIn, tokenOut, slippageBps);
   } catch { /* An incomplete draft has no executable quantities. */ }
   const pay = amounts && tokenIn ? unitsToDecimal(amounts.pay.toString(), tokenIn.decimals) : '';
@@ -130,6 +138,15 @@ export function LimitOrderForm(props: Props) {
     && tokenIn.address.toLowerCase() !== tokenOut.address.toLowerCase()
     ? { amountIn: amounts.pay.toString(), minAmountOut: amounts.receive.toString(), tokenIn: tokenIn.address, tokenOut: tokenOut.address, lifetimeDays: draft.durationDays }
     : undefined;
+  const { currentQuote } = props;
+  const quotedOutput = amounts && tokenIn && tokenOut && !payIssue && !receiveIssue && !priceIssue
+    && currentQuote?.outputAmount && currentQuote.previewRequest && isCurrentQuoteAmount({
+      quoteResult: currentQuote, editedSide: 'pay', activeAmountUnits: amounts.pay.toString(),
+      context: { chainId: 56, tokenIn: tokenIn.address, tokenOut: tokenOut.address },
+    }) ? BigInt(currentQuote.outputAmount) : undefined;
+  const mayFill = amounts !== undefined && quotedOutput !== undefined && quotedOutput >= amounts.receive;
+  const latestMayFill = useRef(mayFill);
+  latestMayFill.current = mayFill;
   const latest = useRef(request);
   latest.current = props.loggedIn && props.ready ? request : undefined;
   const act = async (confirm: boolean) => {
@@ -186,7 +203,11 @@ export function LimitOrderForm(props: Props) {
         if (current()) setStep(after.needsApproval ? 'approve' : 'sign');
         return;
       }
-      const signature = await client.signOrder(prepared, request, wallet.account, checkIntent);
+      const signature = await client.signOrder(prepared, request, wallet.account, () => {
+        checkIntent();
+        // A newly marketable quote needs a click on the updated button before the wallet opens.
+        if (!mayFill && latestMayFill.current) throw priceReviewChanged;
+      });
       if (!current()) return;
       await client.assertWallet(wallet.account);
       if (!current()) return;
@@ -200,7 +221,7 @@ export function LimitOrderForm(props: Props) {
       unresolved.delete(ownerKey);
       if (alive.current) { setRecovering(false); attempt.current = undefined; setDraft((d) => ({ ...d, quantity: '' })); props.onAccepted(accepted.orderHash); }
     } catch (e) {
-      if (!alive.current) return;
+      if (!alive.current || e === priceReviewChanged) return;
       if (e instanceof ApiError && e.status === 401) props.onUnauthorized();
       if (e instanceof ApiError && ['PREPARATION_EXPIRED', 'PREPARATION_NOT_FOUND', 'InvalidSignature', 'InvalidOrderNonce', 'OutsideOrderWindow', 'OrderUnavailable'].includes(e.code)) {
         unresolved.delete(ownerKey); setRecovering(false); attempt.current = undefined; setStep(undefined);
@@ -211,7 +232,7 @@ export function LimitOrderForm(props: Props) {
   };
 
   const label = !wallet ? t('Connect wallet') : wallet.chainId !== 56 ? t('Switch to BSC') : !props.loggedIn ? t('Sign in with wallet')
-    : recovering ? t('Check submitted order') : t('Create limit order');
+    : recovering ? t('Check submitted order') : mayFill ? t('May fill immediately · Continue order') : t('Create limit order');
   const frozen = busy || Boolean(step) || recovering;
   const edit = (kind: 'EXACT_INPUT' | 'EXACT_OUTPUT', quantity: string) => setDraft((d) => ({ ...d, kind, quantity }));
   return <>
@@ -225,9 +246,13 @@ export function LimitOrderForm(props: Props) {
       maxSignificantFractionDigits: tokenOut?.decimals, onAmount: (v) => edit('EXACT_OUTPUT', v), onIssue: setReceiveIssue, onToken: () => props.onSelect('receive'),
     }} onSwitchTokens={() => { if (!frozen) props.onSwitch(); }} recipientField={<>
       <LimitPriceField key={targetToken?.address} symbol={targetToken?.symbol} decimals={priceDecimals} value={price} marketUsd={market}
+        buying={draft.inverted} inputRef={priceInput} mayFill={mayFill} awaitingQuote={Boolean(request && quotedOutput === undefined)}
         disabled={frozen} onIssue={setPriceIssue} onInvert={() => setDraft(reverseLimitPrice)}
-        onPrice={(p) => { touched.current = true; setDraft((d) => ({ ...d, price: p, priceQuoteUsd: oppositeMarket, priceInverted: d.inverted })); }} />
+        onPrice={(p) => setDraft((d) => ({ ...d, price: p, priceQuoteUsd: oppositeMarket, priceInverted: d.inverted }))} />
       <SwapTradeDetailsCard>
+        {tokenIn && tokenOut && <h2 class="limit-order-direction">
+          {t('Sell {{sell}} · Buy {{buy}}', { sell: tokenIn.symbol, buy: tokenOut.symbol })}
+        </h2>}
         <div class="detail-row limit-expiry-row"><span>{t('Expiry')}</span>
           <SelectControl value={String(draft.durationDays)} disabled={frozen} ariaLabel={t('Expiry')}
             options={LIMIT_DURATIONS.map((days) => ({ value: String(days), label: t('{{days}} days', { days }) }))}
@@ -237,13 +262,15 @@ export function LimitOrderForm(props: Props) {
       {native ? <p>{t('Select WBNB instead of native BNB for limit orders.')}</p>
         : draft.quantity && value !== 'ready' && <p>{value === 'unknown' ? t('Waiting for market price') : t('Minimum order value is ${{minimum}}.', { minimum: __BSC_LIMIT_ORDER_MIN_USD__ })}</p>}
     </>} error={step ? undefined : props.protectionError || error} submitAction={<Button block variant="primary" loading={busy}
+      className={mayFill && props.loggedIn && !recovering ? 'swap-cta swap-cta-warning' : undefined}
       disabled={busy || (!!wallet && wallet.chainId === 56 && (!props.ready && !recovering || props.loggedIn && !recovering && !request))}
       onClick={() => void act(false)}>{label}</Button>} />
-    {step && tokenIn && tokenOut && wallet && <LimitOrderConfirmation step={step} busy={busy} disabled={!request || !props.ready}
+    {step && tokenIn && tokenOut && wallet && <LimitOrderConfirmation step={step} busy={busy} disabled={!request || !props.ready} mayFill={mayFill}
       pay={pay} receive={receive} tokenIn={tokenIn} tokenOut={tokenOut} targetUsd={draft.price}
       targetSymbol={draft.priceInverted ? tokenOut.symbol : tokenIn.symbol} slippageBps={slippageBps}
       days={draft.durationDays} recipient={wallet.account} error={props.protectionError || error}
       onClose={() => { if (!busy) setStep(undefined); }} onReset={() => { setStep('reset'); setError(''); }}
+      onEditPrice={() => { setStep(undefined); setError(''); requestAnimationFrame(() => priceInput.current?.focus()); }}
       onConfirm={() => void act(true)} />}
   </>;
 }

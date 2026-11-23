@@ -94,6 +94,7 @@
   .order-desktop { display: block; }
   .order-columns .order-mobile { display: none; }
 }
+.quote-details .limit-order-direction { margin: 0; overflow-wrap: break-word; }
 .limit-expiry-row .select-control { min-height: 28px; }
 .limit-expiry-row .select-control-trigger { min-width: 66px; min-height: 28px; justify-content: space-between; padding: 0 8px; font-size: 12px; border-radius: 6px; }
 .limit-expiry-row .select-control-trigger > span:first-child { color: inherit; }
@@ -105,10 +106,16 @@
 .limit-usd-sign { color: var(--muted); font-size: 14px; }
 .limit-price-box .amount-row { display: flex; align-items: baseline; --w-gap: 6px; }
 .limit-price-box .amount-input { flex: 1; width: 0; }
+.limit-price-box .amount-input::placeholder { font-size: 14px; font-weight: 400; }
 .limit-price-invert { align-self: center; flex: 0 0 32px; height: 32px; width: 32px; }
 .limit-price-invert svg, .limit-refresh svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .limit-price-quick { --w-gap: 6px; flex-wrap: wrap; }
 .limit-price-quick button { white-space: nowrap; }
+.limit-fill-warning, .limit-fill-pending { margin: 8px 0 0; font-size: 12px; line-height: 1.5; }
+.limit-fill-warning { color: var(--legacy-mix-warn-72-text-28); }
+.limit-fill-pending { color: var(--muted); }
+.limit-review-actions { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.limit-review-actions .app-button-content, .limit-panel .swap-cta-warning .app-button-content { white-space: normal; }
 .limit-custom-percent { display: inline-flex; align-items: center; min-width: 0; max-width: 125px; background: var(--control-bg); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
 .limit-custom-percent input { background: transparent; color: inherit; border: 0; outline: none; width: 95px; min-width: 0; font: inherit; }
 .limit-custom-percent:focus-within { border-color: var(--accent); }

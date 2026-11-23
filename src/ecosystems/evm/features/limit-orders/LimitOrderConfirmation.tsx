@@ -12,6 +12,7 @@ interface Props {
   step: ConfirmationStep;
   busy: boolean;
   disabled: boolean;
+  mayFill: boolean;
   error: string;
   pay: string;
   receive: string;
@@ -23,6 +24,7 @@ interface Props {
   days: number;
   recipient: string;
   onClose: () => void;
+  onEditPrice: () => void;
   onReset: () => void;
   onConfirm: () => void;
 }
@@ -32,7 +34,13 @@ export function LimitOrderConfirmation(props: Props) {
   const action = readyToSign ? t('Sign and submit order') : props.step === 'reset' ? t('Reset approval') : t('Approve token');
   return <BaseDialog open title={t('Confirm limit order')} mobileHeight="standard" focusPanelOnOpen
     bodyClassName="limit-review" onClose={props.onClose} closeDisabled={props.busy}
-    footer={<Button block variant="primary" disabled={props.disabled || props.busy} loading={props.busy} onClick={props.onConfirm}>{action}</Button>}>
+    footer={<div class="limit-review-actions">
+      <Button disabled={props.busy} onClick={props.onEditPrice}>{t('Back to edit price')}</Button>
+      <Button block variant="primary" className={props.mayFill ? 'swap-cta swap-cta-warning' : undefined}
+        disabled={props.disabled || props.busy} loading={props.busy} onClick={props.onConfirm}>
+        {props.mayFill ? t('May fill immediately · {{action}}', { action }) : action}
+      </Button>
+    </div>}>
     <ol class="limit-review-steps">
       <li aria-current={readyToSign ? undefined : 'step'} class={readyToSign ? 'done' : ''}>
         <b aria-hidden="true">{readyToSign ? '✓' : '1'}</b>{readyToSign ? t('Allowance sufficient') : t('Approve token')}

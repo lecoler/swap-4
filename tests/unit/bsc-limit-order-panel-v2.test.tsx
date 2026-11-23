@@ -23,7 +23,7 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
 }));
 afterEach(() => { cleanup(); clearTxNotifications(); vi.unstubAllGlobals(); vi.clearAllMocks(); setLocale('zh-CN'); });
 
-it('prefills an editable six-decimal FIST target and uses that price for USDT orders', async () => {
+it('leaves the FIST buy target blank until chosen, then uses its six-decimal price', async () => {
   setLocale('en-US');
   const usdt = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
   const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST')!;
@@ -31,8 +31,12 @@ it('prefills an editable six-decimal FIST target and uses that price for USDT or
   const form = render(<LimitOrderForm tokenIn={usdt} tokenOut={fist} slippageBps={0} protectionDetails={null}
     loggedIn={false} ready onLogin={vi.fn()} onAccepted={vi.fn()} onUnauthorized={vi.fn()}
     onQuoteAmount={vi.fn()} onBusy={vi.fn()} onSelect={vi.fn()} onSwitch={vi.fn()} />);
-  const target = form.getByLabelText('FIST target price') as HTMLInputElement;
-  await waitFor(() => expect(target.value).toBe('0.123456'));
+  const target = form.getByLabelText('FIST buy target price') as HTMLInputElement;
+  const market = form.getByRole('button', { name: 'Use market price' }) as HTMLButtonElement;
+  await waitFor(() => expect(market.disabled).toBe(false));
+  expect(target.value).toBe('');
+  fireEvent.click(market);
+  expect(target.value).toBe('0.123456');
   fireEvent.input(form.getByLabelText('Pay'), { target: { value: '1.23456' } });
   const receive = form.getByLabelText('Minimum received') as HTMLInputElement;
   expect(receive.value).toBe('10');
@@ -46,11 +50,45 @@ it('prefills an editable six-decimal FIST target and uses that price for USDT or
   fireEvent.input(target, { target: { value: '' } });
   expect(target.value).toBe('');
   expect(receive.value).toBe('');
-  fireEvent.click(form.getByRole('button', { name: '+5%' }));
-  expect(target.value).toBe('0.129629');
-  fireEvent.click(form.getByRole('button', { name: 'Market' }));
+  fireEvent.click(form.getByRole('button', { name: 'Down 5%' }));
+  expect(target.value).toBe('0.117283');
+  fireEvent.click(form.getByRole('button', { name: 'Use market price' }));
   expect(target.value).toBe('0.123456');
   expect(receive.value).toBe('10');
+});
+
+it('prices the sold FIST and compares a matching quote with the exact minimum after slippage', async () => {
+  setLocale('en-US');
+  const tokenIn = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST')!;
+  const tokenOut = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
+  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(),
+    slippageBps: 0, protectionDetails: null, onQuoteAmount: vi.fn(), onBusy: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn() };
+  const minOut = 99n * 10n ** 18n;
+  const quote = { sourceId: 'external:swap-aggregator' as const, routeLabel: '', routeTokens: [], requestKey: 'sell', raw: {},
+    inputAmount: '100000000', outputAmount: minOut.toString(), amountQuoteConfirmed: true, previewRequest: {
+      chainId: 56, quoteSide: 'EXACT_INPUT' as const, feeMode: 'FROM_INPUT' as const, slippageBps: 0,
+      tokenIn: tokenIn.address, tokenOut: tokenOut.address } };
+  const form = render(<LimitOrderForm {...props} currentQuote={quote} />);
+  const target = form.getByLabelText('FIST sell target price') as HTMLInputElement;
+  await form.findByText('1 FIST = $1');
+  expect(form.getByRole('heading', { name: 'Sell FIST · Buy USDT' })).toBeTruthy();
+  expect(target.value).toBe('');
+  fireEvent.click(form.getByRole('button', { name: 'Up 10%' }));
+  expect(target.value).toBe('1.1');
+  fireEvent.click(form.getByRole('button', { name: 'Use market price' }));
+  fireEvent.input(form.getByLabelText('Pay'), { target: { value: '100' } });
+  const warning = 'The current quote meets your minimum after slippage. This order may fill immediately.';
+  expect(form.queryByText(warning)).toBeNull();
+  form.rerender(<LimitOrderForm {...props} currentQuote={quote} slippageBps={100} />);
+  expect(form.getByText(warning)).toBeTruthy();
+  form.rerender(<LimitOrderForm {...props} currentQuote={{ ...quote, outputAmount: (minOut - 1n).toString() }} slippageBps={100} />);
+  expect(form.queryByText(warning)).toBeNull();
+  for (const stale of [undefined, { ...quote, inputAmount: '10' }, { ...quote, provisional: true, amountQuoteConfirmed: false },
+    { ...quote, previewRequest: { ...quote.previewRequest, tokenOut: tokenIn.address } }]) {
+    form.rerender(<LimitOrderForm {...props} currentQuote={stale} slippageBps={100} />);
+    expect(form.queryByText(warning)).toBeNull();
+    expect(form.getByText('Waiting for a current quote to check for an immediate fill.')).toBeTruthy();
+  }
 });
 
 it('uses the selected quote for market prices and preserves manual precision when prices arrive', async () => {
@@ -61,7 +99,7 @@ it('uses the selected quote for market prices and preserves manual precision whe
     slippageBps: 0, protectionDetails: null, onQuoteAmount: vi.fn(), onBusy: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn() };
   vi.mocked(getTokenPrices).mockResolvedValueOnce({});
   const form = render(<LimitOrderForm {...props} />);
-  const target = form.getByLabelText('FUTURE target price') as HTMLInputElement;
+  const target = form.getByLabelText('FUTURE buy target price') as HTMLInputElement;
   const pay = form.getByLabelText('Pay') as HTMLInputElement;
   const receive = form.getByLabelText('Minimum received') as HTMLInputElement;
   const payBox = within(pay.closest('section')!);
@@ -100,7 +138,7 @@ it('uses the selected quote for market prices and preserves manual precision whe
     expect(field.getAttribute('aria-invalid')).toBe('true');
   }
   fireEvent.click(form.getByRole('button', { name: 'Switch price token' }));
-  const inverted = form.getByLabelText('USD target price') as HTMLInputElement;
+  const inverted = form.getByLabelText('USD sell target price') as HTMLInputElement;
   for (const field of [inverted, pay]) {
     fireEvent.input(field, { target: { value: '1.123456' } });
     fireEvent.input(field, { target: { value: '1.1234567' } });
@@ -176,7 +214,7 @@ it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconcil
   await screen.findByRole('button', { name: 'Create limit order' });
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   if (targetSymbol === 'AAA') fireEvent.click(screen.getByRole('button', { name: 'Switch price token' }));
-  fireEvent.input(screen.getByLabelText(targetSymbol + ' target price'), { target: { value: targetUsd } });
+  fireEvent.input(screen.getByLabelText(targetSymbol === 'AAA' ? 'AAA sell target price' : 'BBB buy target price'), { target: { value: targetUsd } });
   fireEvent.click(screen.getByRole('button', { name: 'Switch price token' }));
   fireEvent.input(screen.getByLabelText('Pay'), { target: { value: '25' } });
   const create = screen.getByRole('button', { name: 'Create limit order' }) as HTMLButtonElement;
@@ -191,7 +229,27 @@ it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconcil
   expect(dialog.contains(sign)).toBe(true);
   expect(within(dialog).getByText('Allowance sufficient', { exact: false })).toBeTruthy();
   expect(within(dialog).getByText(expectedMinimum + ' BBB')).toBeTruthy();
-  expect(methods).not.toContain('eth_signTypedData_v4'); fireEvent.click(sign);
+  expect(methods).not.toContain('eth_signTypedData_v4');
+  if (finalState === 'FILLED') {
+    // The first click is on the ordinary sign button. A matching quote arrives during preflight.
+    let finishFunding: (() => void) | undefined;
+    vi.mocked(readFunding).mockImplementationOnce(() => new Promise((resolve) => {
+      finishFunding = () => resolve({ needsApproval: false, allowance: 25000000n });
+    }));
+    fireEvent.click(sign);
+    await waitFor(() => expect(finishFunding).toBeDefined());
+    screen.rerender(<LimitPanel {...panelProps} wallet={wallet} slippageBps={200}
+      currentQuote={{ sourceId: 'external:swap-aggregator', requestKey: 'current', routeLabel: '', routeTokens: [], raw: {},
+        inputAmount: '25000000', outputAmount: minAmountOut, previewRequest: { chainId: 56, tokenIn: tokenIn.address,
+          tokenOut: tokenOut.address, quoteSide: 'EXACT_INPUT', slippageBps: 100, feeMode: 'FROM_INPUT' } }} />);
+    finishFunding!();
+    const continueSign = await within(dialog).findByRole('button', { name: 'May fill immediately · Sign and submit order' }) as HTMLButtonElement;
+    await waitFor(() => expect(continueSign.disabled).toBe(false));
+    expect(methods).not.toContain('eth_signTypedData_v4');
+    fireEvent.click(continueSign);
+  } else {
+    fireEvent.click(sign);
+  }
   if (finalState === 'FILLED') fireEvent.click(await screen.findByRole('button', { name: 'Check submitted order' }));
   const notifications = within(await screen.findByRole('region', { name: 'On-chain transaction notifications' }));
   const accepted = await notifications.findByText('Order accepted');
