@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/pr
 import { setLocale } from '../../src/shared/i18n';
 import { LimitPanel } from '../../src/ecosystems/evm/features/limit-orders/LimitPanel';
 import { LimitOrderForm } from '../../src/ecosystems/evm/features/limit-orders/LimitOrderForm';
+import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 import { getTokenPrices } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { LIMIT_CONTRACT, orderDigest, orderFields, type OrderView, type PrepareRequest } from '../../src/ecosystems/evm/domains/limit-orders/client';
@@ -21,6 +22,36 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   sendTxPayload: vi.fn(), waitForSubmittedTxReceipt: vi.fn(),
 }));
 afterEach(() => { cleanup(); clearTxNotifications(); vi.unstubAllGlobals(); vi.clearAllMocks(); setLocale('zh-CN'); });
+
+it('prefills an editable six-decimal FIST target and uses that price for USDT orders', async () => {
+  setLocale('en-US');
+  const usdt = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
+  const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST')!;
+  vi.mocked(getTokenPrices).mockResolvedValueOnce({ [usdt.address]: 1, [fist.address]: 0.1234567891234567 });
+  const form = render(<LimitOrderForm tokenIn={usdt} tokenOut={fist} slippageBps={0} protectionDetails={null}
+    loggedIn={false} ready onLogin={vi.fn()} onAccepted={vi.fn()} onUnauthorized={vi.fn()}
+    onQuoteAmount={vi.fn()} onBusy={vi.fn()} onSelect={vi.fn()} onSwitch={vi.fn()} />);
+  const target = form.getByLabelText('FIST target price') as HTMLInputElement;
+  await waitFor(() => expect(target.value).toBe('0.123456'));
+  fireEvent.input(form.getByLabelText('Pay'), { target: { value: '1.23456' } });
+  const receive = form.getByLabelText('Minimum received') as HTMLInputElement;
+  expect(receive.value).toBe('10');
+
+  fireEvent.input(target, { target: { value: target.value + '7' } });
+  expect(target.value).toBe('0.123456');
+  expect(target.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.input(target, { target: { value: target.value.slice(0, -1) } });
+  expect(target.value).toBe('0.12345');
+  expect(target.getAttribute('aria-invalid')).toBe('false');
+  fireEvent.input(target, { target: { value: '' } });
+  expect(target.value).toBe('');
+  expect(receive.value).toBe('');
+  fireEvent.click(form.getByRole('button', { name: '+5%' }));
+  expect(target.value).toBe('0.129629');
+  fireEvent.click(form.getByRole('button', { name: 'Market' }));
+  expect(target.value).toBe('0.123456');
+  expect(receive.value).toBe('10');
+});
 
 it('uses the selected quote for market prices and preserves manual precision when prices arrive', async () => {
   setLocale('en-US');

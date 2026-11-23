@@ -102,9 +102,10 @@ export function LimitOrderForm(props: Props) {
       }
     } else if (market && oppositeMarket) {
       touched.current = true;
-      setDraft((d) => ({ ...d, price: market, priceQuoteUsd: oppositeMarket, priceInverted: d.inverted }));
+      const price = limitDecimalPlaces(market, priceDecimals);
+      setDraft((d) => ({ ...d, price, priceQuoteUsd: oppositeMarket, priceInverted: d.inverted }));
     }
-  }, [market, oppositeMarket, referenceMarket, draft.price, draft.priceQuoteUsd]);
+  }, [market, oppositeMarket, referenceMarket, priceDecimals, draft.price, draft.priceQuoteUsd]);
 
   let amounts, price = draft.price;
   try {
