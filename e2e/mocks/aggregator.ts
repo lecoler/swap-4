@@ -35,6 +35,7 @@ interface MockOptions {
   expectedAllowanceSpender?: Address;
   onRpcPayload?: (requests: readonly RpcRequest[], isBatch: boolean) => void;
   onQuoteResponse?: () => void;
+  receiptStatus?: () => '0x1' | '0x0' | undefined;
   onQuoteRequest?: (request: CandidateStreamRequest) => void;
   beforeDetails?: () => Promise<void>;
   quoteAdapter?: () => Address;
@@ -188,7 +189,11 @@ export async function mockAggregator(page: Page, options: MockOptions = {}) {
         case 'eth_gasPrice': result = '0x3b9aca00'; break;
         case 'eth_chainId': result = '0x38'; break;
         case 'eth_blockNumber': result = '0x7fffffff'; break;
-        case 'eth_getTransactionReceipt': result = null; break;
+        case 'eth_getTransactionReceipt': {
+          const status = options.receiptStatus?.();
+          result = status ? { status } : null;
+          break;
+        }
         default: throw Error('Unmocked RPC method');
       }
       return { jsonrpc: '2.0', id: request.id, result };

@@ -95,6 +95,9 @@
   .order-columns .order-mobile { display: none; }
 }
 .quote-details .limit-order-direction { margin: 0; overflow-wrap: break-word; }
+.limit-wrap-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; border-top: 1px dashed var(--line); padding-top: 8px; font-size: 12px; color: var(--muted); }
+.limit-wrap-button { background: transparent; border: 0; padding: 5px 0; color: var(--accent-strong); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
+.limit-wrap-button:disabled { color: var(--muted); cursor: default; }
 .limit-expiry-row .select-control { min-height: 28px; }
 .limit-expiry-row .select-control-trigger { min-width: 66px; min-height: 28px; justify-content: space-between; padding: 0 8px; font-size: 12px; border-radius: 6px; }
 .limit-expiry-row .select-control-trigger > span:first-child { color: inherit; }

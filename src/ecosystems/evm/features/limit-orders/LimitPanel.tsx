@@ -6,6 +6,8 @@ import { createClient, LIMIT_CONTRACT } from '../../domains/limit-orders/client'
 import { limitOrderApi } from '../../domains/limit-orders/api-endpoint';
 import { type LimitWalletSession, useLimitWalletSession } from '../../domains/limit-orders/wallet-session';
 import type { Token } from '../../domains/trading/types';
+import { BSC_WRAPPED_NATIVE_TOKEN } from '../../config/profiles/bsc/tokens';
+import type { LimitDraft } from '../../domains/limit-orders/model';
 import type { WalletState } from '../../domains/wallet/wallet-types';
 import { sendTxPayload } from '../../domains/wallet/transactions';
 import { switchWalletChain } from '../../domains/wallet/eip1193';
@@ -18,6 +20,7 @@ interface Status { chainId: number; apiReady: boolean }
 type PanelProps = PairProps & {
   ordersSlot?: HTMLDivElement | null;
   wallet?: WalletState; tokens: Token[]; connectWallet: () => Promise<WalletState>;
+  onSelectWrappedPay: (token: Token) => void;
   onWalletChange: (wallet: WalletState) => void; onBusy: (busy: boolean) => void;
 };
 
@@ -28,6 +31,8 @@ export function LimitPanel(props: PanelProps & { session?: LimitWalletSession })
 
 function WalletLimitPanel(props: PanelProps & { session: LimitWalletSession }) {
   const { wallet } = props;
+  const wrappedDraft = useRef<LimitDraft>();
+  useLayoutEffect(() => { wrappedDraft.current = undefined; }, [props.tokenIn?.address, props.tokenOut?.address]);
   const live = useRef(true);
   useLayoutEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const client = useMemo(() => wallet?.chainId === 56 ? createClient(wallet.provider,
@@ -81,6 +86,8 @@ function WalletLimitPanel(props: PanelProps & { session: LimitWalletSession }) {
     maker={wallet?.account} tokens={props.tokens} revision={revision} unauthorized={syncSession} />;
   return <div class="limit-panel">
     <LimitOrderForm {...props} key={props.tokenIn?.address + '/' + props.tokenOut?.address}
+      initialDraft={props.tokenIn?.address === BSC_WRAPPED_NATIVE_TOKEN.address ? wrappedDraft.current : undefined}
+      onWrapped={(draft) => { wrappedDraft.current = draft; props.onSelectWrappedPay(BSC_WRAPPED_NATIVE_TOKEN); }}
       client={client} loggedIn={loggedIn} ready={status?.apiReady === true} onLogin={login}
       onUnauthorized={syncSession} onAccepted={(hash) => {
         notifyTxSubmitted({ id: 'limit:order:' + hash, chainId: 56, title: t('Order accepted') });

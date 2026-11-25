@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearTradeHistory,
   readTradeHistory,
@@ -38,6 +38,18 @@ describe('trade history storage', () => {
     saveTradeRecord({ ...record, id: 'tx_2', createdAt: 2000 });
 
     expect(readTradeHistory(56, record.wallet).map((item) => item.id)).toEqual(['tx_2', 'tx_1']);
+  });
+
+  it('keeps submitted transactions usable when browser storage access is blocked', () => {
+    const storage = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Storage access denied', 'SecurityError');
+    });
+    try {
+      expect(saveTradeRecord(record)).toEqual([record]);
+      expect(readTradeHistory(56, record.wallet)).toEqual([]);
+    } finally {
+      storage.mockRestore();
+    }
   });
 
   it('stores generic chain action records without swap amounts', () => {

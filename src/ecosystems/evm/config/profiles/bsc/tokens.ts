@@ -5,11 +5,13 @@ import {
 } from '../../chain-addresses';
 import type { EvmTokenProfile } from '../../chain-registration';
 
+export const BSC_WRAPPED_NATIVE_TOKEN = { chainId: 56, address: BSC_WBNB_ADDRESS, symbol: 'WBNB', name: 'Wrapped BNB', decimals: 18, logoUrl: '/assets/tokens/56/wbnb.png' } as const;
+
 export const BSC_TOKEN_PROFILE = {
   chainId: 56,
   commonTokens: [
     { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18, logoUrl: '/assets/shared/bnb.png' },
-    { chainId: 56, address: BSC_WBNB_ADDRESS, symbol: 'WBNB', name: 'Wrapped BNB', decimals: 18, logoUrl: '/assets/tokens/56/wbnb.png' },
+    BSC_WRAPPED_NATIVE_TOKEN,
     {
       chainId: 56,
       address: BSC_BINANCE_PEG_ETH_ADDRESS,

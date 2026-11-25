@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { zeroAddress, type Hex } from 'viem';
+import { maxUint256, zeroAddress, type Hex } from 'viem';
 import { t } from '../../../../shared/i18n';
-import { limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../shared/amount';
+import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../shared/amount';
 import { formatUsdAmount } from '../../../../shared/format/number';
 import { Button } from '../../../../shared/components/Button';
 import { SelectControl } from '../../../../shared/components/SelectControl';
@@ -12,7 +12,9 @@ import '../../../../shared/components/swap/swap-trade-details.css';
 import { toSwapTokenView } from '../../components/evm-token-view';
 import { getTokenPrices } from '../swap/modes/swap-aggregator/market-prices';
 import { isCurrentQuoteAmount } from '../swap/quote/quote-display';
-import { BSC_TOKEN_PROFILE } from '../../config/profiles/bsc/tokens';
+import { BSC_TOKEN_PROFILE, BSC_WRAPPED_NATIVE_TOKEN } from '../../config/profiles/bsc/tokens';
+import { resolveNativeMaxAmount, buildNativeMaxGasProfileKey } from '../swap/core/native-max-amount';
+import { formatEvmExecutionError } from '../../domains/wallet/execution-errors';
 import { safeDecimalToUnits } from '../swap/page/swap-display-helpers';
 import { calculateUsdValuation } from '../../domains/market/usd-valuation';
 import type { QuoteResult } from '../../domains/quotes/quote-source';
@@ -22,20 +24,23 @@ import { waitForSubmittedTxReceipt } from '../../domains/wallet/transactions';
 import { notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../domains/tx/tx-notifications';
 import { ApiError, type PrepareRequest } from '../../domains/limit-orders/client';
 import { saveOrderTargetPrice } from '../../domains/limit-orders/target-price';
-import { displayLimitUsdPrice, emptyLimitDraft, limitAmounts, LIMIT_DURATIONS, limitValueStatus, reverseLimitPrice } from '../../domains/limit-orders/model';
+import { displayLimitUsdPrice, emptyLimitDraft, limitAmounts, LIMIT_DURATIONS, limitValueStatus, reverseLimitPrice, type LimitDraft } from '../../domains/limit-orders/model';
 import { createPrepareKey, deliverSignedOrder, errorText, prepareAttempt, readFunding, type LimitClient, type OrderAttempt } from '../../domains/limit-orders/workflow';
 import { LimitPriceField } from './LimitPriceField';
 import { LimitOrderConfirmation, type ConfirmationStep } from './LimitOrderConfirmation';
+import { confirmLimitWrap, pendingLimitWrap, sendLimitWrap } from './quick-wrap';
 
 export interface PairProps {
   tokenIn?: Token; tokenOut?: Token; payBalance?: string; receiveBalance?: string;
   priceQuote?: QuoteResult;
   currentQuote?: QuoteResult;
+  gasPriceWei?: string;
   slippageBps: number; protectionDetails: ComponentChildren; protectionError?: string;
   onQuoteAmount: (pay: string) => void;
   onSelect: (side: 'pay' | 'receive') => void; onSwitch: () => void;
 }
 type Props = PairProps & {
+  initialDraft?: LimitDraft; onWrapped: (draft: LimitDraft) => void;
   wallet?: WalletState; client?: LimitClient; loggedIn: boolean; ready: boolean;
   onLogin: () => Promise<void>; onAccepted: (orderHash: Hex) => void; onUnauthorized: () => void;
   onBusy: (busy: boolean) => void;
@@ -57,6 +62,7 @@ function marketDecimal(value?: number) {
 export function LimitOrderForm(props: Props) {
   const { wallet, client, tokenIn, tokenOut, priceQuote } = props;
   const [draft, setDraft] = useState(() => {
+    if (props.initialDraft) return props.initialDraft;
     const priceBuyToken = !usdTokenAddresses.has(tokenOut?.address.toLowerCase() ?? '')
       || usdTokenAddresses.has(tokenIn?.address.toLowerCase() ?? '');
     return { ...emptyLimitDraft(), inverted: priceBuyToken, priceInverted: priceBuyToken };
@@ -67,13 +73,15 @@ export function LimitOrderForm(props: Props) {
   const [payIssue, setPayIssue] = useState(false);
   const [receiveIssue, setReceiveIssue] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [wrapSlippage, setWrapSlippage] = useState<number>();
+  const [submittedWrap, setSubmittedWrap] = useState(() => tokenIn?.address === zeroAddress ? pendingLimitWrap(wallet) : undefined);
   const [error, setError] = useState('');
   const ownerKey = wallet?.account.toLowerCase() ?? '';
   const [recovering, setRecovering] = useState(() => unresolved.has(ownerKey));
   const attempt = useRef<OrderAttempt>();
   const [step, setStep] = useState<ConfirmationStep>();
   const reviewSlippage = useRef(props.slippageBps);
-  const slippageBps = step ? reviewSlippage.current : props.slippageBps;
+  const slippageBps = step ? reviewSlippage.current : wrapSlippage ?? props.slippageBps;
   const lock = useRef(false), alive = useRef(true);
   useEffect(() => {
     if (!props.loggedIn) { setStep(undefined); attempt.current = undefined; }
@@ -134,6 +142,14 @@ export function LimitOrderForm(props: Props) {
   }) : undefined;
   const value = limitValueStatus(valuation?.amountInUsd);
   const native = tokenIn?.address === zeroAddress || tokenOut?.address === zeroAddress;
+  const quickWrap = tokenIn?.address === zeroAddress && tokenOut && tokenOut.address !== zeroAddress
+    && tokenOut.address.toLowerCase() !== BSC_WRAPPED_NATIVE_TOKEN.address.toLowerCase();
+  const wrapUnits = quickWrap && !payIssue && !receiveIssue && !priceIssue ? safeDecimalToUnits(payAmount, 18) : undefined;
+  const wrapAmount = BigInt(wrapUnits ?? '0');
+  const insufficientBnb = wrapAmount > 0n && props.payBalance !== undefined && wrapAmount >= BigInt(decimalToUnits(props.payBalance, 18));
+  const canWrap = Boolean(wallet?.chainId === 56 && client && (submittedWrap || wrapAmount > 0n && wrapAmount <= maxUint256 && !insufficientBnb));
+  const activeWrapUnits = useRef(wrapUnits);
+  activeWrapUnits.current = wrapUnits;
   const request: PrepareRequest | undefined = tokenIn && tokenOut && amounts && !native && !payIssue && !receiveIssue && !priceIssue && !props.protectionError && value === 'ready'
     && tokenIn.address.toLowerCase() !== tokenOut.address.toLowerCase()
     ? { amountIn: amounts.pay.toString(), minAmountOut: amounts.receive.toString(), tokenIn: tokenIn.address, tokenOut: tokenOut.address, lifetimeDays: draft.durationDays }
@@ -231,16 +247,63 @@ export function LimitOrderForm(props: Props) {
     } finally { lock.current = false; if (alive.current) { setBusy(false); props.onBusy(false); } }
   };
 
+  const wrap = async () => {
+    if (lock.current || !quickWrap || !wallet || !client || !canWrap) return;
+    lock.current = true; setWrapSlippage(slippageBps); setBusy(true); props.onBusy(true); setError('');
+    try {
+      let record = submittedWrap ?? pendingLimitWrap(wallet);
+      if (!record) {
+        if (!wrapUnits) return;
+        await client.assertWallet(wallet.account);
+        const checkIntent = () => {
+          if (!alive.current || activeWrapUnits.current !== wrapUnits) throw Error('WALLET_CHANGED');
+        };
+        checkIntent();
+        record = await sendLimitWrap(wallet, tokenIn, payAmount, wrapUnits, props.gasPriceWei, checkIntent);
+      }
+      if (alive.current) setSubmittedWrap(record);
+      let success: boolean;
+      try {
+        success = await confirmLimitWrap(wallet, record);
+      } catch {
+        if (alive.current) setError(t('Wrap submitted. Check its status before trying again.'));
+        return;
+      }
+      if (!alive.current) return;
+      setSubmittedWrap(undefined);
+      if (!success) { setError(t('Transaction failed. Please retry.')); return; }
+      if (activeWrapUnits.current && activeWrapUnits.current === safeDecimalToUnits(record.amountIn, 18)) {
+        props.onWrapped(draft);
+      }
+    } catch (e) {
+      if (alive.current) setError(formatEvmExecutionError(e) ?? errorText(e));
+    } finally {
+      lock.current = false;
+      if (alive.current) { setWrapSlippage(undefined); setBusy(false); props.onBusy(false); }
+    }
+  };
+
   const label = !wallet ? t('Connect wallet') : wallet.chainId !== 56 ? t('Switch to BSC') : !props.loggedIn ? t('Sign in with wallet')
     : recovering ? t('Check submitted order') : mayFill ? t('May fill immediately · Continue order') : t('Create limit order');
   const frozen = busy || Boolean(step) || recovering;
   const edit = (kind: 'EXACT_INPUT' | 'EXACT_OUTPUT', quantity: string) => setDraft((d) => ({ ...d, kind, quantity }));
+  const quickPay = (percent: number) => {
+    if (!tokenIn || !props.payBalance) return;
+    if (quickWrap && percent === 100) {
+      if (!props.gasPriceWei) { setError(t('Gas price is unavailable. Try again.')); return; }
+      const mode = 'native-wrap';
+      const { amount } = resolveNativeMaxAmount({ balance: props.payBalance, decimals: 18, gasPriceWei: props.gasPriceWei,
+        mode, profileKey: buildNativeMaxGasProfileKey({ chainId: 56, mode, tokenIn, tokenOut: BSC_WRAPPED_NATIVE_TOKEN }) });
+      setError(amount ? '' : t('Insufficient native token balance for the value and gas. Try again.'));
+      edit('EXACT_INPUT', amount);
+    } else edit('EXACT_INPUT', percentDecimalAmount(props.payBalance, tokenIn.decimals, percent));
+  };
   return <>
     <SwapPanelView title={t('Limit order')} pay={{
       label: t('Pay'), name: 'limit-pay', token: toSwapTokenView(tokenIn), balance: props.payBalance,
       amount: payAmount, usdText: payAmount ? formatUsdAmount(valuation?.amountInUsd) : undefined, readonly: frozen, tokenSelectionDisabled: frozen,
       maxSignificantFractionDigits: tokenIn?.decimals, onIssue: setPayIssue, onAmount: (v) => edit('EXACT_INPUT', v), onToken: () => props.onSelect('pay'),
-      onQuick: !frozen && props.payBalance && tokenIn ? (p) => edit('EXACT_INPUT', percentDecimalAmount(props.payBalance!, tokenIn.decimals, p)) : undefined,
+      onQuick: !frozen && props.payBalance && tokenIn ? quickPay : undefined,
     }} receive={{ label: t('Minimum received'), name: 'limit-receive', token: toSwapTokenView(tokenOut), balance: props.receiveBalance,
       amount: receiveAmount, usdText: receiveAmount ? formatUsdAmount(valuation?.amountOutUsd) : undefined, readonly: frozen, tokenSelectionDisabled: frozen,
       maxSignificantFractionDigits: tokenOut?.decimals, onAmount: (v) => edit('EXACT_OUTPUT', v), onIssue: setReceiveIssue, onToken: () => props.onSelect('receive'),
@@ -258,10 +321,17 @@ export function LimitOrderForm(props: Props) {
             options={LIMIT_DURATIONS.map((days) => ({ value: String(days), label: t('{{days}} days', { days }) }))}
             onChange={(v) => setDraft((d) => ({ ...d, durationDays: Number(v) as PrepareRequest['lifetimeDays'] }))} /></div>
         {props.protectionDetails}
+        {quickWrap && <div class="limit-wrap-row">
+          <span>{t('Wrap the BNB you pay into WBNB (1:1) to place this order.')}</span>
+          <button type="button" class="limit-wrap-button" disabled={frozen || !canWrap} onClick={() => void wrap()}>
+            {wrapSlippage !== undefined ? t('Wrapping BNB…') : submittedWrap ? t('Check wrap status') : t('Wrap BNB to WBNB')}
+          </button>
+        </div>}
       </SwapTradeDetailsCard>
-      {native ? <p>{t('Select WBNB instead of native BNB for limit orders.')}</p>
+      {quickWrap ? insufficientBnb && !submittedWrap && <p>{t('Insufficient native token balance for the value and gas. Try again.')}</p>
+        : native ? <p>{t('Select WBNB instead of native BNB for limit orders.')}</p>
         : draft.quantity && value !== 'ready' && <p>{value === 'unknown' ? t('Waiting for market price') : t('Minimum order value is ${{minimum}}.', { minimum: __BSC_LIMIT_ORDER_MIN_USD__ })}</p>}
-    </>} error={step ? undefined : props.protectionError || error} submitAction={<Button block variant="primary" loading={busy}
+    </>} error={step ? undefined : quickWrap ? error : props.protectionError || error} submitAction={<Button block variant="primary" loading={busy && wrapSlippage === undefined}
       className={mayFill && props.loggedIn && !recovering ? 'swap-cta swap-cta-warning' : undefined}
       disabled={busy || (!!wallet && wallet.chainId === 56 && (!props.ready && !recovering || props.loggedIn && !recovering && !request))}
       onClick={() => void act(false)}>{label}</Button>} />

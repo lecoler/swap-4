@@ -42,7 +42,11 @@ export interface TradeRecord {
 const MAX_HISTORY_RECORDS = 50;
 
 function storage(): Storage | null {
-  return typeof localStorage === 'undefined' ? null : localStorage;
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function tradeHistoryKey(chainId: number, wallet: string): string {

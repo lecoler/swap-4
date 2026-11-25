@@ -9,6 +9,47 @@ import { bscLimitTargetPriceKey } from '../src/shared/storage/local-storage-evm-
 
 const signingVector = JSON.parse(readFileSync(new URL('../tests/fixtures/limit-orders-v2/signing-vector.json', import.meta.url), 'utf8')) as Pick<Prepared, 'typedData'>;
 
+test('quick-wraps exactly the BNB pay amount and carries the order draft to WBNB after confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installMockWallet(page, { mockRpc: false });
+  let confirmed = false;
+  await mockAggregator(page, { receiptStatus: () => confirmed ? '0x1' : undefined });
+  await mockGoPlus(page);
+  const orderCalls: string[] = [];
+  await page.route('**/api/v1/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    orderCalls.push(path);
+    return route.fulfill({ json: path.endsWith('/config') ? { chainId: 56, contract: '0x439a77db47f97de596d5bbc3bc6495dbc957e825' }
+      : path.endsWith('/status') ? { chainId: 56, apiReady: true } : { tasks: [] } });
+  });
+  await page.goto('/bsc?i=0x0000000000000000000000000000000000000000&o=0x55d398326f99059ff775485246999027b3197955');
+  await connectMockWallet(page);
+  await page.getByRole('tab', { name: '限价', exact: true }).click();
+  const form = page.locator('.limit-panel');
+  const pay = form.getByLabel('支付', { exact: true });
+  const target = form.locator('#limit-target-price');
+  const wrap = form.getByRole('button', { name: '封装为 WBNB' });
+  await expect(wrap).toBeDisabled();
+  await pay.fill('0.02050');
+  await target.fill('543.250');
+  await form.getByRole('button', { name: '有效期' }).click();
+  await page.getByRole('option', { name: '7 天' }).click();
+  await wrap.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __wMockWalletTransactions: unknown[] }).__wMockWalletTransactions.length)).toBe(1);
+  const tx = await page.evaluate(() => (window as unknown as { __wMockWalletTransactions: { to: string; data: string; value: string }[] }).__wMockWalletTransactions[0]);
+  expect(tx.to.toLowerCase()).toBe('0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c');
+  expect(tx.data).toBe('0xd0e30db0');
+  expect(BigInt(tx.value)).toBe(parseUnits('0.02050', 18));
+  await expect(form.getByRole('heading', { name: '卖出 BNB，买入 USDT' })).toBeVisible();
+  confirmed = true;
+  await expect(form.getByRole('heading', { name: '卖出 WBNB，买入 USDT' })).toBeVisible();
+  await expect(pay).toHaveValue('0.02050');
+  await expect(target).toHaveValue('543.250');
+  await expect(form.getByRole('button', { name: '有效期' })).toContainText('7 天');
+  await expect(wrap).toHaveCount(0);
+  expect(orderCalls.filter((path) => /\/(?:orders|auth)(?:\/|$)/.test(path))).toEqual([]);
+});
+
 for (const width of [390, 1280]) {
   test(`BSC limit entry, order form and return to market at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

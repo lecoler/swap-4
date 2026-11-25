@@ -1678,6 +1678,15 @@ export function SwapPage(props: SwapPageProps) {
               currentQuote={isPreviewFresh && quoteResult?.requestKey === currentQuoteKey ? quoteResult : undefined}
               protectionDetails={tradeDetails} slippageBps={effectiveSlippageBps} protectionError={accountProtectionBlockedMessage}
               onQuoteAmount={updateLimitQuote}
+              gasPriceWei={gasSettings.gasPriceWei}
+              onSelectWrappedPay={(wrapped) => {
+                tokenSelectionTouchedRef.current = true;
+                pendingHistoryPairRef.current = null;
+                resetSwapQuote();
+                setTokenIn(wrapped);
+                setBalanceRefreshKey((key) => key + 1);
+                requestInteractiveSelectionWarmup();
+              }}
               onSelect={(side) => dialogs.open({ kind: 'select', side })} onSwitch={switchTokens} onBusy={setLimitBusy} />
               : <LazyContentFallback failed={limitResource.status === 'error'} onRetry={limitResource.retry} /> : <SwapPanel
               sourceId={quoteResult?.sourceId}

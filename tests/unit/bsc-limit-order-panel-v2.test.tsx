@@ -23,12 +23,52 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
 }));
 afterEach(() => { cleanup(); clearTxNotifications(); vi.unstubAllGlobals(); vi.clearAllMocks(); setLocale('zh-CN'); });
 
+it('keeps BNB on rejection or revert, and rechecks an unknown wrap receipt without resending', async () => {
+  setLocale('en-US');
+  const bnb = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'BNB')!;
+  const usdt = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
+  const account = '0x4444444444444444444444444444444444444444' as const;
+  const wallet: WalletState = { account, walletId: 'injected', chainId: 56, provider: {
+    request: async <T,>({ method }: { method: string }) => (method === 'eth_chainId' ? '0x38' : [account]) as T,
+  } };
+  const onSelectWrappedPay = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ chainId: 56, contract: LIMIT_CONTRACT, apiReady: false })));
+  const panel = render(<LimitPanel wallet={wallet} tokens={[bnb, usdt]} tokenIn={bnb} tokenOut={usdt}
+    onSelectWrappedPay={onSelectWrappedPay} payBalance="1" gasPriceWei="1000000000" slippageBps={100}
+    protectionDetails={null} onQuoteAmount={vi.fn()} onBusy={vi.fn()} onWalletChange={vi.fn()}
+    connectWallet={vi.fn()} onSelect={vi.fn()} onSwitch={vi.fn()} />);
+  const pay = panel.getByLabelText('Pay') as HTMLInputElement;
+  const wrap = panel.getByRole('button', { name: 'Wrap BNB to WBNB' }) as HTMLButtonElement;
+  fireEvent.input(pay, { target: { value: '1' } });
+  expect(wrap.disabled).toBe(true);
+  fireEvent.click(panel.getByRole('button', { name: 'MAX' }));
+  expect(pay.value).toBe('0.99988');
+  fireEvent.input(pay, { target: { value: '0.02050' } });
+  vi.mocked(sendTxPayload).mockRejectedValueOnce(Object.assign(new Error('Rejected'), { code: 4001 }));
+  fireEvent.click(wrap);
+  await panel.findByText('Wallet request rejected.');
+  expect(onSelectWrappedPay).not.toHaveBeenCalled();
+  const hash = ('0x' + 'ab'.repeat(32)) as `0x${string}`;
+  vi.mocked(sendTxPayload).mockResolvedValueOnce(hash);
+  vi.mocked(waitForSubmittedTxReceipt).mockRejectedValueOnce(Error('Receipt confirmation timed out'))
+    .mockResolvedValueOnce({ status: 'reverted' });
+  fireEvent.click(wrap);
+  await panel.findByText('Wrap submitted. Check its status before trying again.');
+  fireEvent.click(panel.getByRole('button', { name: 'Check wrap status' }));
+  await panel.findByText('Transaction failed. Please retry.');
+  expect(sendTxPayload).toHaveBeenCalledTimes(2);
+  expect(waitForSubmittedTxReceipt).toHaveBeenCalledTimes(2);
+  expect(waitForSubmittedTxReceipt).toHaveBeenLastCalledWith(wallet, hash);
+  expect(onSelectWrappedPay).not.toHaveBeenCalled();
+  expect(pay.value).toBe('0.02050');
+});
+
 it('leaves the FIST buy target blank until chosen, then uses its six-decimal price', async () => {
   setLocale('en-US');
   const usdt = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
   const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST')!;
   vi.mocked(getTokenPrices).mockResolvedValueOnce({ [usdt.address]: 1, [fist.address]: 0.1234567891234567 });
-  const form = render(<LimitOrderForm tokenIn={usdt} tokenOut={fist} slippageBps={0} protectionDetails={null}
+  const form = render(<LimitOrderForm tokenIn={usdt} tokenOut={fist} slippageBps={0} protectionDetails={null} onWrapped={vi.fn()}
     loggedIn={false} ready onLogin={vi.fn()} onAccepted={vi.fn()} onUnauthorized={vi.fn()}
     onQuoteAmount={vi.fn()} onBusy={vi.fn()} onSelect={vi.fn()} onSwitch={vi.fn()} />);
   const target = form.getByLabelText('FIST buy target price') as HTMLInputElement;
@@ -61,7 +101,7 @@ it('prices the sold FIST and compares a matching quote with the exact minimum af
   setLocale('en-US');
   const tokenIn = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST')!;
   const tokenOut = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'USDT')!;
-  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(),
+  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(), onWrapped: vi.fn(),
     slippageBps: 0, protectionDetails: null, onQuoteAmount: vi.fn(), onBusy: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn() };
   const minOut = 99n * 10n ** 18n;
   const quote = { sourceId: 'external:swap-aggregator' as const, routeLabel: '', routeTokens: [], requestKey: 'sell', raw: {},
@@ -95,7 +135,7 @@ it('uses the selected quote for market prices and preserves manual precision whe
   setLocale('en-US');
   const tokenIn = { chainId: 56, address: '0x1111111111111111111111111111111111111111' as const, symbol: 'USD', decimals: 6 };
   const tokenOut = { chainId: 56, address: '0x5f9dd0474eaa64eea2eeb70580ac1ea77df67777' as const, symbol: 'FUTURE', decimals: 18 };
-  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(),
+  const props = { tokenIn, tokenOut, loggedIn: false, ready: true, onLogin: vi.fn(), onAccepted: vi.fn(), onUnauthorized: vi.fn(), onWrapped: vi.fn(),
     slippageBps: 0, protectionDetails: null, onQuoteAmount: vi.fn(), onBusy: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn() };
   vi.mocked(getTokenPrices).mockResolvedValueOnce({});
   const form = render(<LimitOrderForm {...props} />);
@@ -203,7 +243,7 @@ it.each(['CANCELLED', 'FILLED'] as const)('logs in, approves, signs and reconcil
     throw Error(path);
   });
   vi.stubGlobal('fetch', http);
-  const panelProps = { tokens: [tokenIn, tokenOut], tokenIn, tokenOut, onWalletChange: vi.fn(),
+  const panelProps = { tokens: [tokenIn, tokenOut], tokenIn, tokenOut, onWalletChange: vi.fn(), onSelectWrappedPay: vi.fn(),
     slippageBps: 100, protectionDetails: null, onQuoteAmount: vi.fn(),
     connectWallet: vi.fn(), onSelect: vi.fn(), onSwitch: vi.fn(), onBusy: vi.fn() };
   const screen = render(<LimitPanel {...panelProps} wallet={wallet} />);
