@@ -183,10 +183,14 @@ for (const width of [390, 1280]) {
     const review = page.getByRole('dialog', { name: '确认限价单' });
     await expect(review.getByText(net + ' WBNB', { exact: true })).toBeVisible();
     await expect(review.getByText('1%', { exact: true })).toBeVisible();
-    await expect(review.getByRole('button', { name: '可能立即成交，签名并提交挂单' })).toBeVisible();
+    const confirmOrder = review.getByRole('button', { name: '可能立即成交，签名并提交挂单' });
+    const editPrice = review.getByRole('button', { name: '返回改价' });
+    await expect(confirmOrder).toBeVisible();
+    const buttonEdges = (button: HTMLElement) => [button.offsetTop, button.offsetTop + button.offsetHeight];
+    expect(await confirmOrder.evaluate(buttonEdges)).toEqual(await editPrice.evaluate(buttonEdges));
     expect(preparedMinimum).toBe(parseUnits(net, 18).toString());
     expect(await review.locator('.limit-review').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await review.getByRole('button', { name: '返回改价' }).click();
+    await editPrice.click();
     await expect(targetPrice).toBeFocused();
     await expect(targetPrice).toHaveValue('2');
     await expect(page.getByRole('button', { name: '退出登录' })).toHaveCount(0);

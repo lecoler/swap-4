@@ -118,6 +118,7 @@
 .limit-fill-warning { color: var(--legacy-mix-warn-72-text-28); }
 .limit-fill-pending { color: var(--muted); }
 .limit-review-actions { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.limit-review-actions > .swap-cta { margin-top: 0; }
 .limit-review-actions .app-button-content, .limit-panel .swap-cta-warning .app-button-content { white-space: normal; }
 .limit-custom-percent { display: inline-flex; align-items: center; min-width: 0; max-width: 125px; background: var(--control-bg); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; font-size: 12px; line-height: 1.2; }
 .limit-custom-percent input { background: transparent; color: inherit; border: 0; outline: none; width: 95px; min-width: 0; font: inherit; }
